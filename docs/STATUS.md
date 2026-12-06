@@ -43,7 +43,7 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 | OUT-1 | On-screen results | — | — | — | P1 |
 | OUT-2 | Excel report | Probe | Probe | — | Report not built. Download route settled by precedent: DocGen's in-browser export works in production (DEC-068) |
 | OUT-3 | Comparison settings saved | Probe | Probe | — | Check 5 |
-| DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | The VSIX builds (probe hub); not yet installed on a server |
+| DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | Release pipeline written (DEC-064): CI and release workflows, three images, a VSIX builder that production runs on its own web files. Checked locally (images built, VSIX produced with the relay URL). Workflows not yet run on GitHub: no remote; not installed on a server |
 | DEP-2 | Standalone variant (DocGen style) | Yes | Yes | — | `web/Dockerfile`, sign-in screen, relay `/ado` with allowlist (`relay/src/routes/ado.ts`). E2E in a browser against the stub ADO |
 
 **Future (not version 1):** FUT-1 SharePoint/OneDrive, FUT-2/3 write to TFS. Their probe checks (2, 3, 7) exist and are marked "Future" on the probe page.
@@ -115,6 +115,7 @@ All on 2026-12-02, local machine only.
   - Sheet reading now reports where the grid starts and where each formula warning sits.
   - Tests: 16 new, including one that runs a real .xlsx through reading, pairing and the comparison. 5 mutations (trimmed ID, ignored ambiguity, wrong row offset, kept blank rows, dropped hidden mark) each fail a test.
   - In total: 187 tests (111 shared, 29 relay, 47 web). The lint is clean and the build passes.
+- **Release pipeline (checkpoint 12, 2026-12-06):** `.github/workflows/ci.yml` (pull requests: tests, lint, build, test images) and `release.yml` (main: checks, version bump, images `vcrm-sync-web`, `vcrm-sync-relay`, `vcrm-sync-vsix-builder`), as DocGen. Checked locally: the three images build; a web container started with a relay URL gives a VSIX whose `config.js` holds that URL; without one, the builder refuses. Not checked: a run on GitHub (no remote yet); a workflow linter (not run).
 - **Bug fixed:** an empty setting (e.g. `OPENWEBUI_BASE_URL=""`, as compose and Helm pass it) crashed the relay at start. Empty values now count as unset, with a test.
 
 ## Decisions
@@ -164,5 +165,5 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 3. **Run the V1 runtime checklist** ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018) when server access is available, including V-002 for the minimum width (Q-017).
 4. **Design proposals** for the workspace layout and navigation (Q-002) and the matrix and inspector interaction (Q-005). Each proposal ends with a Delivery Gate report; then prototypes choose the UI library (PF-07, DEC-P08), and each prototype must pass the Hard Gate in both themes.
 5. **Logic chain complete (no UI):** sheet reading, column pairing (checkpoint 11), TFS retrieval and the comparison connect end to end, proven by a test that runs a real .xlsx through all of them. Still open: feeding field domains into the comparison settings, and saved settings.
-6. The first commit (needs a work-item ID), with CI including the automated gate checks. Releases follow DocGen (DEC-064): versioned images for the web app, the relay and a vsix-builder, and production builds its own VSIX.
+6. **First commit done** (`eb6d8f0`, 2026-12-06). The CI and release pipeline is written and checked locally (checkpoint 12); it runs once the repo is on GitHub with the three secrets. The automated UI-gate checks join CI with the first product screen.
 7. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.

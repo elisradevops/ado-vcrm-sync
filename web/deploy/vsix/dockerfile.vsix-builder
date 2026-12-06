@@ -1,0 +1,22 @@
+# Builds the VSIX inside production from production's own web files (DEC-064),
+# as DocGen does (docgen-frontend/src/deployment/dockerfile.vsix-builder).
+# The manifest is baked in; the web files are mounted at /work/dist.
+# Build from the repo root:
+#   docker build -f web/deploy/vsix/dockerfile.vsix-builder -t vcrm-vsix-builder .
+FROM node:22-slim
+
+# Same tfx-cli version the repo packages with (web/package.json).
+RUN npm install -g tfx-cli@0.16.0 --no-audit --no-fund \
+  && npm cache clean --force
+
+WORKDIR /opt/ado-extension
+COPY web/ado-extension/vss-extension.json /opt/vsix/vss-extension.json
+COPY web/deploy/vsix/run-vsix-builder.sh web/deploy/vsix/create-vsix.sh /opt/vsix/
+RUN chmod +x /opt/vsix/*.sh
+
+ENV VSIX_ROOT_DIR=/opt/ado-extension \
+    VSIX_OUT_DIR=/opt/ado-extension/out \
+    VSIX_SRC_DIST=/work/dist \
+    VSIX_SRC_MANIFEST=/work/vss-extension.json
+
+ENTRYPOINT ["/bin/sh", "/opt/vsix/run-vsix-builder.sh"]

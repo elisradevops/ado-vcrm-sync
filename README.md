@@ -52,6 +52,27 @@ The PAT needs **Work Items (Read)** and **Project and Team (Read)**.
 
 **On the cluster:** set `standaloneWeb.enabled=true` and `config.ADO_ALLOWED_ORG_URLS` in the Helm chart.
 
+## Release and production install (DEC-064, as DocGen)
+
+**CI.** Every pull request to `main` runs the tests, lint and build (`.github/workflows/ci.yml`). It then pushes test images tagged `<version>-main-<sha>`.
+
+**Release.** Every push to `main` runs the same checks and bumps the version in a `[skip ci]` commit (`.github/workflows/release.yml`). It then pushes three images, tagged `<version>` and `latest`:
+
+| Image | Purpose |
+|---|---|
+| `elisradevops/vcrm-sync-web` | The web app (nginx). Writes `config.js` from `RELAY_URL` and `ADO_URL` at start |
+| `elisradevops/vcrm-sync-relay` | The relay |
+| `elisradevops/vcrm-sync-vsix-builder` | Packages a VSIX from production's own web files |
+
+The repository secrets are `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `ELISRADEVOPS_ACCESS_TOKEN` (for the version-bump commit).
+
+**Production VSIX.** Production builds its own VSIX, so it carries production's relay URL:
+1. Run the web image with `RELAY_URL` set to production's relay.
+2. Run `sh web/deploy/vsix/build-extension-from-container.sh <web-container> [out-dir] [builder-image]`. It copies the web files out of the container and packages them with the builder image.
+3. Install the VSIX from the output folder. Its version is the build time (`YYYY.MMDD.HHMM`, UTC), so each build installs over the last one.
+
+The builder refuses web files that have no `RELAY_URL` in `config.js`.
+
 ## Running the Phase 0 probe
 
 1. **Relay.** Deploy it with an HTTPS URL. Set `RELAY_ALLOWED_OPENERS` to the ADO Server origin, for example `https://tfs.company.local`, and set `OPENWEBUI_BASE_URL` (check 4).
