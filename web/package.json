@@ -1,0 +1,41 @@
+{
+  "name": "@vcrm-sync/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "package": "npm run build && tfx extension create --manifest-globs vss-extension.json --root ado-extension --output-path ado-extension/out",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@emotion/react": "^11",
+    "@emotion/styled": "^11",
+    "@mui/material": "^7.3.2",
+    "@vcrm-sync/shared": "*",
+    "azure-devops-extension-api": "^5.273.0",
+    "azure-devops-extension-sdk": "^4.0.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@testing-library/jest-dom": "^6",
+    "@testing-library/react": "^16",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^5",
+    "eslint-plugin-react-refresh": "^0.4",
+    "jsdom": "^26",
+    "terser": "^5",
+    "tfx-cli": "^0.16.0",
+    "typescript": "^5.9",
+    "typescript-eslint": "^8",
+    "vite": "^7",
+    "vitest": "^3.2.4"
+  }
+}

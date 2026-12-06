@@ -1,0 +1,10 @@
+node_modules/
+dist/
+web/ado-extension/dist/
+web/ado-extension/out/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+coverage/
+.DS_Store

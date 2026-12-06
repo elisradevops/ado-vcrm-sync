@@ -1,0 +1,109 @@
+// DEV/TEST ONLY: a tiny fake Azure DevOps collection for the standalone
+// variant. It answers just the calls the sign-in, probe checks 8, 9 and 11
+// and the comparison's retrieval make, with invented data, so the whole browser → relay → ADO path can be
+// exercised without a real server. Accepts only the PAT "stub-pat"; any
+// other PAT gets ADO's real behaviour for a bad token (203 + HTML sign-in page).
+import http from 'node:http';
+
+const PORT = Number(process.env.PORT ?? 8090);
+const PAT = process.env.STUB_PAT ?? 'stub-pat';
+const C = '/DefaultCollection';
+
+const columns = [
+  { referenceName: 'System.Id', name: 'ID' },
+  { referenceName: 'System.Title', name: 'Title' },
+  { referenceName: 'Custom.CustomerId', name: 'Customer ID' },
+  { referenceName: 'System.Description', name: 'Description' },
+  { referenceName: 'Custom.VerificationMethod', name: 'Verification Method' },
+  { referenceName: 'Custom.TestPhase', name: 'Test Phase' },
+];
+const fields = {
+  'System.Id': { referenceName: 'System.Id', name: 'ID', type: 'integer' },
+  'System.Title': { referenceName: 'System.Title', name: 'Title', type: 'string' },
+  'Custom.CustomerId': { referenceName: 'Custom.CustomerId', name: 'Customer ID', type: 'string' },
+  'System.Description': { referenceName: 'System.Description', name: 'Description', type: 'html' },
+  'Custom.VerificationMethod': { referenceName: 'Custom.VerificationMethod', name: 'Verification Method', type: 'string', isPicklist: true, isPicklistSuggested: false, picklistId: 'pl-vm' },
+  'Custom.TestPhase': { referenceName: 'Custom.TestPhase', name: 'Test Phase', type: 'string', isPicklist: true, isPicklistSuggested: true, picklistId: 'pl-tp' },
+};
+const items = [1, 2, 3].map((id) => ({
+  id,
+  fields: { 'System.Id': id, 'System.Title': `Example requirement ${id}`, 'Custom.CustomerId': `SYS-${id}.0`, 'Custom.TestPhase': 'QT;ATP' },
+}));
+
+// Retrieval edge cases (DEC-051, DEC-052): item 4 is deleted, the first batch
+// that asks for item 5 fails once, and the capped query honours $top.
+const item5 = { id: 5, fields: { 'System.Id': 5, 'System.Title': 'Example requirement 5', 'Custom.CustomerId': 'SYS-5.0' } };
+const readable = [...items, item5];
+let batchWithItem5Failed = false;
+
+function send(res, status, body, type = 'application/json') {
+  res.writeHead(status, { 'content-type': type });
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+http
+  .createServer((req, res) => {
+    const auth = req.headers.authorization ?? '';
+    const pat = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':').slice(1).join(':') : '';
+    if (pat !== PAT) return send(res, 203, '<html><body>Sign in</body></html>', 'text/html');
+
+    const url = new URL(req.url, 'http://stub');
+    const p = decodeURIComponent(url.pathname);
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      if (p === `${C}/_apis/connectionData`) return send(res, 200, { authenticatedUser: { providerDisplayName: 'Stub User' } });
+      if (p === `${C}/_apis/projects/Falcon`) return send(res, 200, { id: 'proj-1', name: 'Falcon' });
+      if (p.startsWith(`${C}/_apis/projects/`)) return send(res, 404, { message: 'TF200016: The project does not exist.' });
+      if (p.startsWith(`${C}/Falcon/_apis/wit/queries/`)) {
+        const path = p.slice(`${C}/Falcon/_apis/wit/queries/`.length);
+        if (path === 'Shared Queries/VCRM') return send(res, 200, { id: 'q-1', name: 'VCRM', path: 'Shared Queries/VCRM', queryType: 'tree', columns });
+        if (path === 'Shared Queries/VCRM edge') return send(res, 200, { id: 'q-2', name: 'VCRM edge', path, queryType: 'flat', columns });
+        if (path === 'Shared Queries/VCRM capped') return send(res, 200, { id: 'q-3', name: 'VCRM capped', path, queryType: 'flat', columns });
+        return send(res, 404, { message: 'TF401243: The query does not exist.' });
+      }
+      if (p === `${C}/Falcon/_apis/wit/wiql/q-1`)
+        return send(res, 200, {
+          queryType: 'tree',
+          workItemRelations: [
+            { rel: null, source: null, target: { id: 1 } },
+            { rel: 'System.LinkTypes.Hierarchy-Forward', source: { id: 1 }, target: { id: 2 } },
+            { rel: 'System.LinkTypes.Hierarchy-Forward', source: { id: 1 }, target: { id: 3 } },
+          ],
+        });
+      if (p === `${C}/Falcon/_apis/wit/wiql/q-2`) return send(res, 200, { queryType: 'flat', workItems: [1, 2, 3, 4, 5].map((id) => ({ id })) });
+      if (p === `${C}/Falcon/_apis/wit/wiql/q-3`) {
+        const top = Number(url.searchParams.get('$top') ?? 20000);
+        return send(res, 200, { queryType: 'flat', workItems: [1, 2, 3].slice(0, top).map((id) => ({ id })) });
+      }
+      if (p === `${C}/_apis/wit/workitemsbatch` && req.method === 'POST') {
+        const ids = JSON.parse(body || '{}').ids ?? [];
+        if (ids.includes(5) && !batchWithItem5Failed) {
+          batchWithItem5Failed = true;
+          return send(res, 500, { message: 'stub-ado: transient batch failure' });
+        }
+        // errorPolicy Omit: unreadable items come back as null.
+        return send(res, 200, { value: ids.map((id) => readable.find((i) => i.id === id) ?? null) });
+      }
+      if (p.startsWith(`${C}/_apis/wit/workitems/`) && req.method === 'GET') {
+        const id = Number(p.slice(`${C}/_apis/wit/workitems/`.length));
+        const hit = readable.find((i) => i.id === id);
+        return hit ? send(res, 200, hit) : send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
+      }
+      if (p.startsWith(`${C}/_apis/wit/fields/`)) {
+        const f = fields[p.slice(`${C}/_apis/wit/fields/`.length)];
+        return f ? send(res, 200, f) : send(res, 404, { message: 'TF51535: Cannot find field.' });
+      }
+      if (p === `${C}/Falcon/_apis/wit/workitemtypes/Requirement/fields`) return send(res, 200, { value: Object.values(fields) });
+      if (p === `${C}/Falcon/_apis/wit/wiql` && req.method === 'POST') {
+        const q = JSON.parse(body || '{}').query ?? '';
+        // Filled-field queries ("[X] <> ''") match 2 of the 3 items; the plain type query matches all 3.
+        const n = q.includes("<> ''") ? 2 : 3;
+        return send(res, 200, { workItems: items.slice(0, n).map((i) => ({ id: i.id })) });
+      }
+      return send(res, 404, { message: `stub-ado: no route for ${req.method} ${p}` });
+    });
+  })
+  .listen(PORT, function () {
+    console.log(`stub-ado listening on :${this.address().port} (collection ${C}, project Falcon)`);
+  });

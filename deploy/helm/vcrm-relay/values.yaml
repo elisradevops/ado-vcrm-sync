@@ -1,0 +1,55 @@
+# Sessions live in memory: keep ONE replica (a second replica would not
+# know the first one's sign-ins). Restarting signs users out; that is accepted.
+replicaCount: 1
+
+image:
+  repository: vcrm-relay
+  tag: "0.0.1"
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8787
+
+ingress:
+  enabled: true
+  className: ""
+  host: vcrm-relay.example.internal
+  tlsSecretName: vcrm-relay-tls
+  annotations: {}
+
+config:
+  RELAY_PUBLIC_URL: https://vcrm-relay.example.internal
+  # Exact origin of the ADO Server, e.g. https://tfs.company.local
+  RELAY_ALLOWED_OPENERS: ""
+  # Set from the Phase 0 item 1 result.
+  RELAY_ALLOW_NULL_OPENER: "false"
+  OPENWEBUI_BASE_URL: ""
+  LLM_ALLOWED_MODELS: ""
+  GRAPH_SCOPES: "Files.Read.All"
+  # Standalone variant only: ADO collection URLs the relay may forward to.
+  ADO_ALLOWED_ORG_URLS: ""
+
+# Name of an existing Secret with ENTRA_TENANT_ID, ENTRA_CLIENT_ID,
+# ENTRA_CLIENT_SECRET. Leave empty to run without SharePoint (upload-only).
+existingSecret: ""
+
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 256Mi }
+
+# Standalone variant of the web app (DEP-2), served by nginx. Its users sign
+# in with an ADO URL and a PAT; the relay forwards their ADO calls. Add the
+# web host to config.RELAY_ALLOWED_OPENERS and the TFS collection to
+# config.ADO_ALLOWED_ORG_URLS.
+standaloneWeb:
+  enabled: false
+  image:
+    repository: vcrm-web
+    tag: "0.0.1"
+    pullPolicy: IfNotPresent
+  host: vcrm.example.internal
+  tlsSecretName: vcrm-web-tls
+  # Defaults to the relay's public URL.
+  relayUrl: ""
+  # Optional default collection URL on the sign-in screen.
+  adoUrl: ""

@@ -1,0 +1,168 @@
+# VCRM Sync: project status
+
+**Last updated:** 2026-12-06, after checkpoint 10 (retrieval wiring, test-first).
+**Current phase:** P0, platform probe. The code is ready as an extension and standalone; no check has run on a real server.
+**Next checkpoint:** owner review of the retrieval wiring (`web/src/compare/retrieve.ts`) and DEC-048–DEC-050 in the comparison core. The stakeholder items were answered on 2026-12-06 (DEC-055–DEC-062): AI is an optional helper, the status labels and comparison rules are signed off, EXC-4 is confirmed. Still pending: the runtime checklist on a real server.
+
+This file is the source of truth for status. Decisions, questions, risks, the runtime checklist and the V1 scope baseline live in [design/](design/README.md). The tracking dashboard, [VCRM Sync Tracker](https://claude.ai/artifact/CNbCpZQpbdMmzyCXoyEpyH), mirrors it at every checkpoint: `python3 docs/status_to_tracker.py <dir>` turns this file into the tracker's documents. Edits people make on the tracker are copied back here at the next checkpoint. Requirements are in [requirements.md](requirements.md).
+
+## How to read this
+
+| Column | Meaning |
+|---|---|
+| **Built** | Code exists for the requirement itself. "Probe" means only its feasibility check exists. |
+| **Tested** | Automated tests cover it and pass. |
+| **Verified** | Seen working on a real ADO Server 2022.1. Local runs and stubs don't count. |
+
+Each column holds one of these values: — (not started) · Probe · Partial · Yes · Blocked.
+
+## Requirements
+
+| ID | Requirement | Built | Tested | Verified | Evidence / notes |
+|---|---|---|---|---|---|
+| ADO-1 | Choose a saved query as the TFS side | Partial | Yes | — | Retrieval: `web/src/compare/retrieve.ts`, tested against a fake and over HTTP against the stub ADO. No query picker yet. Check 9 is the probe |
+| ADO-1a | Any query type, reduced to distinct items | Partial | Yes | — | `shared/src/query.ts` `distinctWorkItemIds`: flat, tree and one-hop tests |
+| ADO-2 | Compare the query's columns | Partial | Yes | — | Retrieval reads the query's columns for every item. Checks 9 and 11; `comparisonClass` maps field types to comparison rules |
+| ADO-3 | Current revision | — | — | — | Default ADO behaviour; nothing to build |
+| CUS-1 | Excel upload and sheet choice | Partial | Yes | — | `shared/src/vcrm/readSheet.ts` (displayed text, hidden rows, formulas without a value, sheet offsets) and `mapping.ts` (sheet to customer rows). No upload screen yet |
+| CUS-2 | AI identifies the structure | Probe | Probe | — | Check 4 (relay → Open WebUI with json_schema). The study itself is P2 |
+| DIC-1 | Column ↔ field pairs | Partial | Yes | — | `shared/src/vcrm/mapping.ts`: header-row, Customer ID column and pair suggestions; applying a confirmed pairing by header text (moved columns still pair; missing or doubled headers reported). No pairing screen yet. AI-proposed pairs are P2 |
+| DIC-1a | Value equivalences | Partial | Yes | — | Allowed values and cascades: `shared/src/fieldDomain.ts`, `cascade.ts`. Value pairs applied in the comparison: `shared/src/compare/multiValue.ts` |
+| DIC-1b | AI proposes, user confirms | — | — | — | P2 |
+| DIC-2 | Dictionary per customer project | — | — | — | Stored in Extension Data. Check 5 measures the limits |
+| DIC-3 | Tool admin sets up the collection once | — | — | — | Relay config and the Helm chart exist; the admin settings screen does not |
+| DIC-4 | Dictionaries saved for reuse | Probe | Probe | — | Check 5 |
+| EXC-1 | Missing Customer ID | Partial | Yes | — | Comparison core (`shared/src/compare/run.ts`); no UI yet. Customer ID field detection: check 8, `shared/src/customerId.ts` |
+| EXC-2 | Duplicate Customer ID, excluded | Partial | Yes | — | Comparison core, both sides; no UI yet |
+| EXC-3 | Value not covered by the dictionary | Partial | Yes | — | Comparison core, single and multi-value; no UI yet |
+| EXC-4 | Further alert types | Partial | Yes | — | The four DEC-045 kinds are in the comparison core; confirmed by DEC-059 |
+| CMP-1 | Identical / Different | Partial | Yes | — | Comparison core with rules N-1..N-11 (`shared/src/compare/`); no UI yet |
+| CMP-1a | Only in Excel / Only in TFS | Partial | Yes | — | Comparison core; Customer only is provisional when the run is incomplete (PF-04) |
+| CMP-2 | Diff of differing fields | — | — | — | P1. Port DocGen `htmlDiffUtils` |
+| CMP-3 | Filter by status | — | — | — | P1 |
+| OUT-1 | On-screen results | — | — | — | P1 |
+| OUT-2 | Excel report | Probe | Probe | — | Report not built. Download route settled by precedent: DocGen's in-browser export works in production (DEC-068) |
+| OUT-3 | Comparison settings saved | Probe | Probe | — | Check 5 |
+| DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | The VSIX builds (probe hub); not yet installed on a server |
+| DEP-2 | Standalone variant (DocGen style) | Yes | Yes | — | `web/Dockerfile`, sign-in screen, relay `/ado` with allowlist (`relay/src/routes/ado.ts`). E2E in a browser against the stub ADO |
+
+**Future (not version 1):** FUT-1 SharePoint/OneDrive, FUT-2/3 write to TFS. Their probe checks (2, 3, 7) exist and are marked "Future" on the probe page.
+
+## Phase 0 checks
+
+All checks are built and covered by unit tests. None has run on a real server yet.
+
+| # | Check | v1? | Own server | Prod | Notes |
+|---|---|---|---|---|---|
+| 1 | Iframe sandbox and origin | yes | not run | n/a | Decides `RELAY_ALLOW_NULL_OPENER` |
+| 2 | Popup sign-in through the relay | future | skip | — | Needs the Entra registration (deferred) |
+| 3 | Graph sharing link and download | future | skip | — | |
+| 4 | Relay → Open WebUI, json_schema per model | yes | not run | not run | |
+| 5 | Extension Data limits and etags | yes | not run | n/a | |
+| 6 | States, field domains, form layout, cascades | yes | not run | not run | |
+| 7 | As-of queries and revisions | future | optional | — | |
+| 8 | Customer ID field detection | yes | not run | — | |
+| 9 | Saved query: type, columns, items | yes | not run | not run | |
+| 10 | File download from the frame | yes | not run | not run | Works in headless Chrome standalone, which is not evidence for the iframe |
+| 11 | Column field types | yes | not run | not run | |
+
+## Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| P0 | Platform probe (production is ADO Server **2022.2**) | Mostly answered: production UI checks plus DocGen/req2ado precedents (phase0-adr.md). The in-extension checks (Part B) wait for the first release |
+| P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | In progress: sheet reading, column pairing, TFS retrieval and the comparison are built and tested end to end (no UI). Not started: the workspace UI, the Excel report, saved settings |
+| P2 | AI structure study, AI-proposed dictionary | Not started |
+| — | Write-back, SharePoint, past revisions | Future |
+
+## Verification so far
+
+All on 2026-12-02, local machine only.
+
+- **Unit tests:** 61 passing: 30 shared, 17 relay, 14 web. Mutation checks on the cascade rule and the null-origin rule failed the tests, as they should.
+- **Builds:** web and relay build. Web lint is clean. The Helm chart lints clean.
+- **Relay image:** built and run read-only; health, CORS, opener rejection and the 503 fallbacks checked.
+- **Probe page:** driven in headless Chrome in standalone dev mode. The frame check reached the relay, the download check worked, and no page errors.
+- **Standalone variant (checkpoint 2):** the relay, web and stub-ADO images built and ran in compose. An end-to-end browser run showed:
+  - The right message for a rejected PAT, for a URL not on the allowlist, and for an unknown project.
+  - Sign-in as the stub user worked.
+  - Checks 1, 8, 9 (tree query → 3 distinct items) and 11 all passed.
+  - The PAT was not in the report, not in browser storage and not in cookies, and sign-out cleared it.
+- **Tests:** 80 in total: 30 shared, 29 relay, 21 web.
+- **Comparison core (checkpoint 9, 2026-12-06):** written test-first; the tests ran red before the code existed.
+  - Shared tests: 79 (49 new) for text rules, IDs, multi-value, the run and sheet reading. In total: 129 (79 shared, 29 relay, 21 web); the build passes.
+  - Mutation check: N-6, N-8, N-9, EXC-2 (TFS side), EXC-3, the DEC-045 title check, PF-04 provisional results and displayed cell text were each switched off in turn, and each time at least one test failed.
+  - The N-6 example in the spec was wrong (a defective spelling drops a letter) and was corrected in `comparison-rules.md` and the tests.
+- **Retrieval wiring (checkpoint 10, 2026-12-06):** written test-first.
+  - The comparison core now follows DEC-048 (TFS items with no Customer ID are one run note), DEC-049 (hidden rows are compared and marked) and DEC-050 (a formula with no saved result is not compared, with a warning). There are 4 new tests in shared.
+  - `web/src/compare/retrieve.ts` runs the saved query capped with `$top` and reads items 200 at a time. A failed batch is retried once and then read one item at a time; anything still unread is listed with ADO's reason. It only reads.
+  - Tests: 14 new in web. 3 of them run over HTTP against the stub ADO, which now has a deleted item, a batch that fails once and a capped query. They then feed the result into `compareRun`: the run is incomplete, and Customer only results are provisional.
+  - Mutation check: with the retry, the one-at-a-time reads, `$top` or the truncation flag removed, the tests fail.
+  - Follow-up fix: "settings out of date" (R-004) is now decided from the query's columns, not from item values. ADO leaves empty fields out, so the old rule flagged a valid field that was empty on every item. 2 new tests; restoring the old rule fails 3.
+  - In total: 149 tests (85 shared, 29 relay, 35 web). The lint is clean and the build passes.
+- **Production checks under the Cyber policy (2026-12-06):** the production workstation may not run scripts that call internal hosts. Part A runs from the ADO web pages instead (DEC-066). The gaps close inside the extension:
+  - The new **probe check 12** (`web/src/probe/integrityProbe.ts`) covers the result cap, an unreadable item (Omit, Fail, single read) and full-read batch timing, through the product's own retrieval code. Its report holds counts, timings and `TF`/`VS` codes only.
+  - Tests: 8 new (7 unit, 1 over HTTP against the stub ADO). A version that leaks error message text fails 7 tests.
+  - In total: 157 tests (85 shared, 29 relay, 43 web). The lint is clean and the build passes.
+  - Q-019 / R-030: answered by precedent. The policy is a hook on the AI assistant's tool calls, and DocGen already runs this way in production.
+- **First production results (2026-12-06, reviewed transfer report):** production is **Azure DevOps Server 2022.2**. Saved queries, field types and the process layout behave as designed. Results and precedents are in [phase0-adr.md](phase0-adr.md). The checks the UI couldn't do are answered from DocGen and req2ado code, which already make these calls in production.
+  - Three findings to fix: **F-1 (High)**, an unknown field fails every batch read (TF51535); **F-2**, probe check 4's model parameters; **F-3**, suggested picklists accept any value.
+  - Answers: Customer IDs match exactly and a trailing dot counts (DEC-067); the Excel report downloads in the browser, as DocGen's export already does in production (DEC-068).
+  - **Customer IDs are exact (DEC-069):** the key is the Customer ID as written, string by string; N-9 no longer ignores case or spaces. Tests rewritten first. In total: 170 tests (94 shared, 29 relay, 47 web).
+  - **F-1, F-2 and F-3 fixed, test-first** (15 new tests; switching each fix off fails its tests). In total: 171 tests (95 shared, 29 relay, 47 web). The lint is clean and the build passes.
+- **Column pairing (checkpoint 11, 2026-12-06):** written test-first.
+  - `shared/src/vcrm/mapping.ts`: suggestions for the header row, the Customer ID column and column-to-field pairs (the PM confirms them); `applyMapping` turns the sheet into customer rows with sheet row numbers, the ID exactly as written, hidden marks and formula cells without a value. Pairs are found by header text; a missing or doubled header is reported, not guessed.
+  - Sheet reading now reports where the grid starts and where each formula warning sits.
+  - Tests: 16 new, including one that runs a real .xlsx through reading, pairing and the comparison. 5 mutations (trimmed ID, ignored ambiguity, wrong row offset, kept blank rows, dropped hidden mark) each fail a test.
+  - In total: 187 tests (111 shared, 29 relay, 47 web). The lint is clean and the build passes.
+- **Bug fixed:** an empty setting (e.g. `OPENWEBUI_BASE_URL=""`, as compose and Helm pass it) crashed the relay at start. Empty values now count as unset, with a test.
+
+## Decisions
+Full register: [design/decisions.md](design/decisions.md). This table lists the headline decisions by ID only.
+
+| Date | Decision |
+|---|---|
+| 2026-12-02 | PF-01 Guided Reconciliation Workspace (approved, stakeholder) |
+| 2026-12-02 | PF-02 Virtualized table plus persistent requirement inspector; expandable rows are not the main interaction (approved, stakeholder) |
+| 2026-12-02 | PF-03 Comparison Profile, Dictionary and Comparison Run are separate entities (approved, stakeholder) |
+| 2026-12-02 | PF-04 Comparison integrity is mandatory; run integrity is separate from per-requirement results (approved, stakeholder) |
+| 2026-12-02 | PF-05 No persistence of comparison results or customer content beyond the session (approved, stakeholder) |
+| 2026-12-02 | PF-06 AI strategy — OPEN (Q-001) |
+| 2026-12-02 | PF-07 UI library chosen only after prototypes; MUI not required (approved, stakeholder) |
+| 2026-12-02 | DEC-001–DEC-006 V1 scope: read-only, upload, saved query, dictionary, statuses, extension + standalone (approved, stakeholder) |
+| 2026-11-30 / 12-02 | DEC-007–DEC-014, DEC-017 Platform and process decisions (approved, owner) |
+| 2026-12-06 | DEC-021 anti-slop is the mandatory UI/UX gate (vendored v4.0.2, mode during, a Delivery Gate report per UI deliverable); DEC-022–DEC-025 the project's rulings on R-03, R-30, marketing rules and em dashes (approved, owner) |
+| 2026-12-06 | DEC-026–DEC-031 Design direction (distinct instrument; dials 2/2/2; two-source pairing motif; amber for differences; host font; compact; English UI; status labels; 1,024 px minimum; inspector on the right; standalone follows the OS theme) (approved, owner) |
+| 2026-12-06 | DEC-032 Standard diff colors, hybrid convention: Git-style red and green word diff, Beyond Compare-style row status (replaces the amber accent) (approved, owner) |
+| 2026-12-06 | DEC-033–DEC-043 Workspace behavior: orange for errors, one mark column per field, opens on Differs, exceptions as a chip and a tab, inline dictionary pairing with history, a styled 4-sheet report, Customer ID fetched if missing, several profiles, new revisions reuse the profile, standalone project picker (approved, owner) |
+| 2026-12-06 | DEC-044 Comparison rules N-1 to N-9 (`design/comparison-rules.md`); stakeholder sign-off pending (approved, owner) |
+| 2026-12-06 | DEC-045 Further exception types: item not readable, value not allowed, profile out of date, same ID with a different requirement. DEC-046 Standalone shares the extension's store via the relay. N-10 and N-11 added to the comparison rules (approved, owner) |
+| 2026-12-06 | DEC-047 The Open WebUI key is held for the session only (approved, owner). DEC-P11 The owner's AI position for the PF-06 discussion: an optional assistant whose proposals carry evidence and need confirmation (proposed) |
+| 2026-12-02 | DEC-R01–DEC-R09 Rejected alternatives, incl. plaintext AI keys (R05) and relay report download pending verification (R06) |
+| 2026-12-02 | DEC-015, DEC-016, DEC-018–DEC-020 Superseded: MUI 7, five-step wizard, write-back flows, past revisions, motion tokens |
+
+## Risks and open items
+Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md](design/open-questions.md). This table lists the highest-severity items.
+
+| Item | Severity | Status |
+|---|---|---|
+| R-001–R-003 Incomplete ADO retrieval could create false "Only in Excel" rows (silent omissions, 200-item limit, truncation) | High | Mitigated locally: retrieval reports unread items and truncation, and the core marks Customer only as provisional. Not yet seen on a real server (V-checks) |
+| R-005–R-008, R-010 Key, HTML, empty/missing and over-normalization risks | High | Comparison rules N-1..N-11 implemented with tests; waiting for stakeholder sign-off |
+| R-012 The ADO frame may block report downloads | High | V-010, then Q-006 |
+| R-013 Dictionaries can't reach standalone mode | High | Q-012, V-013 |
+| R-015 Prod Open WebUI per model family | High (AI stays as an optional helper, DEC-055) | V-004 |
+| R-011 The relay allows PATCH beyond read-only V1 | Medium | DEC-P03 proposed |
+| R-014 No dark theme or bidi support yet | Medium | DEC-P04, DEC-P05 proposed |
+| R-016 The public VCRM corpus isn't built | Medium | Open |
+| R-022 No CI, nothing committed | Medium | DEC-P09 proposed; waiting for a work-item ID |
+| Q-001 AI strategy (PF-06) | — | Answered: optional helper (DEC-055) |
+
+## Next
+
+1. **Direction is set** (DEC-026–DEC-031, `docs/design/DESIGN.md`); status labels confirmed (DEC-056). Next are the concrete design proposals (step 4).
+2. **AI strategy settled** (DEC-055): P2 may start after P1, as an optional helper.
+3. **Run the V1 runtime checklist** ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018) when server access is available, including V-002 for the minimum width (Q-017).
+4. **Design proposals** for the workspace layout and navigation (Q-002) and the matrix and inspector interaction (Q-005). Each proposal ends with a Delivery Gate report; then prototypes choose the UI library (PF-07, DEC-P08), and each prototype must pass the Hard Gate in both themes.
+5. **Logic chain complete (no UI):** sheet reading, column pairing (checkpoint 11), TFS retrieval and the comparison connect end to end, proven by a test that runs a real .xlsx through all of them. Still open: feeding field domains into the comparison settings, and saved settings.
+6. The first commit (needs a work-item ID), with CI including the automated gate checks. Releases follow DocGen (DEC-064): versioned images for the web app, the relay and a vsix-builder, and production builds its own VSIX.
+7. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.

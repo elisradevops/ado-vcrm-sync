@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "id": "ado-vcrm-sync",
+  "version": "0.0.1",
+  "name": "VCRM Sync",
+  "publisher": "elisradevops",
+  "description": "Compare a customer VCRM spreadsheet with Azure DevOps Requirements and approve each change. This build contains the Phase 0 platform probe.",
+  "public": false,
+  "categories": ["Azure Boards"],
+  "icons": { "default": "dist/favicon.svg" },
+  "scopes": ["vso.profile", "vso.project", "vso.work_write", "vso.extension.data_write"],
+  "targets": [{ "id": "Microsoft.TeamFoundation.Server", "version": "[17.0,)" }],
+  "contributions": [
+    {
+      "id": "vcrm-sync-hub",
+      "type": "ms.vss-web.hub",
+      "targets": ["ms.vss-work-web.work-hub-group"],
+      "properties": {
+        "name": "VCRM Sync",
+        "order": 100,
+        "uri": "dist/index.html",
+        "icon": "dist/favicon.svg"
+      }
+    }
+  ],
+  "files": [{ "path": "dist", "addressable": true }]
+}

@@ -1,0 +1,60 @@
+{{- if .Values.standaloneWeb.enabled }}
+{{- $name := printf "%s-web" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: {{ $name }} }
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+    spec:
+      containers:
+        - name: web
+          image: "{{ .Values.standaloneWeb.image.repository }}:{{ .Values.standaloneWeb.image.tag }}"
+          imagePullPolicy: {{ .Values.standaloneWeb.image.pullPolicy }}
+          ports: [{ containerPort: 8080 }]
+          env:
+            - name: RELAY_URL
+              value: {{ default .Values.config.RELAY_PUBLIC_URL .Values.standaloneWeb.relayUrl | quote }}
+            - name: ADO_URL
+              value: {{ .Values.standaloneWeb.adoUrl | quote }}
+          readinessProbe: { httpGet: { path: /, port: 8080 }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: { app: {{ $name }} }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  tls:
+    - hosts: [{{ .Values.standaloneWeb.host | quote }}]
+      secretName: {{ .Values.standaloneWeb.tlsSecretName }}
+  rules:
+    - host: {{ .Values.standaloneWeb.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port: { number: 8080 }
+{{- end }}

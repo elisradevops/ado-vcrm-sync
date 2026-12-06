@@ -1,0 +1,273 @@
+// Run-level comparison of customer rows against TFS items: matching by
+// Customer ID (N-9), statuses (DEC-004), exceptions (EXC-1..3, DEC-045),
+// empty values (N-8, N-11) and run integrity (PF-04, R-001..R-004).
+import { customerIdKey } from './ids.js';
+import { byRuleNumber, compareMulti, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
+import { compareText, comparisonForm } from './text.js';
+
+export type FieldKind = 'text' | 'html' | 'single' | 'multi' | 'number';
+export type FieldRule = MultiRule | 'N-8' | 'N-11';
+
+export interface FieldSpec extends ValueMapping {
+  /** TFS field reference name; customer values are keyed by it after column pairing. */
+  field: string;
+  kind: FieldKind;
+  /** The requirement title, used to flag a reused ID (DEC-045). */
+  isTitle?: boolean;
+}
+
+export interface CustomerRow {
+  /** 1-based sheet row number. */
+  row: number;
+  id: string | null;
+  values: Record<string, string>;
+  /** The row is hidden in Excel. It is still compared (DEC-049). */
+  hidden?: boolean;
+  /** Fields whose cell is a formula without a saved result; they are not compared (DEC-050). */
+  noValue?: string[];
+}
+
+export interface TfsItem {
+  id: number;
+  customerId: string | null;
+  values: Record<string, string>;
+}
+
+export interface Retrieval {
+  /** Work item IDs the query returned. */
+  requestedIds: number[];
+  /** IDs whose fields were actually read. */
+  returnedIds: number[];
+  /** The query result hit a server limit. */
+  truncated?: boolean;
+}
+
+export interface RunInput {
+  customer: CustomerRow[];
+  tfs: TfsItem[];
+  fields: FieldSpec[];
+  retrieval: Retrieval;
+  /**
+   * Fields that exist on the TFS side for this run: the query's columns. A
+   * mapped field outside this list means the saved settings are out of date
+   * (R-004). Item values can't tell, because ADO leaves empty fields out of
+   * its responses. When omitted, no field is assumed out of date.
+   */
+  availableFields?: string[];
+}
+
+export type Status = 'matches' | 'differs' | 'customer' | 'tfs' | 'exception';
+export type FieldOutcome = 'equal' | 'differs' | 'not-compared' | 'unpaired';
+
+export interface FieldResult {
+  field: string;
+  outcome: FieldOutcome;
+  rules: FieldRule[];
+  customer: string;
+  tfs: string;
+}
+
+export interface RunResult {
+  key: string;
+  status: Status;
+  /** A Customer only result from an incomplete run: the item may exist but was not read. */
+  provisional: boolean;
+  /** A customer row of this result is hidden in Excel (DEC-049). */
+  hidden: boolean;
+  customerRow?: number;
+  tfsId?: number;
+  customerRows: number[];
+  tfsIds: number[];
+  fields: FieldResult[];
+}
+
+export type ExceptionKind =
+  | 'missing-id'
+  | 'items-without-customer-id'
+  | 'formula-without-value'
+  | 'duplicate-id'
+  | 'value-not-in-dictionary'
+  | 'value-not-allowed'
+  | 'same-id-different-requirement'
+  | 'items-not-read'
+  | 'query-truncated'
+  | 'column-not-compared'
+  | 'profile-out-of-date';
+
+export interface RunException {
+  kind: ExceptionKind;
+  scope: 'row' | 'run';
+  rows?: number[];
+  tfsIds?: number[];
+  field?: string;
+  values?: string[];
+  detail: string;
+}
+
+export interface Integrity {
+  complete: boolean;
+  unreadIds: number[];
+  truncated: boolean;
+}
+
+export interface RunOutput {
+  results: RunResult[];
+  exceptions: RunException[];
+  integrity: Integrity;
+}
+
+const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
+
+export function compareRun(input: RunInput): RunOutput {
+  const exceptions: RunException[] = [];
+  const results: RunResult[] = [];
+
+  // Integrity first: what was asked for and not read cannot be called absent.
+  const returned = new Set(input.retrieval.returnedIds);
+  const unreadIds = input.retrieval.requestedIds.filter((id) => !returned.has(id));
+  const truncated = input.retrieval.truncated === true;
+  const integrity: Integrity = { complete: unreadIds.length === 0 && !truncated, unreadIds, truncated };
+  if (unreadIds.length) {
+    exceptions.push({ kind: 'items-not-read', scope: 'run', tfsIds: unreadIds, detail: `${unreadIds.length} work items in the query could not be read. Customer only results may be wrong.` });
+  }
+  if (truncated) {
+    exceptions.push({ kind: 'query-truncated', scope: 'run', detail: 'The query returned the server limit of results. Customer only results may be wrong.' });
+  }
+
+  // Fields that cannot be compared in this run at all.
+  const skipped = new Map<string, FieldRule[]>();
+  for (const spec of input.fields) {
+    if (input.customer.length && input.customer.every((r) => isEmpty(r.values[spec.field]))) {
+      skipped.set(spec.field, ['N-11']);
+      exceptions.push({ kind: 'column-not-compared', scope: 'run', field: spec.field, detail: `The column for ${spec.field} is empty in the whole file, so it was not compared.` });
+    } else if (input.availableFields && !input.availableFields.includes(spec.field)) {
+      skipped.set(spec.field, []);
+      exceptions.push({ kind: 'profile-out-of-date', scope: 'run', field: spec.field, detail: `${spec.field} is not among the query's columns. The saved settings may be out of date, so it was not compared.` });
+    }
+  }
+
+  // Group both sides by Customer ID key.
+  const custByKey = new Map<string, CustomerRow[]>();
+  for (const row of input.customer) {
+    const key = customerIdKey(row.id);
+    if (key === null) {
+      exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared.` });
+      results.push(exceptionResult(`row:${row.row}`, [row], []));
+      continue;
+    }
+    custByKey.set(key, [...(custByKey.get(key) ?? []), row]);
+  }
+  const tfsByKey = new Map<string, TfsItem[]>();
+  const withoutId: number[] = [];
+  for (const item of input.tfs) {
+    const key = customerIdKey(item.customerId);
+    if (key === null) {
+      withoutId.push(item.id);
+      continue;
+    }
+    tfsByKey.set(key, [...(tfsByKey.get(key) ?? []), item]);
+  }
+  if (withoutId.length) {
+    // DEC-048: query items with no Customer ID are not the customer's requirements; one note, not a row each.
+    exceptions.push({ kind: 'items-without-customer-id', scope: 'run', tfsIds: withoutId, detail: `${withoutId.length} work items in the query have no Customer ID and were not compared.` });
+  }
+
+  const keys = [...custByKey.keys(), ...[...tfsByKey.keys()].filter((k) => !custByKey.has(k))];
+  for (const key of keys) {
+    const rows = custByKey.get(key) ?? [];
+    const items = tfsByKey.get(key) ?? [];
+    const rowNums = rows.map((r) => r.row);
+    const ids = items.map((t) => t.id);
+
+    if (rows.length > 1 || items.length > 1) {
+      exceptions.push({ kind: 'duplicate-id', scope: 'row', rows: rowNums, tfsIds: ids, detail: `Customer ID ${rows[0]?.id ?? items[0].customerId} appears more than once, so none of its rows were compared.` });
+      results.push(exceptionResult(key, rows, ids));
+      continue;
+    }
+    if (!items.length) {
+      results.push({ key, status: 'customer', provisional: !integrity.complete, hidden: isHidden(rows), customerRow: rows[0].row, customerRows: rowNums, tfsIds: [], fields: [] });
+      continue;
+    }
+    if (!rows.length) {
+      results.push({ key, status: 'tfs', provisional: false, hidden: false, tfsId: items[0].id, customerRows: [], tfsIds: ids, fields: [] });
+      continue;
+    }
+
+    const row = rows[0];
+    const item = items[0];
+    const rowExceptions: RunException[] = [];
+    const fields = input.fields.map((spec) => {
+      const c = row.values[spec.field] ?? '';
+      const t = item.values[spec.field] ?? '';
+      const skip = skipped.get(spec.field);
+      if (skip) return { field: spec.field, outcome: 'not-compared' as const, rules: skip, customer: c, tfs: t };
+      const where = { rows: [row.row], tfsIds: [item.id], field: spec.field };
+      if (row.noValue?.includes(spec.field)) {
+        // DEC-050: the file was saved without recalculating; there is no value to compare, not an empty one.
+        exceptions.push({ kind: 'formula-without-value', scope: 'row', ...where, detail: `Row ${row.row}: the cell for ${spec.field} is a formula with no saved result, so it was not compared. Recalculate and save the file in Excel to compare it.` });
+        return { field: spec.field, outcome: 'not-compared' as const, rules: [], customer: c, tfs: t };
+      }
+      const f = compareField(spec, c, t);
+      if (f.unpaired.length) {
+        rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.field}.` });
+      }
+      if (f.notAllowed.length) {
+        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: the dictionary pairs a value with ${f.notAllowed.join(', ')}, which ${spec.field} does not allow in TFS.` });
+      }
+      if (spec.isTitle && f.outcome === 'differs' && !isEmpty(c) && !isEmpty(t) && !shareWord(c, t)) {
+        rowExceptions.push({ kind: 'same-id-different-requirement', scope: 'row', rows: [row.row], tfsIds: [item.id], detail: `Row ${row.row} and work item ${item.id} share Customer ID ${row.id} but their titles have no word in common. Check that they are the same requirement.` });
+      }
+      return { field: spec.field, outcome: f.outcome, rules: f.rules, customer: c, tfs: t };
+    });
+    exceptions.push(...rowExceptions);
+    const status: Status = rowExceptions.length ? 'exception' : fields.some((f) => f.outcome === 'differs' || f.outcome === 'unpaired') ? 'differs' : 'matches';
+    results.push({ key, status, provisional: false, hidden: isHidden(rows), customerRow: row.row, tfsId: item.id, customerRows: rowNums, tfsIds: ids, fields });
+  }
+
+  return { results, exceptions, integrity };
+}
+
+function exceptionResult(key: string, rows: CustomerRow[], ids: number[]): RunResult {
+  return { key, status: 'exception', provisional: false, hidden: isHidden(rows), customerRows: rows.map((r) => r.row), tfsIds: ids, fields: [] };
+}
+
+const isHidden = (rows: CustomerRow[]) => rows.some((r) => r.hidden === true);
+
+interface FieldComparison {
+  outcome: 'equal' | 'differs' | 'unpaired';
+  rules: FieldRule[];
+  unpaired: string[];
+  notAllowed: string[];
+}
+
+function compareField(spec: FieldSpec, c: string, t: string): FieldComparison {
+  if (isEmpty(c) && isEmpty(t)) return { outcome: 'equal', rules: [], unpaired: [], notAllowed: [] };
+  if (isEmpty(c) || isEmpty(t)) return { outcome: 'differs', rules: ['N-8'], unpaired: [], notAllowed: [] };
+
+  if (spec.kind === 'single' || spec.kind === 'multi') {
+    const values = spec.kind === 'multi' ? splitMulti(c) : [c.trim()];
+    // A suggested picklist accepts any value, so nothing it holds is "not allowed" (F-3).
+    const notAllowed = spec.allowedValues && !spec.openValues
+      ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(m)))
+      : [];
+    if (spec.kind === 'multi') {
+      const m = compareMulti(c, t, spec);
+      if (m.unpaired.length) return { outcome: 'unpaired', rules: [], unpaired: m.unpaired, notAllowed };
+      return { outcome: m.equal ? 'equal' : 'differs', rules: m.rules, unpaired: [], notAllowed };
+    }
+    const mapped = mapValue(values[0], spec);
+    if (mapped.mapped === null) return { outcome: 'unpaired', rules: [], unpaired: [values[0]], notAllowed };
+    const r = compareText(mapped.mapped, t);
+    const rules = [...new Set([...mapped.rules, ...r.rules])].sort(byRuleNumber);
+    return { outcome: r.equal ? 'equal' : 'differs', rules: r.equal ? rules : [], unpaired: [], notAllowed };
+  }
+
+  const r = compareText(c, t, { htmlB: spec.kind === 'html' });
+  return { outcome: r.equal ? 'equal' : 'differs', rules: r.rules, unpaired: [], notAllowed: [] };
+}
+
+function shareWord(a: string, b: string): boolean {
+  const words = (s: string) => new Set(comparisonForm(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3));
+  const wa = words(a);
+  return [...words(b)].some((w) => wa.has(w));
+}

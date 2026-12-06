@@ -1,0 +1,18 @@
+{
+  "name": "ado-vcrm-sync",
+  "version": "0.0.1",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "relay",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w relay && npm run build -w web",
+    "test": "npm run build -w shared && npm test -w shared && npm test -w relay && npm test -w web",
+    "lint": "npm run lint -w web"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

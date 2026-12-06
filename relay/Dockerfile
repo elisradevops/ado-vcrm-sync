@@ -1,0 +1,22 @@
+# Build from the repo root:  docker build -f relay/Dockerfile -t vcrm-relay .
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY shared/package.json shared/
+COPY relay/package.json relay/
+COPY web/package.json web/
+RUN npm ci --workspace relay --include-workspace-root=false --no-audit --no-fund
+COPY relay/tsconfig.json relay/
+COPY relay/src relay/src
+RUN npm run build -w relay && npm prune --omit=dev --workspace relay
+
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/relay/package.json ./relay/package.json
+COPY --from=build /app/relay/dist ./relay/dist
+USER node
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8787/health || exit 1
+CMD ["node", "relay/dist/server.js"]

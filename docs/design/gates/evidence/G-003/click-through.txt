@@ -1,0 +1,67 @@
+PASS R-03 no page overflow light 1024px: overflow 0px
+PASS R-03 no page overflow light 1280px: overflow 0px
+PASS R-03 no page overflow light 1440px: overflow 0px
+PASS R-03 no page overflow dark 1024px: overflow 0px
+PASS R-03 no page overflow dark 1280px: overflow 0px
+PASS R-03 no page overflow dark 1440px: overflow 0px
+PASS R-39/R-25 axe light complete: 0 violations
+PASS R-39/R-25 axe light incomplete: 0 violations
+PASS R-39/R-25 axe light first: 0 violations
+PASS R-39/R-25 axe light error: 0 violations
+PASS R-39/R-25 axe dark complete: 0 violations
+PASS R-39/R-25 axe dark incomplete: 0 violations
+PASS R-39/R-25 axe dark first: 0 violations
+PASS R-39/R-25 axe dark error: 0 violations
+PASS Opens on Differs filter (DEC-035)
+PASS Filter chip customer: rows 5, chip 5
+PASS Filter chip tfs: rows 4, chip 4
+PASS Filter chip exception: rows 8, chip 8
+PASS Filter chip matches: rows 131, chip 131
+PASS Filter chip all: rows 168, chip 168
+PASS Filter chip differs: rows 20, chip 20
+PASS Many fields: matrix scrolls sideways inside itself, Customer ID stays pinned: {"wide":true,"x0":52,"x1":52}
+PASS Row click selects and fills inspector: SYS-3.30|7
+PASS Next / Previous
+PASS Copy ID: Copied SYS-3.30
+PASS Inspector names the rule that made values equal: Equal after ignoring case (N-1).
+PASS Exception row opens with explanation and pairing control
+PASS Save without a value asks for one
+PASS Saving the pair re-compares the rows: exceptions 8 -> 5; Saved: "EMI" = "EMC" in the Falcon dictionary. 3 rows compared again.
+PASS Dictionary no longer reports an unpaired value
+PASS History lists the new pair first
+PASS Escape closes history
+PASS Exception "Value not allowed in TFS" explained in inspector
+PASS Exception "Same ID, different requirement" explained in inspector
+PASS Exception "Duplicate Customer ID" explained in inspector
+PASS Exception "Customer ID missing" explained in inspector
+PASS Exceptions tab lists run-level and row-level items: 6 items
+PASS Show in matrix jumps to the row
+PASS Run-level action shows not-built notice
+PASS Profile switcher
+PASS Source "Saved query" shows not-built notice
+PASS Source "Customer file" shows not-built notice
+PASS Source "Dictionary" shows not-built notice
+PASS Search with no result explains
+PASS Show all: 168 rows, All chip 168
+PASS Export opens dialog
+PASS Escape closes dialog
+PASS Cancel closes dialog
+PASS Save report downloads
+PASS Compare again: loading with progress and Cancel
+PASS Cancel returns to the result
+PASS Incomplete run uses warning orange, not the diff red (DEC-033): warning rgb(143, 71, 0), differs rgb(164, 38, 44)
+PASS Read again starts reading
+PASS First run: empty state, Compare and Export disabled
+PASS Error names cause and fix
+PASS Theme dark
+PASS Theme follows system
+PASS / focuses search
+PASS Arrow / j / k move selection: SYS-3.10|5 -> SYS-3.20|6 -> SYS-3.10|5
+PASS Enter focuses inspector heading
+PASS Escape returns to the row
+PASS Separator resizes with keyboard
+PASS Tab reaches every control in visual order with a focus ring: 24 stops: SELECT#m-state > SELECT#m-theme > SELECT#profile > BUTTON#export > BUTTON[Saved query] > BUTTON[Customer file] > BUTTON[Dictionary] > BUTTON#hist-open > BUTTON#again > BUTTON[differs] > BUTTON[customer] > BUTTON[tfs] > BUTTON[exception] > BUTTON[matches] > BUTTON[all] > BUTTON#tab-cmp > BUTTON#tab-exc > INPUT#q > TR > DIV#sep > BUTTON#prev > BUTTON#next > BUTTON#copy > DIV; without ring: none
+PASS R-39 cursor: pointer on every enabled control: all
+PASS Reduced motion disables the inspector transition
+PASS Below 1,024 px: inspector stacks, no page overflow: {"matrixH":480,"inspBelow":true,"overflow":0}
+PASS No console or page errors: none

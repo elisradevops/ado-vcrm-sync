@@ -1,0 +1,6 @@
+**/node_modules
+**/dist
+web/ado-extension/dist
+web/ado-extension/out
+.git
+.env

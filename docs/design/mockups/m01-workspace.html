@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VCRM Sync mockup M01: reconciliation workspace</title>
+<style>
+/*
+  Direction: docs/design/DESIGN.md (DEC-026..031). Dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+  Host colours are simulated with values close to the Azure DevOps light and dark themes
+  until runtime check V-003 gives the real variables. Diff colours follow DEC-032 (hybrid):
+  word diff in Git style (left red, struck; right green, underlined), row status in
+  Beyond Compare style (differs red, one side only blue-violet, matches grey).
+*/
+:root {
+  --bg: #f8f8f8;
+  --surface: #ffffff;
+  --surface-2: #f3f2f1;
+  --rule: #e1dfdd;
+  --edge: #8a8886;
+  --ink: #201f1e;
+  --ink-2: #5c5a58;
+  --focus: #0062ad;
+  --select: #deecf9;
+  --differs: #a4262c;
+  --on-differs: #ffffff;
+  --del-ink: #a4262c;
+  --del-bg: #fde7e9;
+  --add-ink: #0b6a0b;
+  --add-bg: #dff6dd;
+  --orphan: #4f46b8;
+  --on-orphan: #ffffff;
+  --err: #a4262c;
+  --err-soft: #fde7e9;
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  --row: 30px;
+  --t-fast: 150ms;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1a19; --surface: #252423; --surface-2: #2d2c2b; --rule: #3b3a39; --edge: #8a8886;
+    --ink: #f3f2f1; --ink-2: #c8c6c4; --focus: #6cb8f6; --select: #12385a;
+    --differs: #f1707b; --on-differs: #1f1f1f; --del-ink: #ffb3b8; --del-bg: #4a1f22; --add-ink: #a6e3a1; --add-bg: #1d3a20; --orphan: #a99dff; --on-orphan: #1f1f1f;
+    --err: #f1707b; --err-soft: #3f1c1e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1a19; --surface: #252423; --surface-2: #2d2c2b; --rule: #3b3a39; --edge: #8a8886;
+  --ink: #f3f2f1; --ink-2: #c8c6c4; --focus: #6cb8f6; --select: #12385a;
+  --differs: #f1707b; --on-differs: #1f1f1f; --del-ink: #ffb3b8; --del-bg: #4a1f22; --add-ink: #a6e3a1; --add-bg: #1d3a20; --orphan: #a99dff; --on-orphan: #1f1f1f;
+  --err: #f1707b; --err-soft: #3f1c1e; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 var(--font); display: flex; flex-direction: column; min-width: 0; }
+button, select, input { font: inherit; color: inherit; }
+button, select, summary, [role="separator"], label[for] { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--ink-2); }
+
+/* Mockup controls: not part of the product */
+.mock { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 6px 16px; background: var(--surface-2); border-bottom: 1px dashed var(--edge); font-size: 12px; color: var(--ink-2); }
+.mock strong { color: var(--ink); font-weight: 600; }
+.mock label { display: inline-flex; gap: 6px; align-items: center; }
+.mock select { background: var(--surface); border: 1px solid var(--edge); border-radius: 2px; padding: 2px 4px; font-size: 12px; }
+
+/* Header */
+.bar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--rule); min-height: 48px; flex-wrap: wrap; }
+.wordmark { font-weight: 600; font-size: 15px; letter-spacing: .01em; }
+.wordmark span { font-weight: 400; color: var(--ink-2); }
+.bar .ctx { display: flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 13px; }
+.bar .ctx b { color: var(--ink); font-weight: 600; }
+.bar .spacer { flex: 1; }
+.integrity { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.integrity .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+.integrity.bad { color: var(--err); font-weight: 600; }
+.integrity.bad .dot { background: var(--err); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--edge); background: var(--surface); border-radius: 2px; }
+.btn:hover { background: var(--surface-2); }
+.btn:active { background: var(--rule); }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.btn.primary:hover { background: var(--ink-2); border-color: var(--ink-2); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.ghost:hover { background: var(--surface-2); }
+
+/* Sources strip: guided setup, editable in any order (PF-01) */
+.sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 0; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.src { padding: 10px 16px; border-inline-end: 1px solid var(--rule); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.src .k { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.src .k .side { font-family: var(--mono); font-size: 11px; border: 1px solid var(--edge); padding: 0 4px; border-radius: 2px; }
+.src .v { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src .d { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src .act { margin-top: 4px; }
+.src .act button { font-size: 12px; height: 24px; padding: 0 8px; }
+.src.unset .v { font-weight: 400; color: var(--ink-2); }
+.src .warn { color: var(--err); font-weight: 600; }
+.runbox { padding: 10px 16px; display: flex; align-items: center; }
+
+/* Pair summary: the RHYTHM break and focal strip */
+.pairsum { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.totals { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
+.totals .n { font-size: 20px; font-weight: 600; }
+.totals .link { color: var(--ink-2); font-family: var(--mono); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--edge); background: var(--surface); border-radius: 2px; font-variant-numeric: tabular-nums; }
+.chip:hover { background: var(--surface-2); }
+.chip:active, .tab:active { background: var(--rule); }
+.chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.chip .cnt { font-weight: 600; }
+.chip.differs .cnt { background: var(--differs); color: var(--on-differs); padding: 0 5px; border-radius: 2px; }
+.chip.customer .cnt, .chip.tfs .cnt { background: var(--orphan); color: var(--on-orphan); padding: 0 5px; border-radius: 2px; }
+.chip .prov { font-size: 11px; color: var(--err); font-weight: 600; }
+
+/* Pair mark: identity motif. Customer box, relation, TFS box. */
+.pm { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.pm i { width: 9px; height: 12px; border: 1.5px solid var(--ink-2); background: var(--ink-2); border-radius: 1px; }
+.pm i.hollow { background: transparent; border-style: dashed; }
+.pm b { min-width: 14px; text-align: center; font-size: 12px; line-height: 14px; font-weight: 700; color: var(--ink-2); border-radius: 2px; }
+.pm.differs b { background: var(--differs); color: var(--on-differs); }
+.pm.customer b, .pm.tfs b { color: var(--orphan); }
+.pm.customer i, .pm.tfs i { border-color: var(--orphan); }
+.pm.customer i:not(.hollow), .pm.tfs i:not(.hollow) { background: var(--orphan); }
+.pm.exception i { border-color: var(--err); background: transparent; }
+.pm.exception b { color: var(--err); }
+
+/* Workspace */
+.work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--insp, 420px); min-height: 0; }
+.left { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); padding: 0 8px; }
+.tab { border: 0; background: transparent; padding: 10px 10px 8px; border-bottom: 2px solid transparent; color: var(--ink-2); }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.tab:hover { color: var(--ink); }
+.tools { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.search { display: flex; align-items: center; gap: 6px; }
+.search input { height: 28px; width: 260px; max-width: 40vw; border: 1px solid var(--edge); border-radius: 2px; padding: 0 8px; background: var(--surface); }
+.status-line { font-size: 12px; color: var(--ink-2); margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.scroller { flex: 1; overflow: auto; min-height: 0; }
+table.matrix { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
+.matrix th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: start; font-weight: 600; font-size: 12px; color: var(--ink-2); padding: 0 8px; height: 30px; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matrix th .side { font-family: var(--mono); font-weight: 400; }
+.matrix td { height: var(--row); padding: 0 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matrix tr { cursor: pointer; }
+.matrix tbody tr:hover td { background: var(--surface-2); }
+.matrix tbody tr[aria-selected="true"] td { background: var(--select); }
+.matrix tbody tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fcell { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.fcell.diff .dm { display: inline-block; min-width: 18px; text-align: center; color: var(--on-differs); background: var(--differs); font-weight: 700; border-radius: 2px; }
+.fcell.na { color: var(--ink-2); }
+.col-pm { width: 52px; } .col-cid { width: 112px; } .col-wi { width: 84px; } .col-f { width: 92px; }
+
+/* Resizer */
+[role="separator"] { background: var(--rule); position: relative; }
+[role="separator"]:hover, [role="separator"]:focus-visible { background: var(--focus); }
+
+/* Inspector */
+.insp { background: var(--surface); border-inline-start: 1px solid var(--rule); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.insp-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; }
+.insp-head .ids { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.insp-head h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.insp-head .nav { display: flex; gap: 4px; margin-inline-start: auto; }
+.insp-body { flex: 1; overflow: auto; padding: 12px 16px 24px; }
+.insp-body.fade { animation: fadein var(--t-fast) ease-out; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr); gap: 0 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.pair .fname { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; display: flex; gap: 8px; }
+.pair .side-l, .pair .side-r { min-width: 0; overflow-wrap: anywhere; }
+.pair .side-l::before, .pair .side-r::before { display: block; font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-bottom: 2px; }
+.pair .side-l::before { content: "Customer"; }
+.pair .side-r::before { content: "TFS"; }
+.pair .rel { text-align: center; font-weight: 700; color: var(--ink-2); padding-top: 16px; }
+.pair.differs .rel span { background: var(--differs); color: var(--on-differs); padding: 0 4px; border-radius: 2px; }
+.pair .note { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+mark.add, mark.del { padding: 0 2px; border-radius: 1px; }
+mark.del { color: var(--del-ink); background: var(--del-bg); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+mark.add { color: var(--add-ink); background: var(--add-bg); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
+.desc { white-space: pre-wrap; }
+.insp-empty { padding: 32px 16px; color: var(--ink-2); }
+
+/* Exceptions view */
+.exlist { padding: 0; margin: 0; list-style: none; }
+.exlist li { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--rule); align-items: start; }
+.exlist .kind { font-weight: 600; }
+.exlist .kind.run { color: var(--err); }
+
+/* States */
+.state { padding: 48px 24px; max-width: 640px; display: flex; flex-direction: column; gap: 12px; }
+.state h2 { margin: 0; font-size: 17px; }
+.banner { display: flex; gap: 12px; align-items: flex-start; padding: 10px 16px; background: var(--err-soft); color: var(--ink); border-bottom: 1px solid var(--err); }
+.banner b { color: var(--err); }
+.progress { height: 6px; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; width: 100%; max-width: 480px; }
+.progress i { display: block; height: 100%; background: var(--ink-2); width: 40%; transition: width 300ms ease-out; }
+
+/* Dialog (in-frame, Escape closes) */
+dialog { border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); color: var(--ink); padding: 0; width: min(520px, 92vw); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+dialog header { padding: 14px 16px; border-bottom: 1px solid var(--rule); font-weight: 600; }
+dialog .body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+dialog footer { padding: 12px 16px; border-top: 1px solid var(--rule); display: flex; justify-content: flex-end; gap: 8px; }
+dialog label { display: flex; gap: 8px; align-items: center; }
+
+.toast { position: fixed; inset-inline-end: 16px; bottom: 16px; background: var(--ink); color: var(--surface); padding: 10px 14px; border-radius: 2px; font-size: 13px; }
+
+/* Narrow: below the 1,024 px minimum the inspector stacks (DEC-029) */
+@media (max-width: 1023px) {
+  html, body { height: auto; }
+  main { flex: none !important; }
+  .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  .scroller { height: 60vh; flex: none; }
+  [role="separator"] { display: none; }
+  .insp { border-inline-start: 0; border-top: 1px solid var(--rule); }
+  .sources { grid-template-columns: 1fr; }
+  .src { border-inline-end: 0; border-bottom: 1px solid var(--rule); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .insp-body.fade { animation: none; }
+  .progress i { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="mock" role="region" aria-label="Mockup controls">
+  <strong>Mockup M01, not the product.</strong>
+  <span>Example data only: no customer or TFS content.</span>
+  <label for="m-state">State
+    <select id="m-state">
+      <option value="complete">Complete run</option>
+      <option value="incomplete">Incomplete run</option>
+      <option value="loading">Reading TFS items</option>
+      <option value="first">First run (nothing set)</option>
+      <option value="error">Query could not be read</option>
+    </select>
+  </label>
+  <label for="m-theme">Theme
+    <select id="m-theme">
+      <option value="">Follow system</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+  <span>Keys: arrows or j/k move, / search, Enter opens details, Esc closes.</span>
+</div>
+
+<header class="bar">
+  <div class="wordmark">VCRM Sync <span>[logo not designed]</span></div>
+  <div class="ctx">Customer project <b>Falcon (example)</b> · Profile <b>Rev D comparison (example)</b></div>
+  <div class="spacer"></div>
+  <div id="integrity" class="integrity" role="status"></div>
+  <button id="export" class="btn primary" type="button">Export report</button>
+</header>
+
+<main id="main" style="display:flex;flex-direction:column;flex:1;min-height:0">
+  <h1 class="sr">Reconciliation workspace</h1>
+  <section class="sources" aria-label="Comparison sources" id="sources"></section>
+  <div id="banner"></div>
+  <section class="pairsum" aria-label="Comparison summary" id="pairsum"></section>
+  <div class="work" id="work">
+    <section class="left" aria-label="Comparison">
+      <div class="tabs" role="tablist" aria-label="Workspace views">
+        <button class="tab" role="tab" id="tab-cmp" aria-selected="true" aria-controls="view">Comparison</button>
+        <button class="tab" role="tab" id="tab-exc" aria-selected="false" aria-controls="view">Exceptions <span id="exc-count"></span></button>
+      </div>
+      <div id="view" class="scroller" role="tabpanel"></div>
+    </section>
+    <div role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin="320" aria-valuemax="720" aria-valuenow="420" id="sep"></div>
+    <aside class="insp" aria-label="Requirement details" id="insp"></aside>
+  </div>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-h">
+  <header id="dlg-h">Export the comparison report</header>
+  <div class="body">
+    <p class="muted" style="margin:0">The report is an Excel file with one sheet per status and a sheet of exceptions. This mockup saves a short CSV instead.</p>
+    <label for="x-match"><input id="x-match" type="checkbox"> Include requirements that match</label>
+    <label for="x-exc"><input id="x-exc" type="checkbox" checked> Include the exceptions sheet</label>
+  </div>
+  <footer>
+    <button class="btn" type="button" id="dlg-cancel">Cancel</button>
+    <button class="btn primary" type="button" id="dlg-ok">Save report</button>
+  </footer>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  // Example data, generated. Not real requirements.
+  var en = ['report built-in test results to the operator', 'record every fault with a time stamp', 'restart the data link after a power loss', 'show the current mode on the status display', 'limit the update rate of the position output', 'reject commands with an invalid checksum'];
+  var he = ['תציג את מצב המערכת למפעיל', 'תשמור את יומן התקלות לאחר כיבוי', 'תדווח על כשל בתקשורת תוך שתי שניות'];
+  var VM = ['Test', 'Analysis', 'Inspection', 'Demonstration'];
+  var TP = ['Qualification', 'Acceptance', 'Qualification; Acceptance', 'FAT'];
+  var rows = [];
+  var seed = 7;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  for (var i = 0; i < 120; i++) {
+    var hebrew = i % 4 === 1;
+    var verb = hebrew ? he[i % he.length] : en[i % en.length];
+    var secs = 2 + (i % 5);
+    var title = hebrew ? ('המערכת ' + verb) : ('The system shall ' + verb);
+    var r = { cid: 'SYS-' + (3 + Math.floor(i / 10)) + '.' + (i % 10) + '0', wi: 18000 + i * 7, title: title,
+      c: { desc: title + ' within ' + secs + ' seconds.', vm: VM[i % 4], tp: TP[i % 4] }, status: 'matches' };
+    r.t = { desc: r.c.desc, vm: r.c.vm, tp: r.c.tp };
+    var p = rnd();
+    if (p < 0.15) {
+      r.status = 'differs';
+      if (i % 3 !== 2) r.t.desc = title + ' within ' + (secs + 3) + ' seconds.';
+      if (i % 3 !== 0) r.t.vm = VM[(i + 1) % 4];
+      if (i % 2 === 0) r.t.tp = 'Qualification';
+    } else if (p < 0.19) { r.status = 'customer'; r.wi = null; r.t = null; }
+    else if (p < 0.23) { r.status = 'tfs'; r.c = null; }
+    rows.push(r);
+  }
+  var exceptions = [
+    { kind: 'Duplicate Customer ID', run: false, text: 'SYS-6.20 appears in rows 88 and 91 of the customer file. Both rows are left out of the comparison.', act: 'Show rows' },
+    { kind: 'Customer ID missing', run: false, text: 'Row 57 of the customer file has no Customer ID.', act: 'Show row' },
+    { kind: 'Value not in dictionary', run: false, text: 'Test phase "EMI" (3 rows) has no equivalent in the dictionary.', act: 'Edit dictionary' }
+  ];
+  var unread = { kind: 'Items not read', run: true, text: '3 TFS items in the query could not be read (#18231, #18245, #18302: no permission or deleted). Customer only results stay provisional until they are read.', act: 'Read again' };
+
+  var state = 'complete', filter = 'differs', query = '', selected = null, view = 'cmp', insp = 420;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+  var LABEL = { matches: 'Matches', differs: 'Differs', customer: 'Customer only', tfs: 'TFS only' };
+  function pm(kind) {
+    var l = kind === 'tfs' ? 'hollow' : '', r = kind === 'customer' ? 'hollow' : '';
+    var g = kind === 'differs' ? '≠' : kind === 'matches' ? '=' : kind === 'exception' ? '!' : '·';
+    var name = kind === 'exception' ? 'Exception' : LABEL[kind];
+    return '<span class="pm ' + kind + '" role="img" aria-label="' + name + '"><i class="' + l + '" aria-hidden="true"></i><b aria-hidden="true">' + g + '</b><i class="' + r + '" aria-hidden="true"></i></span>';
+  }
+  function counts() { var c = { matches: 0, differs: 0, customer: 0, tfs: 0 }; rows.forEach(function (r) { c[r.status]++; }); return c; }
+  function fieldMark(r, k) {
+    if (r.status === 'customer' || r.status === 'tfs') return '<td class="fcell na">·</td>';
+    var d = r.c[k] !== r.t[k];
+    return d ? '<td class="fcell diff"><span class="dm" aria-hidden="true">≠</span><span class="sr">differs</span></td>' : '<td class="fcell"><span aria-hidden="true">=</span><span class="sr">matches</span></td>';
+  }
+  function visible() {
+    var q = query.trim().toLowerCase();
+    return rows.filter(function (r) { return (filter === 'all' || r.status === filter) && (!q || r.cid.toLowerCase().indexOf(q) >= 0 || r.title.toLowerCase().indexOf(q) >= 0 || String(r.wi).indexOf(q) >= 0); });
+  }
+
+  function renderSources() {
+    var s = $('sources');
+    if (state === 'first') {
+      s.innerHTML =
+        src('TFS', 'Saved query', 'Not set', 'Choose the saved query whose items you want to compare.', 'Choose query', true) +
+        src('Customer', 'Customer file', 'Not set', 'Upload the customer VCRM (.xlsx) and pick the sheet.', 'Upload file', true) +
+        src('', 'Dictionary', 'Not set', 'Pair customer columns with TFS fields, and values that mean the same.', 'Create dictionary', true) +
+        '<div class="runbox"><button class="btn primary" type="button" disabled>Compare</button></div>';
+      return;
+    }
+    s.innerHTML =
+      src('TFS', 'Saved query', 'Shared Queries/VCRM/Falcon requirements', 'Tree query · 418 items · current revision · 4 compared columns', 'Change query') +
+      src('Customer', 'Customer file', 'VCRM_Falcon_RevD.xlsx', 'Sheet "Requirements" · header row 3 · Customer ID in column A · 412 rows', 'Change file') +
+      src('', 'Dictionary', 'Falcon dictionary (example)', '4 field pairs · 23 value pairs · <span class="warn">1 value without a pair</span>', 'Edit dictionary') +
+      '<div class="runbox"><button class="btn" type="button" id="again">Compare again</button></div>';
+  }
+  function src(side, k, v, d, act, unset) {
+    return '<div class="src' + (unset ? ' unset' : '') + '"><div class="k">' + (side ? '<span class="side">' + side + '</span>' : '') + k + '</div><div class="v" dir="auto">' + esc(v) + '</div><div class="d">' + d + '</div><div class="act"><button class="btn" type="button" data-src="' + k + '">' + act + '</button></div></div>';
+  }
+
+  function renderIntegrity() {
+    var el = $('integrity');
+    if (state === 'complete') { el.className = 'integrity'; el.innerHTML = '<span class="dot" aria-hidden="true"></span>Run complete: 418 of 418 TFS items read'; }
+    else if (state === 'incomplete') { el.className = 'integrity bad'; el.innerHTML = '<span class="dot" aria-hidden="true"></span>Run incomplete: 415 of 418 TFS items read'; }
+    else if (state === 'loading') { el.className = 'integrity'; el.innerHTML = 'Reading TFS items'; }
+    else if (state === 'error') { el.className = 'integrity bad'; el.innerHTML = '<span class="dot" aria-hidden="true"></span>No result: the query could not be read'; }
+    else { el.className = 'integrity'; el.innerHTML = 'No comparison yet'; }
+    $('export').disabled = !(state === 'complete' || state === 'incomplete');
+    $('banner').innerHTML = state === 'incomplete' ? '<div class="banner" role="alert"><b>3 items could not be read.</b><span>The comparison is incomplete. Customer only results are provisional until every item in the query is read. <button class="btn" type="button" id="reread" style="height:24px;margin-inline-start:8px">Read again</button></span></div>' : '';
+  }
+
+  function renderSummary() {
+    var el = $('pairsum');
+    if (state !== 'complete' && state !== 'incomplete') { el.innerHTML = ''; el.style.display = 'none'; return; }
+    el.style.display = '';
+    var c = counts();
+    var defs = [['differs', c.differs], ['customer', c.customer], ['tfs', c.tfs], ['matches', c.matches]];
+    var chips = defs.map(function (d) {
+      var prov = state === 'incomplete' && d[0] === 'customer' ? '<span class="prov">provisional</span>' : '';
+      return '<button type="button" class="chip ' + d[0] + '" data-filter="' + d[0] + '" aria-pressed="' + (filter === d[0]) + '">' + pm(d[0]) + LABEL[d[0]] + ' <span class="cnt">' + d[1] + '</span>' + prov + '</button>';
+    }).join('') + '<button type="button" class="chip" data-filter="all" aria-pressed="' + (filter === 'all') + '">All <span class="cnt">' + rows.length + '</span></button>';
+    el.innerHTML = '<div class="totals"><span class="n">' + (rows.length - c.tfs) + '</span><span class="muted">customer rows</span><span class="muted" aria-hidden="true">·</span><span class="n">' + (rows.length - c.customer) + '</span><span class="muted">TFS items</span></div><div class="filters" role="group" aria-label="Filter by status">' + chips + '</div>';
+  }
+
+  function renderView() {
+    var v = $('view');
+    $('exc-count').textContent = '(' + (exceptions.length + (state === 'incomplete' ? 1 : 0)) + ')';
+    if (state === 'first') { v.innerHTML = stateBox('No comparison yet', 'Set the saved query, the customer file and the dictionary above, in any order. Compare runs once the query and the file are set.', ''); return; }
+    if (state === 'loading') { v.innerHTML = stateBox('Reading TFS items', 'Batch 4 of 10: 800 of 2,000 items read.', '<div class="progress" aria-hidden="true"><i id="pbar"></i></div><div><button class="btn" type="button" id="cancel">Cancel</button></div>'); return; }
+    if (state === 'error') { v.innerHTML = stateBox('The query could not be read', 'Azure DevOps answered HTTP 403: your access does not include project "Falcon". Ask for read access to the project, or choose another query.', '<div style="display:flex;gap:8px"><button class="btn" type="button" id="retry">Try again</button><button class="btn" type="button" data-src="Saved query">Choose another query</button></div>'); return; }
+    if (view === 'exc') { renderExceptions(v); return; }
+    var list = visible();
+    var head = '<thead><tr><th class="col-pm" scope="col"><span class="sr">Status</span></th><th class="col-cid" scope="col">Customer ID</th><th class="col-wi" scope="col">Work item</th><th scope="col">Requirement</th><th class="col-f" scope="col">Description</th><th class="col-f" scope="col">Verif. method</th><th class="col-f" scope="col">Test phase</th></tr></thead>';
+    var body = list.map(function (r, idx) {
+      return '<tr role="row" tabindex="' + (r === selected || (!selected && idx === 0) ? 0 : -1) + '" aria-selected="' + (r === selected) + '" data-cid="' + r.cid + '">' +
+        '<td>' + pm(r.status) + '</td><td class="mono"><bdi>' + r.cid + '</bdi></td><td class="mono">' + (r.wi ? '#' + r.wi : '<span class="muted">none</span>') + '</td>' +
+        '<td dir="auto">' + esc(r.c ? r.title : r.title) + '</td>' + fieldMark(r, 'desc') + fieldMark(r, 'vm') + fieldMark(r, 'tp') + '</tr>';
+    }).join('');
+    var empty = list.length ? '' : '<tr><td colspan="7" style="height:auto;padding:24px 12px;white-space:normal">No requirements match this filter' + (query ? ' and the search "' + esc(query) + '"' : '') + '. <button class="btn" type="button" id="clearf" style="height:24px">Show all</button></td></tr>';
+    v.innerHTML = '<div class="tools"><div class="search"><label for="q">Search</label><input id="q" type="search" placeholder="Customer ID, work item or text" value="' + esc(query) + '"></div><span class="status-line" id="stline" role="status">' + list.length + ' of ' + rows.length + ' shown</span></div>' +
+      '<table class="matrix" role="grid" aria-label="Comparison matrix" aria-rowcount="' + list.length + '">' + head + '<tbody>' + body + empty + '</tbody></table>';
+    var q = $('q'); q.addEventListener('input', function () { query = q.value; var pos = q.selectionStart; renderView(); var n = $('q'); n.focus(); n.setSelectionRange(pos, pos); });
+  }
+  function stateBox(h, p, extra) { return '<div class="state" role="status"><h2>' + h + '</h2><p style="margin:0" class="muted">' + p + '</p>' + extra + '</div>'; }
+  function renderExceptions(v) {
+    var all = (state === 'incomplete' ? [unread] : []).concat(exceptions);
+    v.innerHTML = '<div class="tools"><span class="muted">Rows and items that were not compared, and why.</span></div><ul class="exlist">' + all.map(function (e) {
+      return '<li><span class="kind' + (e.run ? ' run' : '') + '">' + pm('exception') + ' ' + e.kind + '</span><span>' + esc(e.text) + (e.run ? ' <b>Affects the whole run.</b>' : '') + '</span><button class="btn" type="button" data-exact="' + e.act + '" style="height:26px">' + e.act + '</button></li>';
+    }).join('') + '</ul>';
+  }
+
+  function words(a, b) {
+    var A = a.split(' '), B = b.split(' '), n = A.length, m = B.length, dp = [];
+    for (var i = 0; i <= n; i++) { dp.push(new Array(m + 1).fill(0)); }
+    for (i = n - 1; i >= 0; i--) for (var j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    var l = [], r = []; i = 0; j = 0;
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { l.push(esc(A[i])); r.push(esc(B[j])); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { l.push('<mark class="del"><span class="sr">Only in customer: </span>' + esc(A[i++]) + '</mark>'); }
+      else { r.push('<mark class="add"><span class="sr">Only in TFS: </span>' + esc(B[j++]) + '</mark>'); }
+    }
+    while (i < n) l.push('<mark class="del"><span class="sr">Only in customer: </span>' + esc(A[i++]) + '</mark>');
+    while (j < m) r.push('<mark class="add"><span class="sr">Only in TFS: </span>' + esc(B[j++]) + '</mark>');
+    return [l.join(' '), r.join(' ')];
+  }
+  function pairRow(name, c, t, isText) {
+    var d = c !== t;
+    var cells = isText && d ? words(c, t) : [esc(c), esc(t)];
+    return '<div class="pair' + (d ? ' differs' : '') + '"><div class="fname">' + name + (d ? '' : ' <span class="muted">matches</span>') + '</div><div class="side-l' + (isText ? ' desc' : '') + '" dir="auto">' + cells[0] + '</div><div class="rel" aria-hidden="true"><span>' + (d ? '≠' : '=') + '</span></div><div class="side-r' + (isText ? ' desc' : '') + '" dir="auto">' + cells[1] + '</div>' + (d ? '<span class="sr">This field differs.</span>' : '') + '</div>';
+  }
+  function renderInspector(animate) {
+    var el = $('insp');
+    if (!(state === 'complete' || state === 'incomplete') || view === 'exc' || !selected) {
+      el.innerHTML = '<div class="insp-empty" role="status">' + (state === 'complete' || state === 'incomplete' ? 'Select a requirement to see both sides.' : 'Details appear here after a comparison.') + '</div>';
+      return;
+    }
+    var r = selected;
+    var body;
+    if (r.status === 'customer') body = '<p>Customer ID <bdi class="mono">' + r.cid + '</bdi> is in the customer file but no TFS item in the query has it.</p>' + (state === 'incomplete' ? '<p><b style="color:var(--err)">Provisional:</b> 3 TFS items could not be read, and one of them may hold this ID.</p>' : '') +
+      '<div class="pair"><div class="fname">Description</div><div class="side-l desc" dir="auto">' + esc(r.c.desc) + '</div><div class="rel" aria-hidden="true">·</div><div class="side-r muted">Not in TFS</div></div>';
+    else if (r.status === 'tfs') body = '<p>Work item <span class="mono">#' + r.wi + '</span> is in the query but its Customer ID is not in the customer file.</p>';
+    else body = pairRow('Description', r.c.desc, r.t.desc, true) + pairRow('Verification method', r.c.vm, r.t.vm) + pairRow('Test phase', r.c.tp, r.t.tp) +
+      (r.c.vm !== r.t.vm ? '' : '<p class="muted" style="font-size:12px">Verification method compared through the dictionary: customer "' + esc(r.c.vm.charAt(0)) + '" equals "' + esc(r.c.vm) + '".</p>');
+    el.innerHTML = '<div class="insp-head"><div class="ids">' + pm(r.status) + '<span class="mono"><bdi>' + r.cid + '</bdi></span><span class="muted">and</span><span class="mono">' + (r.wi ? '#' + r.wi : 'no TFS item') + '</span><div class="nav"><button class="btn ghost" type="button" id="prev" aria-label="Previous requirement">Previous</button><button class="btn ghost" type="button" id="next" aria-label="Next requirement">Next</button><button class="btn ghost" type="button" id="copy">Copy ID</button></div></div><h2 id="insp-title" tabindex="-1" dir="auto">' + esc(r.title) + '</h2><div class="muted" style="font-size:12px">' + LABEL[r.status] + '</div></div><div class="insp-body' + (animate ? ' fade' : '') + '">' + body + '</div>';
+  }
+
+  function render() { renderSources(); renderIntegrity(); renderSummary(); renderView(); renderInspector(false); }
+
+  function select(r, focusRow) {
+    selected = r; renderView(); renderInspector(true);
+    if (focusRow) { var tr = document.querySelector('tr[data-cid="' + r.cid + '"]'); if (tr) { tr.focus(); tr.scrollIntoView({ block: 'nearest' }); } }
+  }
+  function move(delta) {
+    var list = visible(); if (!list.length) return;
+    var i = selected ? list.indexOf(selected) : -1;
+    var n = Math.max(0, Math.min(list.length - 1, i + delta));
+    select(list[n], true);
+  }
+  function toast(msg) { document.querySelectorAll('.toast').forEach(function (o) { o.remove(); }); var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4000); }
+  function copy(text) {
+    var done = function () { toast('Copied ' + text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    function fallback() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copy is blocked here. Select the ID and press Ctrl+C.'); } ta.remove(); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('button, tr[data-cid]'); if (!t) return;
+    if (t.matches('tr[data-cid]')) { select(rows.filter(function (r) { return r.cid === t.getAttribute('data-cid'); })[0], true); return; }
+    if (t.dataset.filter) { filter = t.dataset.filter; selected = null; renderSummary(); renderView(); renderInspector(false); return; }
+    if (t.id === 'tab-cmp' || t.id === 'tab-exc') { view = t.id === 'tab-cmp' ? 'cmp' : 'exc'; $('tab-cmp').setAttribute('aria-selected', view === 'cmp'); $('tab-exc').setAttribute('aria-selected', view === 'exc'); renderView(); renderInspector(false); return; }
+    if (t.id === 'prev') return move(-1);
+    if (t.id === 'next') return move(1);
+    if (t.id === 'copy') return copy(selected.cid);
+    if (t.id === 'export') { $('dlg').showModal(); return; }
+    if (t.id === 'dlg-cancel') { $('dlg').close(); return; }
+    if (t.id === 'dlg-ok') { saveCsv(); $('dlg').close(); return; }
+    if (t.id === 'clearf') { filter = 'all'; query = ''; renderSummary(); renderView(); return; }
+    if (t.id === 'again' || t.id === 'retry' || t.id === 'reread') { setState('loading'); return; }
+    if (t.id === 'cancel') { setState('complete'); toast('Reading stopped. The previous result is shown.'); return; }
+    // TODO(product): source panels and exception actions are not part of this mockup; each shows a visible "Not built in this mockup" notice (R-26).
+    if (t.dataset.src) { toast('In the product this opens the ' + t.dataset.src.toLowerCase() + ' panel. Not built in this mockup.'); return; }
+    if (t.dataset.exact) { toast('In the product: ' + t.dataset.exact.toLowerCase() + '. Not built in this mockup.'); return; }
+  });
+  document.addEventListener('keydown', function (e) {
+    var inField = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+    if (e.key === '/' && !inField) { var q = $('q'); if (q) { e.preventDefault(); q.focus(); } return; }
+    if (inField) return;
+    var onRow = document.activeElement && document.activeElement.matches('tr[data-cid]');
+    if (onRow && (e.key === 'ArrowDown' || e.key === 'j')) { e.preventDefault(); move(1); }
+    if (onRow && (e.key === 'ArrowUp' || e.key === 'k')) { e.preventDefault(); move(-1); }
+    if (onRow && e.key === 'Home') { e.preventDefault(); select(visible()[0], true); }
+    if (onRow && e.key === 'End') { e.preventDefault(); var l = visible(); select(l[l.length - 1], true); }
+    if (onRow && e.key === 'Enter') { e.preventDefault(); var h = $('insp-title'); if (h) h.focus(); }
+    if (e.key === 'Escape' && document.activeElement && $('insp').contains(document.activeElement) && selected) { var tr = document.querySelector('tr[data-cid="' + selected.cid + '"]'); if (tr) tr.focus(); }
+  });
+  document.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('tr[data-cid]') && !selected) { select(rows.filter(function (r) { return r.cid === e.target.getAttribute('data-cid'); })[0], false); } });
+
+  // Resizable inspector: drag or arrow keys on the separator
+  var sep = $('sep');
+  function setInsp(px) { insp = Math.max(320, Math.min(720, px)); $('work').style.setProperty('--insp', insp + 'px'); sep.setAttribute('aria-valuenow', insp); }
+  sep.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') { setInsp(insp + 20); e.preventDefault(); } if (e.key === 'ArrowRight') { setInsp(insp - 20); e.preventDefault(); } });
+  sep.addEventListener('pointerdown', function (e) { sep.setPointerCapture(e.pointerId); var mv = function (ev) { setInsp(window.innerWidth - ev.clientX); }; sep.addEventListener('pointermove', mv); sep.addEventListener('pointerup', function up() { sep.removeEventListener('pointermove', mv); sep.removeEventListener('pointerup', up); }); });
+
+  function saveCsv() {
+    var inc = $('x-match').checked;
+    var lines = ['Status,Customer ID,Work item,Requirement'].concat(rows.filter(function (r) { return inc || r.status !== 'matches'; }).map(function (r) { return [LABEL[r.status], r.cid, r.wi || '', '"' + r.title.replace(/"/g, '""') + '"'].join(','); }));
+    var url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
+    var a = document.createElement('a'); a.href = url; a.download = 'vcrm-mockup-report.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+    toast('Report saved as vcrm-mockup-report.csv (mockup format).');
+  }
+
+  var timer = null;
+  function setState(s) {
+    state = s; $('m-state').value = s; if (timer) { clearInterval(timer); timer = null; }
+    if (s === 'loading') { selected = null; render(); var w = 40; timer = setInterval(function () { w += 15; var b = $('pbar'); if (b) b.style.width = Math.min(w, 100) + '%'; if (w >= 100) { clearInterval(timer); timer = null; setState('complete'); } }, 500); return; }
+    if (s === 'complete' || s === 'incomplete') { if (!selected) selected = visible()[0] || null; }
+    render();
+  }
+  $('m-state').addEventListener('change', function () { setState(this.value); });
+  $('m-theme').addEventListener('change', function () { if (this.value) document.documentElement.setAttribute('data-theme', this.value); else document.documentElement.removeAttribute('data-theme'); });
+  setState('complete');
+})();
+</script>
+</body>
+</html>

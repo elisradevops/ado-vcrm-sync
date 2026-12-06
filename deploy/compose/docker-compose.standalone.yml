@@ -1,0 +1,34 @@
+# Standalone variant (DEP-2): the web app outside Azure DevOps, with the
+# relay forwarding ADO calls. For a quick local run against the fake ADO:
+#
+#   docker compose -f deploy/compose/docker-compose.standalone.yml --profile stub up -d --build
+#   open http://localhost:8080  → Collection URL http://stub-ado:8090/DefaultCollection,
+#                                 project Falcon, PAT stub-pat, query "Shared Queries/VCRM"
+#
+# Against a real TFS, leave out the stub profile and set ADO_ALLOWED_ORG_URLS
+# (and NODE_EXTRA_CA_CERTS for a company CA) in .env.
+services:
+  relay:
+    build: { context: ../.., dockerfile: relay/Dockerfile }
+    ports: ["8787:8787"]
+    environment:
+      RELAY_PUBLIC_URL: ${RELAY_PUBLIC_URL:-http://localhost:8787}
+      RELAY_ALLOWED_OPENERS: ${RELAY_ALLOWED_OPENERS:-http://localhost:8080}
+      ADO_ALLOWED_ORG_URLS: ${ADO_ALLOWED_ORG_URLS:-http://stub-ado:8090/DefaultCollection}
+      OPENWEBUI_BASE_URL: ${OPENWEBUI_BASE_URL:-}
+      LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-}
+      # For a company CA: mount it and set NODE_EXTRA_CA_CERTS=/certs/company-ca.pem
+
+  web:
+    build: { context: ../.., dockerfile: web/Dockerfile }
+    ports: ["8080:8080"]
+    environment:
+      RELAY_URL: ${RELAY_URL:-http://localhost:8787}
+      ADO_URL: ${ADO_URL:-http://stub-ado:8090/DefaultCollection}
+    depends_on: [relay]
+
+  stub-ado:
+    profiles: ["stub"]
+    image: node:22-alpine
+    command: ["node", "/srv/server.mjs"]
+    volumes: ["../../tools/stub-ado/server.mjs:/srv/server.mjs:ro"]

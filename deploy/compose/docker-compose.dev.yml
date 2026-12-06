@@ -1,0 +1,38 @@
+# DEV ONLY. Production has no Ollama: the relay points at the company
+# Open WebUI (LiteLLM-backed, Claude/GPT-class models). Timings measured
+# against this local stack are not evidence about production.
+#
+#   docker compose -f deploy/compose/docker-compose.dev.yml --env-file .env up -d
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: relay/Dockerfile
+    ports: ["8787:8787"]
+    environment:
+      RELAY_PUBLIC_URL: ${RELAY_PUBLIC_URL:-http://localhost:8787}
+      RELAY_ALLOWED_OPENERS: ${RELAY_ALLOWED_OPENERS:-http://localhost:5175}
+      RELAY_ALLOW_NULL_OPENER: ${RELAY_ALLOW_NULL_OPENER:-false}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      OPENWEBUI_BASE_URL: http://open-webui:8080
+      LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-}
+    depends_on: [open-webui]
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports: ["3000:8080"]
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      ENABLE_API_KEYS: "true"
+    volumes: ["open-webui:/app/backend/data"]
+    depends_on: [ollama]
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: ["ollama:/root/.ollama"]
+
+volumes:
+  open-webui:
+  ollama:

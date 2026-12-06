@@ -1,0 +1,57 @@
+PASS R-03 no horizontal overflow light 1024px: overflow 0px
+PASS R-03 no horizontal overflow light 1280px: overflow 0px
+PASS R-03 no horizontal overflow light 1440px: overflow 0px
+PASS R-03 no horizontal overflow dark 1024px: overflow 0px
+PASS R-03 no horizontal overflow dark 1280px: overflow 0px
+PASS R-03 no horizontal overflow dark 1440px: overflow 0px
+PASS R-39/R-25 axe light complete: 0 violations
+PASS R-39/R-25 axe light incomplete: 0 violations
+PASS R-39/R-25 axe light first: 0 violations
+PASS R-39/R-25 axe light error: 0 violations
+PASS R-39/R-25 axe dark complete: 0 violations
+PASS R-39/R-25 axe dark incomplete: 0 violations
+PASS R-39/R-25 axe dark first: 0 violations
+PASS R-39/R-25 axe dark error: 0 violations
+PASS Initial filter Differs: 15 rows shown, Differs pressed=true
+PASS Filter chip customer: rows 3, chip count 3, status line "3 of 120 shown"
+PASS Filter chip tfs: rows 3, chip count 3, status line "3 of 120 shown"
+PASS Filter chip matches: rows 99, chip count 99, status line "99 of 120 shown"
+PASS Filter chip all: rows 120, chip count 120, status line "120 of 120 shown"
+PASS Filter chip differs: rows 15, chip count 15, status line "15 of 120 shown"
+PASS Row click selects and fills inspector: selected SYS-5.20, inspector SYS-5.20
+PASS Inspector shows word-level differences: 2 marked words (amber with underline/strikethrough)
+PASS Next / Previous: SYS-5.20 -> SYS-7.20 -> SYS-5.20
+PASS Copy ID shows confirmation: Copied SYS-5.20
+PASS Search filters; empty result explains: shows "No requirements match ... Show all"
+PASS Show all clears filter and search: 120 rows
+PASS Exceptions tab: 3 exceptions listed
+PASS Exception action gives visible not-built notice
+PASS Comparison tab back
+PASS Source "Saved query" action gives visible not-built notice
+PASS Source "Customer file" action gives visible not-built notice
+PASS Source "Dictionary" action gives visible not-built notice
+PASS Export opens dialog
+PASS Escape closes dialog
+PASS Cancel closes dialog
+PASS Save report downloads a file: vcrm-mockup-report.csv
+PASS Compare again shows loading state with progress and Cancel
+PASS Cancel returns to previous result
+PASS Loading completes to result
+PASS Incomplete run: banner + integrity + provisional
+PASS Incomplete run listed as run-level exception
+PASS Read again starts reading
+PASS First run: empty state, Compare and Export disabled
+PASS Error state names cause and fix
+PASS Try again starts reading
+PASS Theme select dark
+PASS Theme select follow system
+PASS / focuses search
+PASS Arrow / j / k move selection with focus: SYS-3.00 -> SYS-3.10 -> SYS-3.20 -> SYS-3.10
+PASS Enter moves focus to inspector heading
+PASS Escape returns focus to the row
+PASS Separator resizes with keyboard: 420 -> 460
+PASS Tab order reaches every control in visual order, each with a visible focus ring: 20 stops: SELECT#m-state > SELECT#m-theme > BUTTON#export > BUTTON[Saved query] > BUTTON[Customer file] > BUTTON[Dictionary] > BUTTON#again > BUTTON[differs] > BUTTON[customer] > BUTTON[tfs] > BUTTON[matches] > BUTTON[all] > BUTTON#tab-cmp > BUTTON#tab-exc > INPUT#q > TR > DIV#sep > BUTTON#prev > BUTTON#next > BUTTON#copy; without ring: none
+PASS R-39 cursor: pointer on every enabled control: all
+PASS R-39 reduced motion disables the inspector transition: animation-name=none
+PASS Below 1,024 px the inspector stacks under the matrix, no overflow: {"matrixH":480,"inspBelow":true,"overflow":0}
+PASS No console or page errors: none
