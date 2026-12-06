@@ -1,0 +1,35 @@
+/* Prototype B: Fluent UI v9 provides the controls; this file only lays them out
+   and adds what Fluent does not have (the separator, pinned columns, the stack below 1,024 px). */
+#root > .fui-FluentProvider { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+.bar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.spacer { flex: 1; }
+.integrity.bad { color: var(--warn); font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.filters .search { margin-left: auto; }
+.cnt { font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 6px; }
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--insp, 420px); }
+.matrix { min-width: 0; min-height: 0; background: var(--surface); overflow-x: auto; overflow-y: hidden; }
+.matrix .pin { position: sticky; z-index: 2; background: inherit; }
+.matrix [role="row"] { background: var(--surface); }
+.matrix [role="row"][aria-selected="true"] { background: var(--select); }
+.matrix .center { justify-content: center; text-align: center; }
+[role="separator"] { cursor: col-resize; background: var(--rule); }
+[role="separator"]:hover, [role="separator"]:focus-visible { background: var(--focus); }
+.insp { min-width: 0; min-height: 0; overflow: auto; background: var(--surface); border-left: 1px solid var(--rule); padding: 14px 16px; display: grid; gap: 14px; align-content: start; }
+.insp h2 { margin: 0; display: grid; gap: 2px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.field { display: grid; gap: 4px; }
+.field h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.exc { margin: 0; padding-left: 18px; color: var(--warn); }
+.state { padding: 32px 16px; display: grid; gap: 10px; justify-items: start; background: var(--surface); flex: 1; }
+.empty { padding: 24px 16px; display: grid; gap: 8px; justify-items: start; }
+@media (max-width: 1023px) {
+  .work { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
+  [role="separator"] { display: none; }
+  .insp { border-left: 0; border-top: 1px solid var(--rule); }
+}
+/* Fluent cells wrap by default; the matrix needs one line with an ellipsis (DESIGN.md: compact density). */
+.matrix [role="gridcell"] { white-space: nowrap; overflow: hidden; }
+.matrix [role="gridcell"] > span[dir="auto"] { overflow: hidden; text-overflow: ellipsis; }
+/* Fluent v9 uses the default cursor on buttons and rows; R-39 asks for a pointer on every control. */
+.fui-ToggleButton, .fui-Button, .matrix [role="row"][data-key] { cursor: pointer; }

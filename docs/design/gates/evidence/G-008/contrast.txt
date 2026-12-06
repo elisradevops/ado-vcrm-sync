@@ -1,0 +1,8 @@
+p1 Slate + Indigo   light  41 pairs, lowest 4.50:1  all pass
+p1 Slate + Indigo   dark   41 pairs, lowest 4.91:1  all pass
+p2 Gray + Blue      light  41 pairs, lowest 4.49:1  all pass
+p2 Gray + Blue      dark   41 pairs, lowest 4.88:1  all pass
+p3 Mauve + Violet   light  41 pairs, lowest 4.51:1  all pass
+p3 Mauve + Violet   dark   41 pairs, lowest 4.80:1  all pass
+p4 Sage + Teal      light  41 pairs, lowest 4.47:1  all pass
+p4 Sage + Teal      dark   41 pairs, lowest 4.96:1  all pass

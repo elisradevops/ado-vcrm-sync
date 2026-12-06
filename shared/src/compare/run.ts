@@ -266,8 +266,13 @@ function compareField(spec: FieldSpec, c: string, t: string): FieldComparison {
   return { outcome: r.equal ? 'equal' : 'differs', rules: r.rules, unpaired: [], notAllowed: [] };
 }
 
+/** Words that don't show two titles describe the same requirement (DEC-079): common English and requirement boilerplate. */
+const COMMON_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'onto', 'that', 'this', 'these', 'those', 'are', 'was', 'were', 'has', 'have', 'its', 'not', 'any', 'all', 'each', 'per', 'via', 'when', 'within', 'than', 'then', 'shall', 'should', 'must', 'will', 'may', 'can', 'able', 'system',
+]);
+
 function shareWord(a: string, b: string): boolean {
-  const words = (s: string) => new Set(comparisonForm(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3));
+  const words = (s: string) => new Set(comparisonForm(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON_WORDS.has(w)));
   const wa = words(a);
   return [...words(b)].some((w) => wa.has(w));
 }

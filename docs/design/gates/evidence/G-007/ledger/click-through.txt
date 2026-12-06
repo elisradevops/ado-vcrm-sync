@@ -1,0 +1,30 @@
+PASS R-03 no page overflow light 1024: 0px
+PASS R-03 no page overflow light 1440: 0px
+PASS R-39/R-25 axe light workspace: 0 violations
+PASS R-03 no page overflow dark 1024: 0px
+PASS R-03 no page overflow dark 1440: 0px
+PASS R-39/R-25 axe dark workspace: 0 violations
+PASS R-39/R-25 axe incomplete: 0 violations
+PASS R-39/R-25 axe loading: 0 violations
+PASS R-39/R-25 axe error: 0 violations
+PASS Error state: Try again returns to the comparison
+PASS Empty state is shown with a way back
+PASS Show all requirements clears filter and search
+PASS PF-04 incomplete run: banner shown and every Customer only row marked provisional: 27 of 27 rows on screen marked provisional
+PASS Filter Differs shows only Differs rows and keeps the selection: selected SYS-3.1
+PASS Filter chip exposes its state (aria-pressed): aria-pressed=true
+PASS / focuses search
+PASS Arrow / j / k move focus between rows: SYS-3.1 -> SYS-3.2 -> SYS-3.1
+PASS Selection follows focus (the inspector shows the focused row)
+PASS Enter focuses the inspector heading
+PASS Escape returns to the row
+PASS Arrow keys keep working past the rendered rows (virtualized): after 40 steps: SYS-4.4
+PASS Separator resizes with the keyboard
+PASS Tab reaches filters, search, the grid and the separator: 13 stops: #m-direction > #m-host > #m-state > #m-theme > [filter=all] > [filter=differs] > [filter=customer] > [filter=tfs] > [filter=exception] > [filter=matches] > #q > row > #sep
+PASS Visible focus indicator on every Tab stop: all
+PASS R-39 pointer cursor on every enabled control: all
+PASS Pinned Customer ID column stays in place under horizontal scroll: {"wide":true,"x0":73,"x1":73}
+PASS Below 1,024 px: inspector stacks, no page overflow: {"inspBelow":true,"matrixH":478,"overflow":0}
+INFO First rows on screen (ms after navigation start, median of 3): NaN
+INFO Scrolling all 2,000 rows in 180 frames (frame ms): median 16.7, p95 17.4, frames over 50 ms 0 | median 16.7, p95 17.5, frames over 50 ms 0 | median 16.6, p95 17.5, frames over 50 ms 0
+PASS No console or page errors: none

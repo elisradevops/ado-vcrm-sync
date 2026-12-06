@@ -1,0 +1,60 @@
+/* Prototype A: layout and controls in our own CSS on M02's tokens. */
+#root { display: flex; flex-direction: column; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.bar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.wordmark { font-weight: 700; font-size: 15px; }
+.ctx { color: var(--ink-2); font-size: 13px; }
+.ctx b { color: var(--ink); }
+.spacer { flex: 1; }
+.integrity { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.integrity.bad { color: var(--warn); font-weight: 600; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--edge); background: var(--surface); border-radius: 2px; font-variant-numeric: tabular-nums; }
+.chip:hover { background: var(--surface-2); }
+.chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.chip .cnt { font-weight: 600; }
+.search { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.search input { height: 30px; width: 240px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 2px; background: var(--surface); }
+
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--insp, 420px); }
+.matrix { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.scroller { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.grid { position: relative; }
+.hrow, .drow { display: flex; height: var(--row); align-items: stretch; }
+.hrow { height: 40px; position: sticky; top: 0; z-index: 3; background: var(--surface-2); border-bottom: 1px solid var(--edge); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.drow { position: absolute; left: 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.drow:hover .c { background: var(--surface-2); }
+.drow[aria-selected="true"] .c { background: var(--select); }
+.drow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.c { display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.hrow .c { background: var(--surface-2); }
+.c.pin { position: sticky; z-index: 2; }
+.c.title > span { overflow: hidden; text-overflow: ellipsis; }
+.c.center { justify-content: center; text-align: center; }
+.hrow .c.center { white-space: normal; line-height: 1.15; }
+.empty { padding: 24px 16px; display: grid; gap: 8px; justify-items: start; color: var(--ink-2); }
+.btn { height: 30px; padding: 0 12px; border: 1px solid var(--edge); background: var(--surface); border-radius: 2px; }
+.btn:hover { background: var(--surface-2); }
+
+[role="separator"] { cursor: col-resize; background: var(--rule); }
+[role="separator"]:hover, [role="separator"]:focus-visible { background: var(--focus); }
+
+.insp { min-width: 0; min-height: 0; overflow: auto; background: var(--surface); border-left: 1px solid var(--rule); padding: 14px 16px; display: grid; gap: 14px; align-content: start; }
+.insp h2 { margin: 0; font-size: 16px; display: grid; gap: 2px; }
+.insp h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.meta { font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.field { display: grid; gap: 4px; }
+.field h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.exc { margin: 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
+
+.state { padding: 32px 16px; display: grid; gap: 10px; justify-items: start; background: var(--surface); flex: 1; }
+.progress { width: 320px; max-width: 100%; height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--focus); }
+
+@media (max-width: 1023px) {
+  .work { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
+  [role="separator"] { display: none; }
+  .insp { border-left: 0; border-top: 1px solid var(--rule); }
+}

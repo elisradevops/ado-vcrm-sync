@@ -4,6 +4,21 @@ This file is the design direction that anti-slop requires (R-37, DEC-021).
 
 **Status:** the direction was set by the owner on 2026-12-06 (four rounds of questions). On the same day the diff colors were changed to the standard convention (DEC-032). It is enough to move UI past "draft without direction". Concrete values are still **OPEN (proposal later)**: exact colors, spacing and sizes. Each comes in a design proposal, checked with the contrast checker and the Delivery Gate.
 
+## Chosen direction (owner, 2026-12-06): read this first
+
+Three rounds of mockups (M03) ended in these choices. Where a section below says otherwise, this block wins.
+
+| Item | Choice | Source |
+|---|---|---|
+| Dials | ENERGY 4 / RHYTHM 2 / MOTION 3 | DEC-073 |
+| Layout | **The Two-sided ledger.** Each matrix row reads Customer ID, Customer title (Customer side), the comparison seam (pair mark and field marks), work item, TFS title (TFS side). The header balances the Customer total against the TFS total, with the two-sided beam between them: Customer only, in both (by status), TFS only. Inspector on the right, Customer and TFS side by side, its header tinted by status | DEC-077, `prototypes/m03/?d=ledger&p=p1` |
+| Palette | **P1, Slate + Indigo**, from Radix Colors by fixed rules: slate for surfaces, lines and text; indigo for the product color, selection, focus and "one side only"; red only for differs and removed, green only for added, amber only for exceptions. Tints step 3, solids step 9, text step 11 with a step-12 fallback for AA | DEC-075, DEC-076, `prototypes/m03/make-palettes.mjs` |
+| Diff colors | Git convention in the palette's red and green: removed struck through, added underlined | DEC-075 |
+| Typography | Segoe UI (host) for body and data; monospace for IDs; **Source Serif 4** for headings and large numbers, bundled with the extension | DEC-071, DEC-077 |
+| Motion | Summary bars settle in 500 ms when numbers change; the inspector slides in over 180 ms; rows never animate; reduced motion turns it all off | DEC-073 |
+| Inside ADO | No product bar inside the hub (ADO's breadcrumb names it); host theme and font; fits the hub width at 1,024 px | DEC-074 |
+| UI library | Headless: TanStack Table and TanStack Virtual with our own CSS on the tokens | DEC-078 |
+
 Each field names where it came from:
 - **(owner 2026-12-06):** your answers.
 - **(DEC/PF-nnn):** an earlier decision.
@@ -18,19 +33,19 @@ Each field names where it came from:
 
 ## 2. Design Read (owner 2026-12-06)
 
-> Reading this as: a dense reconciliation workspace for internal engineering PMs, in a distinct-instrument style that sits calmly inside Azure DevOps, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+> Reading this as: a dense reconciliation workspace for internal engineering PMs, in a distinct-instrument style with its own character inside Azure DevOps, dial ENERGY 4 / RHYTHM 2 / MOTION 3 (revised by DEC-073).
 
 **Character:** a distinct instrument with its own character. It is clearly its own product inside ADO, yet restrained enough for long sessions. The character comes from how it shows the two sources and their differences, not from decoration (R-01, R-10, R-13).
 
-Dial: ENERGY 2 / RHYTHM 2 / MOTION 2
+Dial: ENERGY 4 / RHYTHM 2 / MOTION 3 (raised by DEC-070 and DEC-073)
 
 ## 3. Dials (owner 2026-12-06)
 
 | Dial | Value | Reason |
 |---|---|---|
-| ENERGY | **2 · Balanced** | A calm working surface, with a few confident moments: the run summary, the integrity state and empty states. The data stays the focus. |
+| ENERGY | **4 · Bold** (DEC-073, owner 2026-12-06; was 3, before that 2) | Confident: strong color for state, a real run summary with a visual breakdown, depth between surfaces and typographic contrast for numbers and headings. The matrix stays calm and readable; the data is still the focus. |
 | RHYTHM | **2 · Consistent, with a few breaks** | One shared grid and treatment, broken deliberately at key moments: the run summary, the integrity banner, the inspector's side-by-side difference. |
-| MOTION | **2 · Purposeful transitions** | Short transitions only where they explain change: the inspector opening, filter counts updating, run progress. **Rows in the matrix never animate.** `prefers-reduced-motion` reduces everything to instant changes (R-39). Durations and easing: OPEN (proposal later), within the 100–400 ms range researched on 2026-11-30. |
+| MOTION | **3 · Expressive where it explains** (DEC-073; was 2) | Short transitions only where they explain change: the inspector opening, filter counts updating, run progress. **Rows in the matrix never animate.** `prefers-reduced-motion` reduces everything to instant changes (R-39). Durations and easing: OPEN (proposal later), within the 100–400 ms range researched on 2026-11-30. |
 
 ## 4. Identity (owner 2026-12-06)
 

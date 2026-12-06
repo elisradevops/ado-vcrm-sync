@@ -1,0 +1,78 @@
+:root {
+  --bg: #f8f8f8; --surface: #ffffff; --surface-2: #f3f2f1; --rule: #e1dfdd; --edge: #8a8886;
+  --ink: #201f1e; --ink-2: #5c5a58; --focus: #0062ad; --select: #deecf9;
+  --differs: #a4262c; --on-differs: #ffffff;
+  --del-ink: #a4262c; --del-bg: #fde7e9; --add-ink: #0b6a0b; --add-bg: #dff6dd;
+  --orphan: #4f46b8; --on-orphan: #ffffff;
+  --warn: #8f4700; --on-warn: #ffffff; --warn-bg: #fff1e0; --warn-edge: #c25e00;
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  --row: 30px; --t-fast: 150ms;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1a19; --surface: #252423; --surface-2: #2d2c2b; --rule: #3b3a39; --edge: #8a8886;
+    --ink: #f3f2f1; --ink-2: #c8c6c4; --focus: #6cb8f6; --select: #12385a;
+    --differs: #f1707b; --on-differs: #1f1f1f; --del-ink: #ffb3b8; --del-bg: #4a1f22; --add-ink: #a6e3a1; --add-bg: #1d3a20;
+    --orphan: #a99dff; --on-orphan: #1f1f1f; --warn: #ffb86b; --on-warn: #1f1f1f; --warn-bg: #3a2610; --warn-edge: #ffb86b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1a19; --surface: #252423; --surface-2: #2d2c2b; --rule: #3b3a39; --edge: #8a8886;
+  --ink: #f3f2f1; --ink-2: #c8c6c4; --focus: #6cb8f6; --select: #12385a;
+  --differs: #f1707b; --on-differs: #1f1f1f; --del-ink: #ffb3b8; --del-bg: #4a1f22; --add-ink: #a6e3a1; --add-bg: #1d3a20;
+  --orphan: #a99dff; --on-orphan: #1f1f1f; --warn: #ffb86b; --on-warn: #1f1f1f; --warn-bg: #3a2610; --warn-edge: #ffb86b;
+  color-scheme: dark;
+}
+
+/* Shared by both prototypes: tokens above are M02's (DESIGN.md, DEC-032). The
+   rules below are domain marks that no library provides: the pair mark, the
+   field marks, the word diff and the integrity banner. */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.mock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 16px; background: var(--surface-2); border-bottom: 1px dashed var(--edge); font-size: 12px; color: var(--ink-2); }
+.mock strong { color: var(--ink); }
+.mock select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 2px; padding: 1px 4px; cursor: pointer; }
+
+/* Pair mark: Customer half, the relation, TFS half. A hollow half is the missing side. */
+.pm { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.pm i { width: 9px; height: 12px; border: 1.5px solid var(--ink-2); background: var(--ink-2); border-radius: 1px; }
+.pm i.hollow { background: transparent; border-style: dashed; }
+.pm b { min-width: 14px; text-align: center; font-size: 12px; line-height: 14px; font-weight: 700; color: var(--ink-2); border-radius: 2px; }
+.pm.differs b { background: var(--differs); color: var(--on-differs); }
+.pm.customer b, .pm.tfs b { color: var(--orphan); }
+.pm.customer i, .pm.tfs i { border-color: var(--orphan); }
+.pm.customer i:not(.hollow), .pm.tfs i:not(.hollow) { background: var(--orphan); }
+.pm.exception i { border-color: var(--warn-edge); background: transparent; }
+.pm.exception b { color: var(--warn); }
+
+/* Field marks in the matrix: one per compared field. */
+.fm { display: inline-block; min-width: 18px; text-align: center; font-weight: 700; font-size: 12px; line-height: 16px; border-radius: 2px; color: var(--ink-2); }
+.fm.differs { background: var(--differs); color: var(--on-differs); }
+.fm.unpaired { color: var(--warn); }
+.fm.none { color: var(--ink-2); font-weight: 400; }
+
+mark.add, mark.del { padding: 0 2px; border-radius: 1px; }
+mark.del { color: var(--del-ink); background: var(--del-bg); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+mark.add { color: var(--add-ink); background: var(--add-bg); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
+
+.banner { display: flex; gap: 12px; align-items: flex-start; padding: 10px 16px; background: var(--warn-bg); color: var(--ink); border-bottom: 1px solid var(--warn-edge); }
+.banner b { color: var(--warn); }
+.warn-text { color: var(--warn); font-weight: 600; }
+.prov { font-size: 11px; color: var(--warn); font-weight: 600; }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--rule); border-radius: 2px; }
+.pair > div { padding: 6px 8px; min-width: 0; overflow-wrap: anywhere; }
+.pair > div + div { border-left: 1px solid var(--rule); }
+.pair .side { font-size: 11px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; display: block; margin-bottom: 2px; }
+.pair .missing { color: var(--ink-2); font-style: italic; }
+.note { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

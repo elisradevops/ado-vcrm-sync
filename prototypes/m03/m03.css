@@ -1,0 +1,299 @@
+/* Mockup M03 (DEC-072, ENERGY 3 per DEC-070). Base layout first, then one block
+   per direction. Every color is a token with light and dark values; the diff
+   convention (DEC-032) comes unchanged from common/tokens.css. */
+.m03 {
+  --canvas: #e9ecf0;
+  --lift: 0 1px 2px rgb(16 24 40 / 0.08), 0 4px 14px rgb(16 24 40 / 0.06);
+  --display: "Segoe UI", system-ui, sans-serif;
+  /* 1 Instrument panel */
+  --band-bg: #17202b; --band-ink: #f1f4f8; --band-ink-2: #b6c0cc; --band-press: #2a3646;
+  --b-differs: #ff8a93; --b-orphan: #b3a8ff; --b-warn: #ffbe76; --b-match: #8d98a6; --b-ok: #7fd99a;
+  /* 2 Two-sided ledger */
+  --cust-tint: #fbf0e3; --tfs-tint: #e8f0fa; --cust-accent: #8a4510; --tfs-accent: #1c4d84;
+  /* 3 Triage board */
+  --t-differs: #fbe4e6; --t-orphan: #e9e7fb; --t-warn: #fdeedd; --t-match: #eef0f2;
+  height: 100%; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .m03 {
+    --canvas: #101215; --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 14px rgb(0 0 0 / 0.35);
+    --band-bg: #0b1016; --band-ink: #eef2f7; --band-ink-2: #aab5c3; --band-press: #1d2733;
+    --cust-tint: #2b2117; --tfs-tint: #15202c; --cust-accent: #f2c08b; --tfs-accent: #9cc6f4;
+    --t-differs: #3a1d20; --t-orphan: #25223f; --t-warn: #3a2610; --t-match: #23262a;
+  }
+}
+:root[data-theme="dark"] .m03 {
+  --canvas: #101215; --lift: 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 14px rgb(0 0 0 / 0.35);
+  --band-bg: #0b1016; --band-ink: #eef2f7; --band-ink-2: #aab5c3; --band-press: #1d2733;
+  --cust-tint: #2b2117; --tfs-tint: #15202c; --cust-accent: #f2c08b; --tfs-accent: #9cc6f4;
+  --t-differs: #3a1d20; --t-orphan: #25223f; --t-warn: #3a2610; --t-match: #23262a;
+}
+.m03[data-direction="instrument"] { --display: "Barlow Semi Condensed", "Segoe UI", sans-serif; }
+.m03[data-direction="ledger"] { --display: "Source Serif 4", Georgia, serif; }
+.m03[data-direction="triage"] { --display: "Archivo", "Segoe UI", sans-serif; }
+
+.m03 button, .m03 input { font: inherit; color: inherit; }
+.m03 button { cursor: pointer; }
+.display { font-family: var(--display); }
+.wordmark { font-weight: 700; font-size: 17px; letter-spacing: 0.01em; }
+.ctx { font-size: 13px; }
+.spacer { flex: 1; }
+.integrity { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.integrity .lamp { width: 10px; height: 10px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; }
+.integrity.bad { color: var(--warn); }
+.integrity.bad .lamp { width: auto; height: auto; }
+
+/* Base workspace */
+.main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; box-shadow: var(--lift); }
+.main > .banner { border: 1px solid var(--warn-edge); border-radius: 6px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.search { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.search input { height: 32px; width: 260px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); }
+.btn { height: 30px; padding: 0 12px; border: 1px solid var(--edge); background: var(--surface); border-radius: 4px; }
+.btn:hover { background: var(--surface-2); }
+.btn.small { height: 28px; font-size: 13px; }
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 12px var(--insp, 420px); }
+.matrix { min-width: 0; min-height: 0; display: flex; overflow: hidden; }
+.scroller { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.grid { position: relative; }
+.grid.standard { width: 1142px; }
+.grid.ledger { width: 1032px; }
+.hrow, .drow, .grow { display: flex; height: 30px; align-items: stretch; }
+.hrow { height: 40px; position: sticky; top: 0; z-index: 3; background: var(--surface-2); border-bottom: 1px solid var(--edge); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.drow, .grow { position: absolute; left: 0; width: 100%; }
+.drow { border-bottom: 1px solid var(--rule); cursor: pointer; }
+.drow .c { background: var(--surface); }
+.drow:hover .c { background: var(--surface-2); }
+.drow[aria-selected="true"] .c { background: var(--select); }
+.drow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.c { display: flex; align-items: center; gap: 6px; padding: 0 8px; white-space: nowrap; overflow: hidden; flex: none; }
+.c > span[dir], .c > .missing { overflow: hidden; text-overflow: ellipsis; }
+.hrow .c { background: var(--surface-2); }
+.c.pin { position: sticky; z-index: 2; }
+.c.id { width: 136px; left: 0; }
+.c.title { width: 300px; left: 136px; }
+.c.status { width: 150px; }
+.c.mark { width: 92px; justify-content: center; text-align: center; }
+.hrow .c.mark { white-space: normal; line-height: 1.15; }
+.c.wi { width: 96px; }
+.c.ctitle, .c.ttitle { width: 300px; }
+.c.seamcol { width: 200px; justify-content: center; }
+.c.seamcol .marks { display: inline-flex; gap: 2px; }
+.missing { color: var(--ink-2); font-style: italic; }
+.empty { padding: 24px 16px; display: grid; gap: 8px; justify-items: start; color: var(--ink-2); }
+[role="separator"] { cursor: col-resize; background: linear-gradient(var(--rule), var(--rule)) center / 2px 48px no-repeat; border-radius: 6px; }
+[role="separator"]:hover, [role="separator"]:focus-visible { background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
+.insp { min-width: 0; min-height: 0; overflow: auto; padding: 16px; display: grid; gap: 14px; align-content: start; }
+.insp h2 { margin: 0; display: grid; gap: 4px; }
+.insp h2 .display { font-size: 19px; font-weight: 600; line-height: 1.25; }
+.insp h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.meta { font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.field { display: grid; gap: 4px; }
+.field h3 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.exc { margin: 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
+.state { padding: 32px 20px; display: grid; gap: 10px; justify-items: start; flex: 1; align-content: start; }
+.state .display { font-size: 22px; }
+.progress { width: 360px; max-width: 100%; height: 8px; background: var(--rule); border-radius: 4px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--focus); }
+.m03 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* 1 Instrument panel: a dark command band; panels lifted off the canvas;
+   each row carries its state on the left edge so the column reads at a glance. */
+.band { background: var(--band-bg); color: var(--band-ink); padding: 10px 16px 14px; display: grid; gap: 10px; }
+.band-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.band .wordmark { font-size: 20px; }
+.band .ctx { color: var(--band-ink-2); }
+.band .ctx b { color: var(--band-ink); font-weight: 600; }
+.band .integrity { color: var(--band-ink); }
+.band .integrity.ok .lamp { background: var(--b-ok); }
+.band .integrity.bad { color: var(--b-warn); }
+.readouts { display: flex; flex-wrap: wrap; gap: 4px; }
+.readout { display: grid; justify-items: start; gap: 0; padding: 4px 14px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--band-ink); }
+.readout:hover { background: var(--band-press); }
+.readout[aria-pressed="true"] { background: var(--band-press); box-shadow: inset 0 -3px 0 var(--band-ink); }
+.readout .num { font-size: 34px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.readout .lbl { font-size: 12px; color: var(--band-ink-2); }
+.band .pm i { border-color: var(--band-ink-2); background: var(--band-ink-2); }
+.band .pm b { color: var(--band-ink-2); }
+.band .pm.differs b { background: var(--b-differs); color: var(--band-bg); }
+.band .pm.customer i, .band .pm.tfs i { border-color: var(--b-orphan); }
+.band .pm.customer i:not(.hollow), .band .pm.tfs i:not(.hollow) { background: var(--b-orphan); }
+.band .pm.customer b, .band .pm.tfs b { color: var(--b-orphan); }
+.band .pm.exception i { border-color: var(--b-warn); background: transparent; }
+.band .pm.exception b { color: var(--b-warn); }
+.readout.differs .num { color: var(--b-differs); }
+.readout.customer .num, .readout.tfs .num { color: var(--b-orphan); }
+.readout.exception .num { color: var(--b-warn); }
+.runbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--band-press); }
+.seg.differs { background: var(--b-differs); }
+.seg.customer, .seg.tfs { background: var(--b-orphan); }
+.seg.tfs { opacity: 0.7; }
+.seg.exception { background: var(--b-warn); }
+.seg.matches { background: var(--b-match); }
+[data-direction="instrument"] .drow .c.id { box-shadow: inset 4px 0 0 var(--state, transparent); }
+[data-direction="instrument"] .drow.differs { --state: var(--differs); }
+[data-direction="instrument"] .drow.customer, [data-direction="instrument"] .drow.tfs { --state: var(--orphan); }
+[data-direction="instrument"] .drow.exception { --state: var(--warn-edge); }
+
+/* 2 Two-sided ledger: the pair motif as the layout. The customer side is warm,
+   the TFS side is cool, and the comparison sits in the seam between them. */
+.ledger-head { background: var(--surface); border-bottom: 1px solid var(--rule); }
+.lh-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; flex-wrap: wrap; }
+.ledger-head .wordmark { font-size: 21px; }
+.balance { display: grid; grid-template-columns: 1fr auto 1fr; border-top: 1px solid var(--rule); }
+.balance .side { display: grid; gap: 0; padding: 10px 20px 12px; }
+.balance .cust { background: var(--cust-tint); }
+.balance .tfs { background: var(--tfs-tint); text-align: right; justify-items: end; }
+.balance .lbl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+.balance .cust .lbl { color: var(--cust-accent); }
+.balance .tfs .lbl { color: var(--tfs-accent); }
+.balance .num { font-size: 40px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.balance .sub { font-size: 12px; color: var(--ink-2); }
+.balance .seam { display: grid; align-content: center; gap: 2px; padding: 8px 24px; font-size: 13px; border-inline: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.balance .seam > span > b { min-width: 3.5em; display: inline-block; text-align: right; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--rule); }
+.tab { border: 0; background: transparent; padding: 6px 12px 7px; font-size: 14px; color: var(--ink-2); border-bottom: 3px solid transparent; }
+.tab:hover { color: var(--ink); }
+.tab[aria-pressed="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.tab .cnt { font-variant-numeric: tabular-nums; margin-left: 4px; }
+.tab.differs .cnt { color: var(--differs); font-weight: 600; }
+.tab.customer .cnt, .tab.tfs .cnt { color: var(--orphan); font-weight: 600; }
+.tab.exception .cnt { color: var(--warn); font-weight: 600; }
+[data-direction="ledger"] .drow .c.ctitle, [data-direction="ledger"] .hrow .c.ctitle { background: var(--cust-tint); }
+[data-direction="ledger"] .drow .c.ttitle, [data-direction="ledger"] .hrow .c.ttitle { background: var(--tfs-tint); }
+[data-direction="ledger"] .hrow .c.ctitle { color: var(--cust-accent); }
+[data-direction="ledger"] .hrow .c.ttitle { color: var(--tfs-accent); }
+[data-direction="ledger"] .drow[aria-selected="true"] .c { background: var(--select); }
+[data-direction="ledger"] .c.seamcol { border-inline: 1px solid var(--rule); }
+[data-direction="ledger"] .pair > div:first-child { background: var(--cust-tint); }
+[data-direction="ledger"] .pair > div:last-child { background: var(--tfs-tint); }
+[data-direction="ledger"] .field h3 { font-family: var(--display); font-size: 15px; font-weight: 600; }
+
+/* 3 Triage board: what needs attention first. Status tiles, the fields that
+   differ most, and rows grouped worst first. */
+.triage-head { background: var(--surface); border-bottom: 1px solid var(--rule); padding-bottom: 12px; }
+.th-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; flex-wrap: wrap; }
+.triage-head .wordmark { font-size: 19px; font-weight: 800; }
+.board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 12px; padding: 0 16px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { display: grid; justify-items: start; align-content: start; gap: 2px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--t-match); text-align: left; }
+.tile .num { font-size: 30px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tile .lbl { font-size: 13px; }
+.tile.differs { background: var(--t-differs); }
+.tile.customer, .tile.tfs { background: var(--t-orphan); }
+.tile.exception { background: var(--t-warn); }
+.tile.all { background: var(--surface); }
+.tile:hover { border-color: var(--edge); }
+.tile[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.heat { display: grid; gap: 4px; align-content: start; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 6px; }
+.heat-title { font-family: var(--display); font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+.hbar { display: grid; grid-template-columns: 130px 1fr 44px; align-items: center; gap: 8px; border: 0; background: transparent; padding: 3px 4px; border-radius: 4px; text-align: left; font-size: 13px; }
+.hbar:hover { background: var(--surface-2); }
+.hbar[aria-pressed="true"] { background: var(--select); font-weight: 600; }
+.hbar .track { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.hbar .track > span { display: block; height: 100%; background: var(--differs); }
+.hbar .hn { text-align: right; font-variant-numeric: tabular-nums; }
+.grow { z-index: 1; }
+.grow .gcell { display: flex; align-items: center; gap: 10px; padding: 0 10px; width: 100%; font-family: var(--display); font-weight: 700; font-size: 13px; background: var(--t-match); border-bottom: 1px solid var(--edge); }
+.grow.differs .gcell { background: var(--t-differs); }
+.grow.customer .gcell, .grow.tfs .gcell { background: var(--t-orphan); }
+.grow.exception .gcell { background: var(--t-warn); }
+.gcount { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+@media (max-width: 1023px) {
+  .work { grid-template-columns: 1fr; grid-template-rows: 60vh auto; gap: 10px; }
+  [role="separator"] { display: none; }
+  .board { grid-template-columns: 1fr; }
+  .balance .num { font-size: 32px; }
+}
+
+/* ===== ENERGY 4 and MOTION 3 (DEC-073), inside ADO (DEC-074) ===== */
+/* Colors come from the palette (palettes.css, generated); no hard-coded colors below this line. */
+
+/* The simulated ADO frame: plain placeholders, no Microsoft branding (R-30, DEC-023). */
+.host, .plain { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.host { display: grid; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr); }
+.host-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
+.host-top b { color: var(--ink); }
+.host-tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; border: 1px dashed var(--edge); border-radius: 3px; padding: 1px 6px; margin-right: 6px; }
+.host-nav { background: var(--surface-2); border-right: 1px solid var(--rule); display: grid; align-content: start; justify-items: center; gap: 12px; padding: 12px 0; }
+.host-nav span { width: 22px; height: 22px; border-radius: 4px; background: var(--rule); }
+.host-nav span.on { background: #0078d4; } /* the host's own blue: ADO chrome does not take our palette */
+.appbody { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+/* Inside ADO the host already names the product: no wordmark of our own. */
+.host .wordmark { display: none; }
+
+/* Bolder type */
+.readout .num { font-size: 46px; font-weight: 700; }
+.balance .num { font-size: 54px; font-weight: 700; }
+.tile .num { font-size: 40px; }
+.insp h2 .display { font-size: 22px; font-weight: 700; }
+.ledger-head .ctx, .triage-head .ctx, .band .ctx { font-size: 14px; }
+
+/* The status ring */
+.ring { flex: none; overflow: visible; }
+.ring circle { fill: none; stroke-width: 12; }
+.ring-track { stroke: var(--rule); }
+.ring-seg { transition: stroke-dasharray 500ms cubic-bezier(.2, 0, .38, .9), stroke-dashoffset 500ms cubic-bezier(.2, 0, .38, .9); transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ring-seg.differs { stroke: var(--differs); }
+.ring-seg.customer, .ring-seg.tfs { stroke: var(--orphan); }
+.ring-seg.tfs { opacity: .7; }
+.ring-seg.exception { stroke: var(--warn-edge); }
+.ring-seg.matches { stroke: var(--edge); }
+.ring text { text-anchor: middle; fill: currentColor; font-family: var(--display); }
+.ring-num { font-size: 22px; font-weight: 700; }
+.ring-lbl { font-size: 10px; opacity: .85; }
+.band .ring { color: var(--band-ink); }
+.band .ring-track { stroke: var(--band-press); }
+.band .ring-seg.differs { stroke: var(--b-differs); }
+.band .ring-seg.customer, .band .ring-seg.tfs { stroke: var(--b-orphan); }
+.band .ring-seg.exception { stroke: var(--b-warn); }
+.band .ring-seg.matches { stroke: var(--b-match); }
+.readouts { align-items: center; gap: 8px; }
+
+/* 1 Instrument: the product color marks the active readout and the run bar's rim */
+.band { border-bottom: 3px solid var(--b-brand); }
+.readout[aria-pressed="true"] { box-shadow: inset 0 -4px 0 var(--b-brand); }
+.seg { transition: width 500ms cubic-bezier(.2, 0, .38, .9); }
+.runbar { height: 14px; border-radius: 7px; }
+
+/* 2 Ledger: saturated sides, white numbers; the beam shows both sources at once */
+.balance .cust { background: var(--cust-side); }
+.balance .tfs { background: var(--tfs-side); }
+.balance .tfs .num { color: var(--accent-ink); }
+.balance .seam { min-width: 280px; }
+.beam { display: flex; height: 16px; border-radius: 8px; overflow: hidden; margin-bottom: 6px; background: var(--rule); }
+.beam > span { transition: flex-grow 500ms cubic-bezier(.2, 0, .38, .9); }
+.b-cust { background: var(--bar-neutral); }
+.b-tfs { background: var(--brand); }
+.b-both { display: flex; }
+.b-both > span { transition: flex-grow 500ms cubic-bezier(.2, 0, .38, .9); }
+.b-exc { background: var(--warn-edge); }
+.b-diff { background: var(--differs); }
+.b-match { background: var(--edge); }
+.tab[aria-pressed="true"] { border-bottom-color: var(--brand-strong); }
+
+/* 3 Triage: tinted status tiles; the number takes the status ink; one solid tile (All) in the product color */
+.m03 .tile { color: var(--ink); border: 1px solid var(--rule); }
+.m03 .tile.all { background: var(--brand); color: var(--on-brand); border-color: transparent; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.tile.all .ring { grid-row: 1 / span 2; color: var(--on-brand); }
+.tile.all .ring-track { stroke: color-mix(in srgb, var(--on-brand) 25%, transparent); }
+.tile.differs .num { color: var(--neg-ink); }
+.tile.customer .num, .tile.tfs .num { color: var(--accent-ink); }
+.tile.exception .num { color: var(--warn); }
+.tile:hover { border-color: var(--edge); }
+.tile[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--brand-strong); }
+.hbar .track { height: 12px; }
+.hbar .track > span { transition: width 500ms cubic-bezier(.2, 0, .38, .9); }
+
+/* Shared: vivid selection and a status-colored inspector head */
+.drow[aria-selected="true"] .c { background: var(--brand-tint); }
+.drow[aria-selected="true"] .c.id { box-shadow: inset 6px 0 0 var(--brand-strong); }
+.insp-head { margin: -16px -16px 0; padding: 14px 16px 12px; display: grid; gap: 8px; border-bottom: 1px solid var(--rule); background: var(--t-match); }
+.insp-head.differs { background: var(--t-differs); }
+.insp-head.customer, .insp-head.tfs { background: var(--t-orphan); }
+.insp-head.exception { background: var(--t-warn); }
+.insp-body { display: grid; gap: 14px; animation: insp-in 180ms cubic-bezier(0, 0, .38, .9); }
+@keyframes insp-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.readout, .tile, .tab, .hbar { transition: background-color 110ms ease, box-shadow 110ms ease, filter 110ms ease; }

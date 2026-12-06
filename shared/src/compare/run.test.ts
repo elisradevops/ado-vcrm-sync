@@ -199,3 +199,21 @@ describe('compareRun: suggested picklists accept any value (F-3)', () => {
     expect(byKey(out, 'SYS-1').fields.find((f) => f.field === 'Custom.Phase')).toMatchObject({ outcome: 'equal', rules: ['N-1'] });
   });
 });
+
+describe('compareRun: the title check ignores common words (DEC-079)', () => {
+  const titled = (customerTitle: string, tfsTitle: string) =>
+    compareRun(input({ customer: [cust(4, 'SYS-1', { 'System.Title': customerTitle })], tfs: [item(1, 'SYS-1', { 'System.Title': tfsTitle })] }));
+  it('titles that share only "the" are flagged as a different requirement', () => {
+    const out = titled('The system shall switch to backup power without data loss', 'Deploy the antenna mast');
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'same-id-different-requirement' }));
+  });
+  it('requirement boilerplate (shall, system, must) does not count as a shared word', () => {
+    const out = titled('The system shall restart the data link', 'The system must log every fault');
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'same-id-different-requirement' }));
+  });
+  it('a real shared word still makes it an ordinary difference', () => {
+    const out = titled('The system shall restart the data link', 'The system shall restart the radio link');
+    expect(out.exceptions.filter((e) => e.kind === 'same-id-different-requirement')).toEqual([]);
+    expect(byKey(out, 'SYS-1').status).toBe('differs');
+  });
+});

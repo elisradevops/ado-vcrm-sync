@@ -1,0 +1,17 @@
+triage tile white on brand                 #ffffff on #00756c  ratio: 5.58:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+triage tile white on differs               #ffffff on #a4262c  ratio: 7.26:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+triage tile white on one side only         #ffffff on #4f46b8  ratio: 7.24:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+triage tile white on exception             #ffffff on #8f4700  ratio: 6.84:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+triage tile white on matches               #ffffff on #3d4249  ratio: 10.13:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+dark brand tile text                       #0c1512 on #3cc8b4  ratio: 8.94:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+ledger white on Customer side              #ffffff on #8a4510  ratio: 7.14:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+ledger white on TFS side                   #ffffff on #1c4d84  ratio: 8.59:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection ink light                        #201f1e on #d9f1ee  ratio: 13.92:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection secondary light                  #5c5a58 on #d9f1ee  ratio: 5.81:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection ink dark                         #f3f2f1 on #133632  ratio: 11.73:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection secondary dark                   #c8c6c4 on #133632  ratio: 7.70:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection marker light (non-text)          #00756c on #ffffff  ratio: 5.58:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+selection marker dark (non-text)           #3cc8b4 on #252423  ratio: 7.46:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+band teal on band (non-text)               #3cc8b4 on #17202b  ratio: 7.91:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+band teal on pressed readout (non-text)    #3cc8b4 on #2a3646  ratio: 5.90:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
+band teal on dark band (non-text)          #3cc8b4 on #0b1016  ratio: 9.19:1 | normal text (4.5:1): PASS | large text  (3.0:1): PASS
