@@ -5,10 +5,10 @@
 // the inspector, Escape returns to the row.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FieldMark, PairMark, ValuePair } from './marks';
+import { FieldMark, ValuePair } from './marks';
 import { applyFilter, countBy, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 
-const ROW = 40;
+const ROW = 56;
 const HEAD = 40;
 const INSP_MIN = 320;
 const INSP_MAX = 720;
@@ -95,16 +95,10 @@ export function Results({ view, fileName, queryPath, onChangeSetup }: { view: Ru
   return (
     <main className="results">
       <h1 className="sr">Comparison results</h1>
-      <section className="kpis" aria-label="Summary">
-        <div className="kpi"><span className="k">Customer file</span><span className="v">{fmt(view.customerRows)}</span><span className="s" title={fileName}>rows · {fileName}</span></div>
-        <div className="kpi src-tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
-        {ORDER.slice(0, 4).map((st) => (
-          <button key={st} type="button" className={`kpi kpi-stat ${st}`} aria-pressed={filter === st} onClick={() => setFilter(filter === st ? 'all' : st)}>
-            <span className="k">{STATUS_LABEL[st]}</span>
-            <span className="v">{fmt(counts[st])}</span>
-          </button>
-        ))}
-        <div className="kpi-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match</span></div>
+      <section className="summary" aria-label="Summary">
+        <div className="src"><span className="k">Customer file</span><span className="v">{fmt(view.customerRows)}</span><span className="s" title={fileName}>rows · {fileName}</span></div>
+        <div className="src tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
+        <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match</span></div>
         <button type="button" className="btn change" onClick={onChangeSetup}>Change setup</button>
       </section>
 
@@ -186,8 +180,7 @@ function Beam({ counts }: { counts: Record<Filter, number> }) {
 function StatusPill({ status }: { status: ViewStatus }) {
   return (
     <span className={`pill ${status}`}>
-      <PairMark status={status} label={false} />
-      <span aria-hidden="true">{STATUS_LABEL[status]}</span>
+      {STATUS_LABEL[status]}
     </span>
   );
 }
@@ -206,7 +199,7 @@ function Changes({ row }: { row: ViewRow }) {
   return (
     <span className="chips">
       {titleDiffers(row) && <span className="chip differs">Title</span>}
-      {changed.map((f) => <span key={f.field} className={`chip ${f.mark}`}>{f.mark === 'unpaired' ? '! ' : ''}{f.label}</span>)}
+      {changed.map((f) => <span key={f.field} className={`chip ${f.mark}`} title={f.label}>{f.mark === 'unpaired' ? '! ' : ''}{f.label}</span>)}
     </span>
   );
 }
@@ -216,7 +209,7 @@ function LedgerCells({ r }: { r: ViewRow }) {
     <>
       <div role="gridcell" className="c id"><bdi className="mono" title={r.customerId}>{r.customerId}</bdi></div>
       <div role="gridcell" className="c ctitle">
-        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : <span dir="auto">{r.customerTitle}</span>}
+        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : <span dir="auto" title={r.customerTitle}>{r.customerTitle}</span>}
         {r.hidden && <span className="tag is-hidden" title="This row is hidden in Excel">hidden</span>}
       </div>
       <div role="gridcell" className="c seam">
@@ -226,7 +219,7 @@ function LedgerCells({ r }: { r: ViewRow }) {
       </div>
       <div role="gridcell" className="c tfs">
         {r.workItem === undefined ? <span className="missing">Not in TFS</span> : <span className="mono wi">{r.workItem}</span>}
-        {r.tfsTitle !== null && (r.customerTitle === null || titleDiffers(r)) && <span dir="auto" className="alt">{r.tfsTitle}</span>}
+        {r.tfsTitle !== null && (r.customerTitle === null || titleDiffers(r)) && <span dir="auto" className="alt" title={r.tfsTitle}>{r.tfsTitle}</span>}
       </div>
     </>
   );
@@ -235,6 +228,15 @@ function LedgerCells({ r }: { r: ViewRow }) {
 function Inspector({ row }: { row: ViewRow }) {
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
+  // Two different requirements under one ID: a word diff of unrelated titles is noise.
+  const unrelated = row.exceptions.some((e) => e.kind === 'same-id-different-requirement');
+  const field = (f: ViewRow['fields'][number], differs: boolean) => (
+    <section className="fieldcmp" key={f.field} aria-label={f.label}>
+      <h3>{f.mark !== 'none' && <FieldMark mark={f.mark} label={f.label} />}{f.label}</h3>
+      <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={differs} />
+      {f.note && <p className="note">{f.note}</p>}
+    </section>
+  );
   return (
     <div className="insp-body">
       <div className={`insp-head ${row.status}`}>
@@ -251,28 +253,12 @@ function Inspector({ row }: { row: ViewRow }) {
       {titleDiffers(row) && (
         <section className="fieldcmp" aria-label="Title">
           <h3><FieldMark mark="differs" label="Title" />Title</h3>
-          <ValuePair customer={row.customerTitle} tfs={row.tfsTitle} html={false} differs />
+          <ValuePair customer={row.customerTitle} tfs={row.tfsTitle} html={false} differs={!unrelated} />
         </section>
       )}
-      {differing.map((f) => (
-        <section className="fieldcmp" key={f.field} aria-label={f.label}>
-          <h3><FieldMark mark={f.mark} label={f.label} />{f.label}</h3>
-          <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={f.mark === 'differs'} />
-          {f.note && <p className="note">{f.note}</p>}
-        </section>
-      ))}
-      {rest.length > 0 && (
-        <details className="equal" open={!differing.length && !titleDiffers(row)}>
-          <summary>{plural(rest.length, 'other field')}</summary>
-          {rest.map((f) => (
-            <section className="fieldcmp" key={f.field} aria-label={f.label}>
-              <h3>{f.mark !== 'none' && <FieldMark mark={f.mark} label={f.label} />}{f.label}</h3>
-              <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={false} />
-              {f.note && <p className="note">{f.note}</p>}
-            </section>
-          ))}
-        </details>
-      )}
+      {differing.map((f) => field(f, f.mark === 'differs'))}
+      {rest.length > 0 && (differing.length > 0 || titleDiffers(row)) && <h3 className="group-head">Other fields</h3>}
+      {rest.map((f) => field(f, false))}
     </div>
   );
 }

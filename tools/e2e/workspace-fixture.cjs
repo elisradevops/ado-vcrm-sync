@@ -75,12 +75,12 @@ const axe = async (p, label) => {
   await compare(p);
 
   // The ledger against the intended statuses
-  const statuses = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pm .sr')?.textContent])));
+  const statuses = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pill')?.textContent])));
   const label = { matches: 'Matches', differs: 'Differs', customer: 'Customer only', tfs: 'TFS only', exception: 'Exception' };
   const seen = Object.keys(statuses).length;
   await p.locator('#view').evaluate((el) => (el.scrollTop = 10000));
   await p.waitForTimeout(200);
-  Object.assign(statuses, await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pm .sr')?.textContent]))));
+  Object.assign(statuses, await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pill')?.textContent]))));
   await p.locator('#view').evaluate((el) => (el.scrollTop = 0));
   const wrong = Object.entries(expected.statuses).filter(([id, s]) => statuses[id] !== label[s]).map(([id, s]) => `${id}: ${statuses[id]} (want ${label[s]})`);
   ok('Every Customer ID shows its intended status in the ledger', wrong.length === 0, wrong.join('; ') || `${Object.keys(expected.statuses).length} checked (${seen} rows on first screen)`);
@@ -90,10 +90,15 @@ const axe = async (p, label) => {
   await p.locator('[data-key="FAL-2.1"]').click();
   await p.waitForTimeout(300);
   ok('Inspector shows the word diff for a changed description', (await p.locator('#insp mark.del').count()) > 0 && (await p.locator('#insp mark.add').count()) > 0);
+  ok('Inspector explains values equal through a value pair', (await p.locator('#insp').textContent()).includes('Equal through your value pairs: D = Demonstration.'));
+  const layout = await p.evaluate(() => { const v = document.getElementById('view'); const i = document.getElementById('insp').getBoundingClientRect(); return { pageScroll: document.documentElement.scrollHeight - document.documentElement.clientHeight, ledgerScrolls: v.scrollHeight > v.clientHeight, inspFits: i.bottom <= innerHeight, firstRowTop: Math.round(v.getBoundingClientRect().top) }; });
+  ok('The page stays put; the ledger scrolls inside its panel and the inspector fits the window', layout.pageScroll <= 0 && layout.ledgerScrolls && layout.inspFits, JSON.stringify(layout));
   await p.screenshot({ path: `${OUT}/ledger-light-1440.png` });
   await axe(p, 'ledger light');
+  await p.fill('#q', 'FAL-5.1');
   await p.locator('[data-key="FAL-5.1"]').click();
   ok('Hidden row is compared and marked (DEC-049)', (await p.locator('[data-key="FAL-5.1"] .is-hidden').count()) === 1);
+  await p.fill('#q', '');
 
   // Keyboard
   await p.locator('[data-key] >> nth=0').click();
@@ -112,9 +117,7 @@ const axe = async (p, label) => {
   await p.keyboard.press('/');
   ok('/ focuses search', await p.evaluate(() => document.activeElement.id === 'q'));
   await p.locator('[data-filter="differs"]').click();
-  ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pm .sr')].every((s) => s.textContent === 'Differs')));
-  await p.locator('.kpi-stat.tfs').click();
-  ok('A key number filters the ledger', (await p.locator('.kpi-stat.tfs').getAttribute('aria-pressed')) === 'true' && (await p.locator('[data-filter="tfs"]').getAttribute('aria-pressed')) === 'true' && (await p.evaluate(() => [...document.querySelectorAll('[data-key] .pm .sr')].every((s) => s.textContent === 'TFS only'))));
+  ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pill')].every((s) => s.textContent === 'Differs')));
   await p.getByRole('button', { name: 'Change setup' }).click();
   ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');

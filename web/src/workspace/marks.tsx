@@ -41,8 +41,10 @@ export function ValuePair({ customer, tfs, html, differs }: { customer: string |
         : text}
     </div>
   );
+  // Short values stay side by side even in a narrow inspector; long text stacks.
+  const short = (customer ?? '').length <= 40 && (right ?? '').length <= 40;
   return (
-    <div className="pair">
+    <div className={short ? 'pair short' : 'pair'}>
       {side(customer, d?.left, 'del', 'Customer')}
       {side(right, d?.right, 'add', 'TFS')}
     </div>

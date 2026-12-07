@@ -122,6 +122,13 @@ const RULE_NOTES: Record<string, string> = {
   'N-11': 'Not compared: the column is empty in the whole file (N-11).',
 };
 
+/** Says which dictionary pairs made an equal field equal, so "D" next to "Demonstration" is explained. */
+function pairNote(outcome: string | undefined, raw: string | undefined, spec: FieldSpec): string {
+  if (outcome !== 'equal' || !raw || !spec.pairs) return '';
+  const used = splitMulti(raw).map((v) => mapValue(v, { pairs: spec.pairs })).filter((m) => m.mapped !== null && m.mapped !== m.original);
+  return used.length ? `Equal through your value pairs: ${used.map((m) => `${m.original} = ${m.mapped}`).join(', ')}.` : '';
+}
+
 export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], specs: FieldSpec[], labels: Record<string, string> = {}): RunView {
   const byRow = new Map(customer.map((c) => [c.row, c]));
   const byId = new Map(tfs.map((t) => [t.id, t]));
@@ -136,7 +143,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         field: s.field,
         label: labels[s.field] ?? s.field,
         mark: fr ? fr.outcome : 'none',
-        note: fr?.rules.map((r) => RULE_NOTES[r] ?? r).join(' ') ?? '',
+        note: [pairNote(fr?.outcome, c?.values[s.field], s), ...(fr?.rules.map((r) => RULE_NOTES[r] ?? r) ?? [])].filter(Boolean).join(' '),
         html: s.kind === 'html',
         customer: c ? (c.values[s.field] ?? '') : null,
         tfs: t ? (t.values[s.field] ?? '') : null,

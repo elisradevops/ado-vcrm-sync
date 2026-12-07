@@ -72,6 +72,12 @@ describe('toView', () => {
     expect([n.matches, n.differs, n.customer, n.tfs]).toEqual([16, 5, 3, 3]);
     expect(n.exception).toBe(4); // three intended exceptions plus the section row without an ID
   });
+  it('says which value pairs made an equal field equal; fields equal as written get no such note', () => {
+    const fields = view.rows.find((r) => r.key === 'FAL-2.1')!.fields;
+    expect(fields.find((f) => f.field === 'Custom.VerificationMethod')!.note).toBe('Equal through your value pairs: D = Demonstration.');
+    expect(fields.find((f) => f.field === 'Custom.TestPhase')!.note).toMatch(/^Equal through your value pairs: QT = .+, ATP = .+\./);
+    expect(fields.find((f) => f.field === 'Custom.Level')!.note).not.toMatch(/value pairs/);
+  });
   it('run notes carry the run-level exceptions, such as the item without a Customer ID', () => {
     expect(view.runNotes.map((e) => e.kind)).toContain('items-without-customer-id');
   });
