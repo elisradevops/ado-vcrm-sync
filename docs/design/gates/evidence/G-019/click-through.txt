@@ -1,0 +1,27 @@
+PASS A: the confirmation names the work item and the field
+PASS R-39/R-25 axe A with the confirmation open: 0 violations
+PASS A: Escape cancels the confirmation, nothing is written
+PASS A: update all reports per item, and the item changed after the comparison is refused: !4 work items updated, 1 not updated because it changed in TFS after you compared.✓ 51014 FAL-2.1: revision 7 → 8✓ 51015
+PASS A: the refused item says why and that nothing was written
+PASS R-39/R-25 axe A with results: 0 violations
+PASS B: the basket counts the chosen items and fields
+PASS B: the review shows TFS now and what it will be, with dictionary values: Review the update: 3 work itemsBack to the comparisonUpdate 3 work items in TFS…Fields that will changeWork itemCustomer
+PASS R-39/R-25 axe B review: 0 violations
+PASS B: results per item after the update: !2 work items updated, 1 not updated because it changed in TFS after you compared.✓ 51014 FAL-2.1: revision 7 → 8✓ 51016
+PASS C: an accepted field shows what TFS will get
+PASS C: results after the update: ✓1 work item updated.✓ 51014 FAL-2.1: revision 7 → 8Clear (mockup)
+PASS R-39/R-25 axe C with results: 0 violations
+PASS R-03 no page overflow a dark 1440: 0px
+PASS R-39/R-25 axe a dark: 0 violations
+PASS R-03 no page overflow a light 1024: 0px
+PASS R-03 no page overflow a dark 1024: 0px
+PASS R-03 no page overflow b dark 1440: 0px
+PASS R-39/R-25 axe b dark: 0 violations
+PASS R-03 no page overflow b light 1024: 0px
+PASS R-03 no page overflow b dark 1024: 0px
+PASS R-03 no page overflow c dark 1440: 0px
+PASS R-39/R-25 axe c dark: 0 violations
+PASS R-03 no page overflow c light 1024: 0px
+PASS R-03 no page overflow c dark 1024: 0px
+PASS R-32 arrows move between rows
+PASS No console or page errors: none

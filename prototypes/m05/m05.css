@@ -1,0 +1,53 @@
+/* M05 only: the update controls. Everything else is the product's workspace.css. */
+.m05 .mock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 16px; background: var(--surface-2); border-bottom: 1px dashed var(--edge); font-size: 12px; color: var(--ink-2); }
+.m05 .mock strong { color: var(--ink); }
+.m05 .mock select { height: 26px; }
+
+/* The ledger here is a plain list (the product virtualizes it). */
+.m05 .m05-grid { min-width: 760px; }
+.m05 .m05-grid .drow { position: relative; }
+.m05 .c.pick { flex: 0 0 44px; justify-content: center; }
+.m05 .c.pick input, .m05 .m05-check input, .m05 .m05-inline input { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+.m05 .m05-work { min-height: 360px; }
+
+.m05 .tag.ok-tag { color: var(--add-ink); border-color: color-mix(in srgb, var(--add-ink) 40%, var(--rule)); background: var(--add-bg); }
+.m05 .tag.warn-tag { color: var(--warn); border-color: var(--warn-edge); background: var(--warn-bg); }
+
+/* A: the update box in the inspector */
+.m05 .m05-update { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface-2); }
+.m05 .m05-update h3 { margin: 0; font-size: 14px; font-weight: 800; }
+.m05 .m05-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.m05 .m05-next { color: var(--add-ink); font-weight: 700; }
+.m05 .m05-update .btn { justify-self: start; }
+
+/* B: per-field tick, the basket bar and the review list */
+.m05 .m05-inline { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.m05 .m05-basket { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); font-size: 13px; }
+.m05 .m05-basket > span { margin-right: auto; }
+.m05 .m05-review { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: grid; gap: 12px; align-content: start; }
+.m05 .m05-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.m05 .m05-review-head h2 { margin: 0 auto 0 0; font-size: 18px; font-weight: 800; }
+.m05 .m05-review table { table-layout: fixed; }
+.m05 .m05-review th:nth-child(1) { width: 90px; }
+.m05 .m05-review th:nth-child(2) { width: 110px; }
+.m05 .m05-review th:nth-child(3) { width: 150px; }
+.m05 .m05-review td { vertical-align: top; overflow-wrap: break-word; }
+.m05 .m05-review mark { display: inline-block; }
+
+/* C: accept per field */
+.m05 .btn.small.m05-accept { justify-self: start; height: auto; min-height: 28px; padding: 4px 10px; text-align: left; white-space: normal; max-width: 100%; }
+.m05 .btn.small.m05-accept.on { background: var(--add-bg); color: var(--add-ink); border-color: color-mix(in srgb, var(--add-ink) 40%, var(--rule)); }
+
+/* Shared: progress, results, the confirmation */
+.m05 .callout .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; align-self: center; }
+.m05 .callout .bar > span { display: block; height: 100%; background: var(--brand); transition: width 300ms var(--ease); }
+.m05 .m05-outcomes { align-items: flex-start; }
+.m05 .m05-outcomes > div { flex: 1; display: grid; gap: 4px; }
+.m05 .m05-outcomes p { margin: 0; }
+.m05 .m05-list { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 2px; }
+.m05-dialog { border: 1px solid var(--rule); border-radius: var(--r); padding: 20px 22px; max-width: 560px; width: calc(100% - 32px); background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(0 0 0 / .25); font: 14px/1.5 var(--ui); }
+.m05-dialog::backdrop { background: rgb(16 24 40 / .45); }
+.m05-dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; }
+.m05-dialog p { margin: 0 0 10px; }
+.m05-dialog .m05-list { margin-bottom: 12px; max-height: 220px; overflow: auto; }
+.m05-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
