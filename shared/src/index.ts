@@ -1,3 +1,4 @@
+import './zodConfig.js'; // first: before any schema is used
 export * from './cascade.js';
 export * from './fieldDomain.js';
 export * from './probe.js';

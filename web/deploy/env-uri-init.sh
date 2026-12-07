@@ -25,3 +25,18 @@ if ! grep -q 'config.js' "$target_dir/index.html"; then
   sed -i 's|<head>|<head><script src="./config.js"></script>|' "$target_dir/index.html"
 fi
 echo "vcrm-web: config.js written (RELAY_URL=$RELAY_URL)"
+
+# Content-Security-Policy (security brief, finding S-1): scripts from this
+# site only; network calls to this site and the configured relay only (the
+# browser never calls ADO directly in the standalone variant); no framing.
+# Inline styles stay allowed: MUI and the motion layer set them at run time.
+relay_origin=$(printf '%s' "$RELAY_URL" | sed -E 's#^([a-z]+://[^/]+).*#\1#')
+case "$relay_origin" in
+  http://*|https://*) ;;
+  *) echo "RELAY_URL is not an http(s) URL; aborting." >&2; exit 1 ;;
+esac
+mkdir -p /etc/nginx/snippets
+cat > /etc/nginx/snippets/vcrm-csp.conf <<CSP
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' $relay_origin; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" always;
+CSP
+echo "vcrm-web: CSP allows connections to $relay_origin"

@@ -19,7 +19,7 @@ const schema = z.object({
   ENTRA_TENANT_ID: z.string().optional(),
   ENTRA_CLIENT_ID: z.string().optional(),
   ENTRA_CLIENT_SECRET: z.string().optional(),
-  GRAPH_SCOPES: csv.default('Files.Read.All'),
+  GRAPH_SCOPES: csv.default(['Files.Read.All']),
   OPENWEBUI_BASE_URL: z.string().url().optional(),
   LLM_ALLOWED_MODELS: csv,
   LLM_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
