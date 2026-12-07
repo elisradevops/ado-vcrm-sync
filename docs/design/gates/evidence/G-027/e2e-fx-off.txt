@@ -1,0 +1,69 @@
+PASS R-39/R-25 axe setup, empty: 0 violations
+PASS A query that does not exist gets a plain cause and fix: The query was not found in this project. Check the path, ID or link, and that the query is in this project. (404 TF401243)
+PASS An empty file is refused with a plain message: empty.xlsx is empty. Choose the customer's VCRM file.
+PASS The query can be given as a link copied from the browser
+PASS Unpaired customer columns explain that only the query's columns can be paired
+PASS Setup names query columns no customer column is paired with
+PASS Query read: work items and the Customer ID field: VCRM Falcon: 28 work items, 7 columns.
+PASS Header row suggested under the title banner
+PASS Customer ID column suggested
+PASS Column pairs suggested by name; Requirement left for the PM: {"Title":"System.Title","Verification Method":"Custom.VerificationMethod","Test Phase":"Custom.TestPhase","Verification Level":"Custom.Level","Requirement":""}
+PASS Values card lists the codes that need a pair, with row counts: A · 8 rows, I · 7 rows, D · 6 rows, T · 5 rows, Sim · 1 row, QT · 28 rows, ATP · 11 rows
+PASS R-39/R-25 axe setup, filled: 0 violations
+PASS Every Customer ID shows its intended status in the ledger: 30 checked (25 rows on first screen)
+PASS Tab counts: matches,differs,customer,tfs,exception
+PASS Run note for the work item without a Customer ID (DEC-048)
+PASS Inspector shows the word diff for a changed description
+PASS Inspector shows the revision the comparison read
+PASS Inspector explains values equal through a value pair
+PASS The page stays put; the ledger scrolls inside its panel and the inspector fits the window: {"pageScroll":0,"ledgerScrolls":true,"inspFits":true,"firstRowTop":206}
+PASS Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039): vcrm-comparison-falcon-rev-c-2026-12-07.xlsx: Summary, Differences, One side only, Exceptions
+PASS R-39/R-25 axe ledger light: 0 violations
+PASS Test Phase is diffed after the dictionary: only the lost value is marked: Acceptance (ATP)
+PASS Hidden row is compared and marked (DEC-049)
+PASS The exception names the field, not its reference name
+PASS Pairing a value from the inspector compares again: FAL-4.1 now matches (task 9): exceptions 3, matches 17
+PASS Arrows and j/k move between rows: FAL-2.2 -> FAL-2.3 -> FAL-2.2
+PASS Enter focuses the inspector heading
+PASS Escape returns to the row
+PASS / focuses search
+PASS Filter Differs shows only Differs rows
+PASS Filter by changed field; the export holds only the rows shown and names the filter: FAL-2.3 / FAL-2.3
+PASS Compare saves the setup for the ADO project (DEC-081, DEC-082)
+PASS The inspector offers the update with the value TFS will get
+PASS R-39/R-25 axe confirmation dialog: 0 violations
+PASS Escape cancels the update; nothing is written
+PASS Update all writes four and refuses the one changed after the comparison, per item: !4 work items updated, 1 not updated. TFS was read again, so the results show them as they are now.51017 FAL-2.4: not updated, it changed in
+PASS TFS got TFS values (HTML, dictionary, ";") and a history note naming the file: Qualification;Acceptance | Updated by VCRM Sync from the customer file falcon-rev-c.xlsx (compared 2026-12-07 15:37). Fields: Description.
+PASS R-39/R-25 axe update results: 0 violations
+PASS After the update TFS is read again by itself: updated items match, the refused one still differs and keeps "Not updated": FAL-2.1 Matches, FAL-2.4 Differs, tag 1
+PASS Change setup reopens the setup with its choices kept
+PASS No console or page errors (light flow): none
+PASS A save over someone else's newer save is refused, not overwritten
+PASS "Save mine anyway" saves over it knowingly
+PASS A new session loads the saved setup
+PASS Saved column pairs and value pairs are applied to the file: {"req":"System.Description","t":"Test","qt":"Qualification"}
+PASS After URL and token, the projects the token can see are offered
+PASS R-39/R-25 axe project step: 0 violations
+PASS The project's Customer ID field is found before any query is read
+PASS The picker lists the project's queries, deep folders included, with their type: Shared Queries / Probe / DeepVCRMTree | Shared QueriesVCRM FalconFlat list
+PASS R-39/R-25 axe query picker open: 0 violations
+PASS Choosing a query reads it at once and marks the Customer ID among its columns
+PASS A reload goes straight back to the last project, signed in
+PASS The token is not stored readable
+PASS An expired sign-in lands on sign-in with the reason, the URL filled in
+PASS Switching the project opens a fresh workspace without signing in again
+PASS The switched project is the one remembered
+PASS Sign out removes the saved sign-in
+PASS After sign out, a reload asks to sign in
+PASS A rejected Open WebUI key gets a plain message
+PASS A bad answer is caught: wrong ID column, invented field and a field used twice are not used, nothing is applied: fixture-bad suggests header row 3, and 1 column pair (0 s). Each part was checked against the whole sheet.Suggested column pairsCustomer columnTFS fieldConfiden
+PASS R-39/R-25 axe setup with AI suggestions: 0 violations
+PASS Good suggestions apply: header row, ID column and the Requirement pair
+PASS Only the header rows and 10 sample rows are sent, never the whole file (DEC-083): 13 rows, last row 13
+PASS No console or page errors (AI): Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 401 (Unauthorized)
+PASS R-03 no page overflow dark 1440: 0px
+PASS R-39/R-25 axe ledger dark: 0 violations
+PASS R-03 no page overflow light 1024: 0px
+PASS R-03 no page overflow dark 1024: 0px
+PASS Below 1,024 px: inspector stacks, no page overflow: {"inspBelow":true,"overflow":0}

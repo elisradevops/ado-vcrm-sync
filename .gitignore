@@ -8,3 +8,6 @@ web/ado-extension/out/
 !.env.example
 coverage/
 .DS_Store
+
+# Gate walkthrough videos stay local (owner, 2026-12-07)
+docs/design/gates/evidence/**/*.webm

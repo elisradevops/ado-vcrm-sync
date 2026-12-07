@@ -1,0 +1,11 @@
+PASS R-39/R-25 axe light: 0 violations
+PASS R-39/R-25 axe dark: 0 violations
+PASS Numbers run up to their values: 251,245
+PASS R-39/R-25 axe dialog open: 0 violations
+PASS Every Replay runs; progress lists five outcomes
+PASS A toast rises after Export
+PASS Picks update as items are switched off
+PASS R-03 no page overflow 1440: 0px
+PASS Reduced motion: numbers show their values at once
+PASS R-03 no page overflow 1024: 0px
+PASS No console or page errors: none

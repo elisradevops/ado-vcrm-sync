@@ -1,0 +1,5 @@
+07-results                 saturated: before   3.4%  after   0.6%
+08-differs-inspector       saturated: before   7.4%  after   4.1%
+10-exception               saturated: before   6.6%  after   3.5%
+11-customer-only           saturated: before   9.3%  after   4.4%
+14-update-results          saturated: before  28.4%  after   1.2%

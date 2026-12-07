@@ -1,0 +1,12 @@
+CPU x4, latency 150 ms
+connect → project list             wait   905 ms | max frame   67 ms | janky   2/100 | long tasks [71,68] | CLS 0 
+open project → workspace ready     wait   414 ms | max frame   67 ms | janky   1/111 | long tasks [82] | CLS 0.005 [[0.005,"s
+query picker open                  wait   123 ms | max frame   17 ms | janky   0/60 | long tasks [] | CLS 0 
+read the query                     wait  1311 ms | max frame   17 ms | janky   0/132 | long tasks [] | CLS 0.03 [[0,"qp-toggl
+drop the Excel file                wait   183 ms | max frame   83 ms | janky   1/95 | long tasks [75] | CLS 0 
+compare → results                  wait   304 ms | max frame  233 ms | janky   2/91 | long tasks [240,53] | CLS 0 
+filter switch ×4                   wait  1682 ms | max frame   33 ms | janky   0/153 | long tasks [55] | CLS 0 
+select rows ×3 (inspector)         wait  1441 ms | max frame   33 ms | janky   0/139 | long tasks [50] | CLS 0 
+scroll the ledger                  wait  1034 ms | max frame   17 ms | janky   0/115 | long tasks [] | CLS 0 
+compare again (re-read TFS)        wait     6 ms | max frame   17 ms | janky   0/54 | long tasks [] | CLS 0 
+change setup → setup page          wait   110 ms | max frame   50 ms | janky   1/75 | long tasks [69] | CLS 0 
