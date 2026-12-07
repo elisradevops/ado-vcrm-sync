@@ -1,8 +1,8 @@
 # VCRM Sync: project status
 
-**Last updated:** 2026-12-07, after the owner's task-list check and the hardening wave.
+**Last updated:** 2026-12-07, after the hardening wave and the task-list gaps (Wave A).
 **Current phase:** P1 and P2 built and checked locally (stub ADO, Docker standalone build, e2e 70/70); updating TFS (DEC-084) built. Nothing has run on a real ADO Server yet.
-**Next checkpoint:** the remaining code gaps of the owner's task list (dictionary screen, saving on Azure DevOps Services, Windows-1255 CSV, exception wording, parallel query reads), then SharePoint/OneDrive (task 13, the relay's own Entra route), then the run on a real server with the owner. Security brief: [security-review.md](security-review.md).
+**Next checkpoint:** SharePoint/OneDrive (task 13, the relay's own Entra route), then the run on a real server with the owner. The task list's other gaps are closed (Wave A, G-029 and G-030). Security brief: [security-review.md](security-review.md).
 
 This file is the source of truth for status. Decisions, questions, risks, the runtime checklist and the V1 scope baseline live in [design/](design/README.md). The tracking dashboard, [VCRM Sync Tracker](https://claude.ai/artifact/CNbCpZQpbdMmzyCXoyEpyH), mirrors it at every checkpoint: `python3 docs/status_to_tracker.py <dir>` turns this file into the tracker's documents. Edits people make on the tracker are copied back here at the next checkpoint. Requirements are in [requirements.md](requirements.md).
 
@@ -24,12 +24,12 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 | ADO-1a | Any query type, reduced to distinct items | Partial | Yes | — | `shared/src/query.ts` `distinctWorkItemIds`: flat, tree and one-hop tests |
 | ADO-2 | Compare the query's columns | Partial | Yes | — | Retrieval reads the query's columns for every item. Checks 9 and 11; `comparisonClass` maps field types to comparison rules |
 | ADO-3 | Current revision | Yes | Yes | — | The latest revision is read at compare time; the inspector shows "Revision N, date" and the report has Revision and Changed columns (G-014) |
-| CUS-1 | Excel upload and sheet choice | Partial | Yes | — | `shared/src/vcrm/readSheet.ts` (displayed text, hidden rows, formulas without a value, sheet offsets) and `mapping.ts` (sheet to customer rows). Upload or drop .xlsx, .xls or .csv, sheet choice, plain errors for empty or damaged files (G-014). Gap: CSV in Windows-1255 is not detected (UTF-8 works) |
+| CUS-1 | Excel upload and sheet choice | Partial | Yes | — | `shared/src/vcrm/readSheet.ts` (displayed text, hidden rows, formulas without a value, sheet offsets) and `mapping.ts` (sheet to customer rows). Upload or drop .xlsx, .xls or .csv, sheet choice, plain errors for empty or damaged files (G-014). CSV in UTF-8, Windows-1255 (Hebrew) or Windows-1252; a non-UTF-8 file says how it was read |
 | CUS-2 | AI identifies the structure | Yes | Yes | — | Header row, ID column and column pairs, checked against the whole sheet, confirmed by the user (DEC-083, G-018). Panel hidden when the relay has no Open WebUI. Accuracy on production models not yet measured (V-004) |
 | DIC-1 | Column ↔ field pairs | Partial | Yes | — | `shared/src/vcrm/mapping.ts`: header-row, Customer ID column and pair suggestions; applying a confirmed pairing by header text (moved columns still pair; missing or doubled headers reported). Pairing screen in setup; query columns left unpaired are listed and noted (G-014) |
 | DIC-1a | Value equivalences | Partial | Yes | — | Allowed values and cascades: `shared/src/fieldDomain.ts`, `cascade.ts`. Value pairs applied in the comparison: `shared/src/compare/multiValue.ts` |
 | DIC-1b | AI proposes, user confirms | Partial | Yes | — | AI reads the layout (header row, ID column, column pairs), checked against the whole sheet, applied by the user (DEC-083, G-018). Not yet run against a production model |
-| DIC-2 | Dictionary per customer project | Partial | Yes | — | One saved setup per ADO project in the extension's data storage (DEC-081, G-016); pairs made in setup or from the inspector. Gaps: no screen listing every saved pair to edit or delete; saving does not work on Azure DevOps Services. Not yet run in a real ADO (check 5) |
+| DIC-2 | Dictionary per customer project | Partial | Yes | — | One saved setup per ADO project in the extension's data storage (DEC-081, G-016); pairs made in setup, from the inspector, or in the Dictionary drawer, which lists every saved pair to change, remove or add (DEC-087, G-030). Saving on Azure DevOps Services stays unsupported (DEC-088). Not yet run in a real ADO (check 5) |
 | DIC-3 | Tool admin sets up the collection once | — | — | — | Relay config and the Helm chart exist; the admin settings screen does not |
 | DIC-4 | Dictionaries saved for reuse | Partial | Yes | — | Loaded on open, saved on Compare, conflicts refused (G-016). Not yet run in a real ADO (check 5) |
 | EXC-1 | Missing Customer ID | Partial | Yes | — | Comparison core (`shared/src/compare/run.ts`), shown in the ledger and the report. Customer ID field detection: check 8, `shared/src/customerId.ts` |
@@ -71,7 +71,7 @@ All checks are built and covered by unit tests. None has run on a real server ye
 | Phase | Scope | Status |
 |---|---|---|
 | P0 | Platform probe (production is ADO Server **2022.2**) | Mostly answered: production UI checks plus DocGen/req2ado precedents (phase0-adr.md). The in-extension checks (Part B) wait for the first release |
-| P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | Built and checked locally (workspace, Two-sided ledger, Excel report, saved settings; gates G-009 to G-028). Open: the dictionary screen and the other task-list gaps above |
+| P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | Built and checked locally (workspace, Two-sided ledger, Excel report, saved settings, dictionary drawer; gates G-009 to G-030) |
 | P2 | AI structure study, AI-proposed dictionary | Built (DEC-083, G-018); production-model accuracy not yet measured |
 | — | Updating TFS | Built (DEC-084, G-020) |
 | — | SharePoint/OneDrive (FUT-1) | Next, after the task-list gaps |
@@ -175,8 +175,7 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 
 ## Next
 
-1. **Task-list gaps** (owner's list, 2026-12-07): a screen listing every saved value pair to edit or delete (mockup first); saving setups on Azure DevOps Services; Windows-1255 CSV; field names (not reference names) in exception text and the work items without a Customer ID listed on screen; parallel reads of the query tree.
-2. **SharePoint/OneDrive (FUT-1, task 13):** the relay's own Entra registration (delegated `Files.Read`, admin consent); a spike for the sign-in popup inside the ADO frame first.
-3. **Dev-tool advisories:** vitest is on 5; the tfx-cli advisories (VSIX packaging only) are an accepted risk, [security-review.md](security-review.md) R-2.
-4. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).
-5. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.
+1. **SharePoint/OneDrive (FUT-1, task 13):** the relay's own Entra registration (delegated `Files.Read`, admin consent); a spike for the sign-in popup inside the ADO frame first.
+2. **Dev-tool advisories:** vitest is on 5; the tfx-cli advisories (VSIX packaging only) are an accepted risk, [security-review.md](security-review.md) R-2.
+3. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).
+4. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.
