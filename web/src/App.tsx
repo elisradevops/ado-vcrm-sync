@@ -18,7 +18,8 @@ const wantsProbe = () => location.hash === '#probe';
 
 export default function App() {
   const [host, setHost] = useState<HostInfo | null>(null);
-  const [session, setSession] = useState<{ s: StandaloneSession; userName?: string; projects: ProjectRef[] } | null>(null);
+  // `remembered`: kept encrypted on this browser ("Remember me", DEC-086), or for this tab only.
+  const [session, setSession] = useState<{ s: StandaloneSession; userName?: string; projects: ProjectRef[]; remembered: boolean } | null>(null);
   const [probe, setProbe] = useState(wantsProbe());
   const [theme, setTheme] = useState<ThemeChoice>('');
   useTheme(host?.isAdo ?? false, theme);
@@ -34,13 +35,15 @@ export default function App() {
     setResume(null);
     setNotice(message);
   }
-  function open(s: StandaloneSession, userName: string | undefined, projects: ProjectRef[]) {
-    setSession({ s, userName, projects });
+  function open(s: StandaloneSession, userName: string | undefined, projects: ProjectRef[], remember: boolean) {
+    const remembered = !!sessions && remember;
+    setSession({ s, userName, projects, remembered });
     setNotice('');
-    if (sessions) {
-      void sessions.save({ relayUrl: s.relayUrl, collectionUri: s.collectionUri, pat: s.pat, userName }).catch(() => undefined);
-      sessions.rememberProject(s.collectionUri, s.project);
-    }
+    if (!sessions) return;
+    // "Remember me" off: nothing is kept, and an earlier remembered sign-in is removed. The last project (no secret) is kept either way.
+    if (remembered) void sessions.save({ relayUrl: s.relayUrl, collectionUri: s.collectionUri, pat: s.pat, userName }).catch(() => undefined);
+    else void sessions.clear();
+    sessions.rememberProject(s.collectionUri, s.project);
   }
 
   // One client per host or session, so a re-render (a theme change) does not reload what depends on it.
@@ -79,7 +82,7 @@ export default function App() {
         return setResuming(false);
       }
       const last = sessions.lastProject(base.collectionUri);
-      if (last && r.projects.some((p) => p.name === last)) setSession({ s: { ...base, project: last }, userName: r.userName ?? stored.session.userName, projects: r.projects });
+      if (last && r.projects.some((p) => p.name === last)) setSession({ s: { ...base, project: last }, userName: r.userName ?? stored.session.userName, projects: r.projects, remembered: true });
       else setResume({ base, userName: r.userName, projects: r.projects }); // the project step, already signed in
       setResuming(false);
     })();
@@ -132,8 +135,8 @@ export default function App() {
         </select>
       </label>
       <span className="spacer" />
-      <span className="signed" title={sessions ? `Remembered in this browser for ${SESSION_DAYS} days, encrypted, until you sign out` : 'Not remembered: this browser cannot keep it safely'}>
-        {sessions ? `Signed in · ${SESSION_DAYS} days` : 'Signed in for this tab'}
+      <span className="signed" title={session.remembered ? `Remembered in this browser for ${SESSION_DAYS} days, encrypted, until you sign out` : sessions ? 'Not remembered: "Remember me" was off, so closing this tab signs you out' : 'Not remembered: this browser cannot keep it safely'}>
+        {session.remembered ? `Signed in · ${SESSION_DAYS} days` : 'Signed in for this tab'}
       </span>
       <button type="button" className="avatar" popoverTarget="account-menu" aria-label={`${who}: account menu`}>{initials}</button>
       <div id="account-menu" className="account-menu" popover="auto" role="dialog" aria-label="Account">

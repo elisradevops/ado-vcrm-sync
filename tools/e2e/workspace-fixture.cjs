@@ -317,6 +317,28 @@ const axe = async (p, label) => {
   ok('After sign out, a reload asks to sign in', (await sp.getByLabel('Personal access token').count()) === 1);
   await sp.context().close();
 
+  // "Remember me" off: the sign-in lasts for this tab only, and nothing is kept (DEC-086).
+  const rm = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await rm.goto('http://localhost:5175/');
+  await rm.getByLabel('Personal access token').waitFor();
+  ok('Sign-in fields show what to type', (await rm.getAttribute('#collectionUri', 'placeholder')) === 'https://dev.azure.com/your-org' && (await rm.locator('#pat').getAttribute('placeholder')).startsWith('Paste the token') && await rm.getByText('User settings › Personal access tokens', { exact: false }).isVisible());
+  ok('Remember me is offered, on by default', await rm.getByLabel('Remember me on this browser').isChecked());
+  if (await rm.getByLabel('Relay URL').count()) await rm.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787');
+  await rm.getByLabel('Collection or organization URL').fill('http://localhost:8090/DefaultCollection');
+  await rm.getByLabel('Personal access token').fill('stub-pat');
+  await rm.getByLabel('Remember me on this browser').uncheck();
+  ok('Turning it off says the sign-in is for this tab only', await rm.getByText('Signed in for this tab only', { exact: false }).isVisible());
+  await rm.getByRole('button', { name: /connect/i }).click();
+  await rm.getByRole('combobox', { name: 'Project' }).fill('Falc');
+  await rm.getByRole('option', { name: 'Falcon' }).click();
+  await rm.getByRole('button', { name: 'Open project' }).click();
+  await rm.waitForSelector('#query-ref');
+  ok('With Remember me off, the header says so and nothing is stored', (await rm.locator('.brandbar .signed').textContent()) === 'Signed in for this tab' && (await rm.evaluate(() => localStorage.getItem('vcrm-sync:session'))) === null);
+  await rm.reload();
+  await rm.getByLabel('Personal access token').waitFor({ timeout: 10000 }).catch(() => undefined);
+  ok('With Remember me off, a reload asks to sign in again', (await rm.getByLabel('Personal access token').count()) === 1);
+  await rm.context().close();
+
   // The customer file from SharePoint or OneDrive (task 13, DEC-089), with a Graph Explorer token. The relay's
   // /spp routes are answered here in the browser (Microsoft Graph is not reachable from the test); the relay's own
   // handling of the token is covered by its unit tests.

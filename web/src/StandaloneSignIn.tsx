@@ -7,7 +7,7 @@ import { m } from 'motion/react';
 import { EASE, T } from './fx/motion';
 import { useShownBusy } from './fx/useShownBusy';
 import { BrandMark } from './brand/BrandMark';
-import { Alert, Autocomplete, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, CircularProgress, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import { runtimeConfig } from './runtimeConfig';
 import { connectStandalone, type ProjectRef } from './standaloneConnect';
 import type { StandaloneSession } from './hostServices';
@@ -30,7 +30,7 @@ function rememberOrg(url: string) {
 }
 
 export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
-  onConnected: (s: StandaloneSession, userName: string | undefined, projects: ProjectRef[]) => void;
+  onConnected: (s: StandaloneSession, userName: string | undefined, projects: ProjectRef[], remember: boolean) => void;
   /** A remembered sign-in that is still good: open at the project step. */
   resume?: { base: Omit<StandaloneSession, 'project'>; userName?: string; projects: ProjectRef[] } | null;
   /** Why the sign-in page is shown again (expired, signed out, token refused). */
@@ -40,6 +40,8 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
 }) {
   const [form, setForm] = useState({ relayUrl: resume?.base.relayUrl ?? runtimeConfig.relayUrl, collectionUri: resume?.base.collectionUri ?? lastOrg() ?? runtimeConfig.adoUrl, pat: resume?.base.pat ?? '' });
   const [busy, setBusy] = useState(false);
+  // "Remember me" (DEC-086): on by default, as before; off keeps the sign-in for this tab only (a shared computer).
+  const [remember, setRemember] = useState(true);
   const connecting = useShownBusy(busy);
   const [error, setError] = useState('');
   const [found, setFound] = useState<{ projects: ProjectRef[]; userName?: string } | null>(resume ? { projects: resume.projects, userName: resume.userName } : null);
@@ -63,7 +65,7 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
 
   function open(e: React.FormEvent) {
     e.preventDefault();
-    if (project && found) onConnected({ ...base(), project: project.name }, found.userName, found.projects);
+    if (project && found) onConnected({ ...base(), project: project.name }, found.userName, found.projects, remember);
   }
 
   return (
@@ -86,7 +88,7 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
               <Typography variant="body2" color="text.secondary">
                 {found
                   ? `Signed in${found.userName ? ` as ${found.userName}` : ''} to ${form.collectionUri.trim()}. ${found.projects.length} ${found.projects.length === 1 ? 'project' : 'projects'} available.`
-                  : `Use a personal access token with Work Items (Read & write) and Project and Team (Read). ${remembers ? 'You stay signed in on this browser for 30 days, encrypted, until you sign out.' : 'This page is not on https, so the sign-in is kept only in this tab.'}`}
+                  : `Sign in with the address you open Azure DevOps at and a personal access token.${remembers ? '' : ' This page is not on https, so the sign-in is kept only in this tab.'}`}
               </Typography>
             </Stack>
             {notice && !error && (
@@ -105,15 +107,40 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
                 <TextField
                   id="collectionUri"
                   label="Collection or organization URL"
-                  placeholder="https://tfs.company.local/DefaultCollection or https://dev.azure.com/org"
+                  placeholder="https://dev.azure.com/your-org"
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  helperText="Azure DevOps Services: https://dev.azure.com/your-org. ADO Server: https://tfs.your-company.com/DefaultCollection"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
                   value={form.collectionUri}
                   onChange={set('collectionUri')}
                   required
                   fullWidth
                 />
-                <TextField id="pat" label="Personal access token" type="password" value={form.pat} onChange={set('pat')} autoComplete="off" required fullWidth />
+                <TextField
+                  id="pat"
+                  label="Personal access token"
+                  type="password"
+                  placeholder="Paste the token you created in Azure DevOps"
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  helperText="Create it under User settings › Personal access tokens, with Work Items (Read & write) and Project and Team (Read)."
+                  value={form.pat}
+                  onChange={set('pat')}
+                  autoComplete="off"
+                  required
+                  fullWidth
+                />
                 {!runtimeConfig.relayUrl && (
-                  <TextField id="relayUrl" label="Relay URL" placeholder="https://vcrm-relay.company.local" value={form.relayUrl} onChange={set('relayUrl')} required fullWidth />
+                  <TextField id="relayUrl" label="Relay URL" placeholder="https://vcrm-relay.your-company.com" slotProps={{ inputLabel: { shrink: true } }} helperText="The VCRM Sync relay's address, from your administrator." type="url" inputMode="url" value={form.relayUrl} onChange={set('relayUrl')} required fullWidth />
+                )}
+                {remembers && (
+                  <Box>
+                    <FormControlLabel control={<Checkbox id="remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />} label="Remember me on this browser" />
+                    <Typography variant="body2" color="text.secondary" id="remember-help" sx={{ mt: -0.5, ml: 4 }}>
+                      {remember ? 'Stays signed in for 30 days, encrypted, until you sign out. Turn off on a shared computer.' : 'Signed in for this tab only: closing it signs you out.'}
+                    </Typography>
+                  </Box>
                 )}
                 <Box>
                   <Button type="submit" variant="contained" disabled={!ready || busy} startIcon={connecting ? <CircularProgress size={14} color="inherit" aria-hidden="true" /> : undefined}>
@@ -133,7 +160,7 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
                   autoHighlight
                   disablePortal
                   slotProps={{ popper: { placement: 'bottom-start', modifiers: [{ name: 'flip', enabled: false }] } }}
-                  renderInput={(params) => <TextField {...params} label="Project" autoFocus required />}
+                  renderInput={(params) => <TextField {...params} label="Project" placeholder={`Type to filter ${found.projects.length} ${found.projects.length === 1 ? 'project' : 'projects'}`} autoFocus required InputLabelProps={{ ...params.InputLabelProps, shrink: true }} />}
                 />
                 <Stack direction="row" spacing={1}>
                   <Button type="submit" variant="contained" disabled={!project}>
