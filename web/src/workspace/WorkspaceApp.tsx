@@ -20,6 +20,7 @@ import { loadQuery, type QueryData } from './pipeline';
 import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, type StoredSetup } from '../settings/setupStore';
 import { formatDateTime } from './model';
 import { AiStudyPanel } from '../study/AiStudyPanel';
+import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { StudyResult } from '../study/aiStudy';
 
 interface FileState {
@@ -180,18 +181,49 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
 
-  function compare(dict = dictionary) {
-    if (!query.data || !mapped) return;
-    const specs = buildFieldSpecs(columns, pairList.map((p) => p.field), dict);
-    const tfs = toTfsItems(query.data.retrieval.items, idField);
-    const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: query.data.retrieval.retrieval, availableFields: columns.map((c) => c.referenceName) });
-    const v = toView(out, mapped.customer, tfs, specs, labels);
-    const note = notComparedNote(columnsNotCompared(columns, pairList.map((p) => p.field), idField));
+  function compare(dict = dictionary, data = query.data) {
+    if (!data || !mapped) return;
+    const cols = data.columns;
+    const specs = buildFieldSpecs(cols, pairList.map((p) => p.field), dict);
+    const tfs = toTfsItems(data.retrieval.items, idField);
+    const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName) });
+    const v = toView(out, mapped.customer, tfs, specs, Object.fromEntries(cols.map((c) => [c.referenceName, c.name])));
+    const note = notComparedNote(columnsNotCompared(cols, pairList.map((p) => p.field), idField));
     setView(note ? { ...v, runNotes: [...v.runNotes, note] } : v);
     setComparedAt(new Date());
     setShowSetup(false);
     setSaveNote(null);
+    setOutcomes({});
     void saveSetup(false, dict);
+  }
+
+  // Updating TFS (DEC-084, DEC-085): one item at a time, each outcome shown as it lands.
+  const [outcomes, setOutcomes] = useState<Record<string, UpdateOutcome>>({});
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const stopUpdate = useRef<AbortController | null>(null);
+  async function runUpdate(items: UpdateItem[]) {
+    stopUpdate.current = new AbortController();
+    setProgress({ done: 0, total: items.length });
+    const when = formatDateTime(comparedAt.toISOString());
+    await updateAll(ado, items, (i) => historyNote(file?.name ?? 'the customer file', when, i.writes.map((w) => w.label)), (key, o, done) => {
+      setOutcomes((prev) => ({ ...prev, [key]: o }));
+      setProgress({ done, total: items.length });
+    }, stopUpdate.current.signal);
+    setProgress(null);
+  }
+  /** After an update: read the query again and compare with the same setup, so updated items show as TFS has them. */
+  async function compareAgain() {
+    setComparing(true);
+    try {
+      const data = await loadQuery(ado, queryRef.trim());
+      setQuery({ busy: false, data });
+      compare(dictionary, data);
+    } catch (err) {
+      setSaveNote({ kind: 'error', text: `The query could not be read again: ${describeError(err)}` });
+    } finally {
+      setComparing(false);
+    }
   }
 
   const [studyNote, setStudyNote] = useState('');
@@ -392,6 +424,7 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
               comparedAt,
             }}
             onChangeSetup={() => setShowSetup(true)}
+            updating={{ outcomes, progress, comparing, onUpdate: (items) => void runUpdate(items), onCompareAgain: () => void compareAgain(), onCancel: () => stopUpdate.current?.abort() }}
             pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
             savedText={saveNote?.kind === 'ok' ? saveNote.text : undefined}
             notice={

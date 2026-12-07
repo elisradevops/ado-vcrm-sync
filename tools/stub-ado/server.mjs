@@ -48,6 +48,10 @@ for (const fx of fixtures) {
   readable.push(...fx.items);
   Object.assign(fields, fx.fields);
 }
+// Updates (DEC-084) change the fixture items in memory; POST /_stub/reset puts them back.
+const pristine = new Map(fixtures.flatMap((fx) => fx.items.map((i) => [i.id, structuredClone(i.fields)])));
+const history = new Map();
+const withRev = (i) => ({ ...i, rev: i.fields['System.Rev'] ?? 1 });
 
 function send(res, status, body, type = 'application/json') {
   res.writeHead(status, { 'content-type': type });
@@ -105,6 +109,19 @@ http
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       if (p === `${C}/_apis/connectionData`) return send(res, 200, { authenticatedUser: { providerDisplayName: 'Stub User' } });
+      // Test hooks: put the fixture items back; make one item change "behind the user's back"; read the history notes.
+      if (p === '/_stub/reset' && req.method === 'POST') {
+        for (const i of readable) if (pristine.has(i.id)) i.fields = structuredClone(pristine.get(i.id));
+        history.clear();
+        return send(res, 204, '');
+      }
+      if (p.startsWith('/_stub/bump/') && req.method === 'POST') {
+        const hit = readable.find((i) => i.id === Number(p.slice('/_stub/bump/'.length)));
+        if (!hit) return send(res, 404, {});
+        hit.fields['System.Rev'] = (hit.fields['System.Rev'] ?? 1) + 1;
+        return send(res, 200, withRev(hit));
+      }
+      if (p.startsWith('/_stub/history/')) return send(res, 200, history.get(Number(p.slice('/_stub/history/'.length))) ?? []);
       if (p === DOCS && req.method === 'DELETE') {
         docs.clear(); // test reset
         return send(res, 204, '');
@@ -164,7 +181,26 @@ http
       if (p.startsWith(`${C}/_apis/wit/workitems/`) && req.method === 'GET') {
         const id = Number(p.slice(`${C}/_apis/wit/workitems/`.length));
         const hit = readable.find((i) => i.id === id);
-        return hit ? send(res, 200, hit) : send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
+        return hit ? send(res, 200, withRev(hit)) : send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
+      }
+      // A JSON Patch update, as ADO applies it: "test /rev" first; a mismatch writes nothing.
+      if (p.startsWith(`${C}/_apis/wit/workitems/`) && req.method === 'PATCH') {
+        const id = Number(p.slice(`${C}/_apis/wit/workitems/`.length));
+        const hit = readable.find((i) => i.id === id);
+        if (!hit) return send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
+        if (!(req.headers['content-type'] ?? '').includes('application/json-patch+json')) return send(res, 415, { message: 'Use application/json-patch+json.' });
+        const ops = JSON.parse(body || '[]');
+        const test = ops.find((o) => o.op === 'test' && o.path === '/rev');
+        if (test && test.value !== (hit.fields['System.Rev'] ?? 1)) return send(res, 409, { message: `VS403351: The work item ${id} has changed since revision ${test.value}.` });
+        for (const o of ops) {
+          if (o.op !== 'add' && o.op !== 'replace') continue;
+          const f = o.path.replace('/fields/', '');
+          if (f === 'System.History') history.set(id, [...(history.get(id) ?? []), o.value]);
+          else hit.fields[f] = o.value;
+        }
+        hit.fields['System.Rev'] = (hit.fields['System.Rev'] ?? 1) + 1;
+        hit.fields['System.ChangedDate'] = new Date().toISOString();
+        return send(res, 200, withRev(hit));
       }
       if (p.startsWith(`${C}/_apis/wit/fields/`)) {
         const f = fields[p.slice(`${C}/_apis/wit/fields/`.length)];

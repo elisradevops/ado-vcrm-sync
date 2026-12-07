@@ -94,6 +94,53 @@ export interface FieldView {
   parts?: { left: Part[]; right: Part[] };
 }
 
+/** One field an update would write (DEC-084): what TFS has now and the value it would get. */
+export interface FieldWrite {
+  field: string;
+  label: string;
+  /** The TFS value now, as shown (HTML as text). */
+  now: string;
+  /** The value written, in TFS terms: dictionary pairs applied, multi-values joined with ";", HTML for HTML fields. */
+  value: string;
+  /** The written value as text, for the confirmation and the inspector. */
+  shown: string;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Customer text into an HTML field: paragraphs on blank lines, line breaks kept, nothing interpreted as markup. */
+export function textToHtml(text: string): string {
+  return text.trim().split(/\n\s*\n/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+/**
+ * What updating a Differs row writes: the customer value of each differing
+ * field (and the title), as a TFS value. A field with a value the dictionary
+ * does not cover is never written. Other statuses write nothing.
+ */
+export function updateWrites(status: ViewStatus, fields: FieldView[], customerTitle: string | null, tfsTitle: string | null, specs: FieldSpec[], rawCustomer: Record<string, string>): FieldWrite[] {
+  if (status !== 'differs') return [];
+  const out: FieldWrite[] = [];
+  if (customerTitle !== null && tfsTitle !== null && customerTitle !== tfsTitle && customerTitle.trim()) out.push({ field: 'System.Title', label: 'Title', now: tfsTitle, value: customerTitle, shown: customerTitle });
+  for (const f of fields) {
+    if (f.mark !== 'differs' || f.customer === null) continue;
+    const spec = specs.find((s) => s.field === f.field);
+    if (!spec) continue;
+    const raw = rawCustomer[f.field] ?? '';
+    const now = (f.html ? plain(f.tfs) : f.tfs) ?? '';
+    if (spec.kind === 'single' || spec.kind === 'multi') {
+      const mapped = (spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : []).map((v) => mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues, openValues: spec.openValues }).mapped);
+      if (mapped.some((m) => m === null)) continue;
+      const value = (mapped as string[]).join(';');
+      out.push({ field: f.field, label: f.label, now, value, shown: (mapped as string[]).join('; ') });
+    } else if (spec.kind === 'html') {
+      out.push({ field: f.field, label: f.label, now, value: textToHtml(raw), shown: raw.trim() });
+    } else {
+      out.push({ field: f.field, label: f.label, now, value: raw.trim(), shown: raw.trim() });
+    }
+  }
+  return out;
+}
+
 export interface ViewRow {
   key: string;
   customerId: string;
@@ -109,6 +156,8 @@ export interface ViewRow {
   hidden: boolean;
   fields: FieldView[];
   exceptions: RunException[];
+  /** For Differs rows: what an update to TFS would write (DEC-084). */
+  writes: FieldWrite[];
 }
 
 export interface RunView {
@@ -200,6 +249,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       hidden: res.hidden,
       fields,
       exceptions: rowExceptions.filter((e) => (e.rows ?? []).some((n) => res.customerRows.includes(n)) || (e.tfsIds ?? []).some((n) => res.tfsIds.includes(n))),
+      writes: c && t ? updateWrites(res.status, fields, c.values['System.Title'] ?? '', t.values['System.Title'] ?? '', specs, c.values) : [],
     };
   });
   return {

@@ -65,6 +65,7 @@ const axe = async (p, label) => {
 (async () => {
   const browser = await chromium.launch();
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH }); // work items as in the fixture
 
   // The flow, with the suggestions checked on the way
   const p = await setUp(browser);
@@ -167,8 +168,44 @@ const axe = async (p, label) => {
   await p.selectOption('#field-filter', '');
   await p.waitForSelector('#save-note');
   ok('Compare saves the setup for the ADO project (DEC-081, DEC-082)', (await p.locator('#save-note').textContent()).includes('Setup saved for Falcon'));
+
+  // Updating TFS (DEC-084, DEC-085): one item from the inspector, then all Differs; FAL-2.4 changes behind our back.
+  await p.fill('#q', 'FAL-2.1');
+  await p.locator('[data-key="FAL-2.1"]').click();
+  ok('The inspector offers the update with the value TFS will get', (await p.locator('.update-box').textContent()).includes('Description: The system shall store the last 200 events in memory within 5 seconds.'));
+  await p.getByRole('button', { name: /^Update 1 field in TFS/ }).click();
+  await p.waitForSelector('dialog[open]');
+  await p.waitForTimeout(300);
+  await axe(p, 'confirmation dialog');
+  await p.screenshot({ path: `${OUT}/update-confirm.png` });
+  await p.keyboard.press('Escape');
+  ok('Escape cancels the update; nothing is written', (await p.locator('dialog[open]').count()) === 0 && (await (await fetch('http://localhost:8090/_stub/history/51014', { headers: STUB_AUTH })).json()).length === 0);
+  await p.fill('#q', '');
+  await fetch('http://localhost:8090/_stub/bump/51017', { method: 'POST', headers: STUB_AUTH }); // someone edits FAL-2.4's work item
+  await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
+  await p.getByRole('button', { name: 'Update 5 work items', exact: true }).click();
+  await p.waitForSelector('#update-results');
+  const upd = await p.locator('#update-results').textContent();
+  ok('Update all writes four and refuses the one changed after the comparison, per item', upd.includes('4 work items updated') && upd.includes('1 not updated') && upd.includes('51017') && upd.includes('changed in TFS after you compared'), upd.slice(0, 140));
+  const w14 = await (await fetch('http://localhost:8090/DefaultCollection/_apis/wit/workitems/51014', { headers: STUB_AUTH })).json();
+  const h14 = await (await fetch('http://localhost:8090/_stub/history/51014', { headers: STUB_AUTH })).json();
+  const w16 = await (await fetch('http://localhost:8090/DefaultCollection/_apis/wit/workitems/51016', { headers: STUB_AUTH })).json();
+  ok('TFS got TFS values (HTML, dictionary, ";") and a history note naming the file', w14.fields['System.Description'] === '<p>The system shall store the last 200 events in memory within 5 seconds.</p>' && w16.fields['Custom.TestPhase'] === 'Qualification;Acceptance' && h14[0]?.includes('falcon-rev-c.xlsx'), `${w16.fields['Custom.TestPhase']} | ${h14[0]}`);
+  await p.screenshot({ path: `${OUT}/update-results.png` });
+  await axe(p, 'update results');
+  await p.getByRole('button', { name: 'Compare again' }).click();
+  // Matching rows sort to the bottom of the (virtualized) ledger, so read the counts and search for the rows.
+  await p.waitForFunction(() => document.querySelector('[data-filter="differs"] .cnt')?.textContent.trim() === '1');
+  await p.fill('#q', 'FAL-2.1');
+  const after21 = await p.locator('[data-key="FAL-2.1"] .pill').textContent();
+  await p.fill('#q', 'FAL-2.4');
+  const after24 = await p.locator('[data-key="FAL-2.4"] .pill').textContent();
+  await p.fill('#q', '');
+  ok('Compare again reads TFS anew: updated items match, the refused one still differs', after21 === 'Matches' && after24 === 'Differs', `FAL-2.1 ${after21}, FAL-2.4 ${after24}`);
   await p.getByRole('button', { name: 'Change setup' }).click();
   ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === QUERY_LINK && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  // Expected: the 409 from the update refused on purpose (FAL-2.4 changed behind our back).
+  p.errors = p.errors.filter((e) => !e.includes('status of 409'));
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
 
   // Someone else saves; this session's next save is refused, then saved knowingly.
@@ -224,7 +261,8 @@ const axe = async (p, label) => {
   ok('No console or page errors (AI)', ai.errors.filter((e) => !/status of (401|404)/.test(e)).length === 0, ai.errors.slice(0, 3).join(' | ') || 'none');
   await ai.context().close();
 
-  // Dark, and the minimum width
+  // Dark, and the minimum width, on the fixture as generated (the update above changed some items).
+  await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
   for (const [scheme, width] of [['dark', 1440], ['light', 1024], ['dark', 1024]]) {
     const d = await setUp(browser, { scheme, width });
     await fillSetup(d);
@@ -249,6 +287,7 @@ const axe = async (p, label) => {
   fs.writeFileSync(`${OUT}/click-through.txt`, log.join('\n') + '\n');
   console.log(log.join('\n'));
 })().catch((e) => {
+  console.error(log.join('\n'));
   console.error('RUN FAILED:', e);
   process.exit(1);
 });

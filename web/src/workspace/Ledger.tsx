@@ -10,6 +10,17 @@ import { applyFilter, countBy, fieldFilterOptions, revisionText, STATUS_LABEL, t
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
+import type { UpdateItem, UpdateOutcome } from '../update/updateTfs';
+
+/** Updating TFS from the results (DEC-084, DEC-085: from the inspector, plus "update all"). */
+export interface Updating {
+  outcomes: Record<string, UpdateOutcome>;
+  progress: { done: number; total: number } | null;
+  comparing: boolean;
+  onUpdate: (items: UpdateItem[]) => void;
+  onCompareAgain: () => void;
+  onCancel: () => void;
+}
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -29,7 +40,7 @@ export interface Pairing {
   onAddPair: (field: string, value: string, to: string) => void;
 }
 
-export function Results({ view, report, onChangeSetup, notice, pairing, savedText }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string }) {
+export function Results({ view, report, onChangeSetup, notice, pairing, savedText, updating }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string; updating?: Updating }) {
   const { fileName, queryPath } = report;
   const [exportError, setExportError] = useState('');
   function exportReport() {
@@ -47,6 +58,16 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
   const fieldOptions = useMemo(() => fieldFilterOptions(view.rows), [view]);
   const rows = useMemo(() => applyFilter(view.rows, filter, query, fieldFilter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)), [view, filter, query, fieldFilter]);
   const filtered = filter !== 'all' || !!fieldFilter || !!query.trim();
+  // Fields ticked per row for an update; by default every field the row would write.
+  const [picks, setPicks] = useState<Record<string, string[]>>({});
+  const [confirm, setConfirm] = useState<UpdateItem[] | null>(null);
+  const outcomes = updating?.outcomes ?? {};
+  const busy = !!updating?.progress || !!updating?.comparing;
+  const pickedOf = (r: ViewRow) => picks[r.key] ?? r.writes.map((w) => w.field);
+  const itemOf = (r: ViewRow, fields = pickedOf(r)): UpdateItem => ({ key: r.key, workItem: r.workItem!, rev: r.rev!, writes: r.writes.filter((w) => fields.includes(w.field)) });
+  const canUpdate = (r: ViewRow) => !!updating && r.writes.length > 0 && r.workItem !== undefined && r.rev !== undefined && !outcomes[r.key];
+  // "Update all" takes the Differs requirements the ledger shows (all of them when nothing is filtered).
+  const updatable = rows.filter(canUpdate);
   const filterText = [
     filter !== 'all' && STATUS_LABEL[filter],
     fieldFilter && `changed field ${fieldOptions.find((o) => o.field === fieldFilter)?.label ?? fieldFilter}`,
@@ -56,6 +77,11 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
   const [inspWidth, setInspWidth] = useState(() => (window.innerWidth < 1280 ? 340 : 400));
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
   const selected = selectedIndex >= 0 ? rows[selectedIndex] : null;
+  const inspRef = useRef<HTMLElement>(null);
+  const selectedOutcome = selectedKey ? updating?.outcomes[selectedKey] : undefined;
+  useEffect(() => {
+    if (inspRef.current) inspRef.current.scrollTop = 0; // each requirement opens at its top: status, outcome, update box
+  }, [selectedKey, selectedOutcome]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW, overscan: 12, scrollPaddingStart: HEAD });
 
@@ -130,12 +156,27 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
         <div className="src tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
         <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match<span role="status">{savedText && <span id="save-note" title="Value pairs, column pairs, the query and this file's layout">{` · ${savedText}`}</span>}</span></span></div>
         <div className="sum-actions">
-          <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</button>
+          {updating && (
+            <button type="button" className="btn primary" disabled={!updatable.length || busy} onClick={() => setConfirm(updatable.map((r) => itemOf(r, r.writes.map((w) => w.field))))}>
+              {updatable.length ? (filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`) : 'No Differs left to update'}
+            </button>
+          )}
+          <button type="button" className={updating ? 'btn' : 'btn primary'} onClick={exportReport} disabled={rows.length === 0}>{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</button>
           <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
         </div>
       </section>
       {exportError && <p className="callout warn" role="alert"><b>!</b> <span>{exportError}</span></p>}
       {notice}
+      {updating?.progress && (
+        <div className="callout info" role="status">
+          <b aria-hidden="true">i</b>
+          <span>Updating {fmt(updating.progress.done)} of {fmt(updating.progress.total)} work items…</span>
+          <span className="bar" aria-hidden="true"><span style={{ width: `${(updating.progress.done / updating.progress.total) * 100}%` }} /></span>
+          <button type="button" className="btn small" onClick={updating.onCancel}>Stop after this item</button>
+        </div>
+      )}
+      {updating && !updating.progress && Object.keys(outcomes).length > 0 && <Outcomes outcomes={outcomes} rows={view.rows} comparing={updating.comparing} onCompareAgain={updating.onCompareAgain} />}
+      {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCancel={() => setConfirm(null)} onConfirm={() => { updating?.onUpdate(confirm); setConfirm(null); }} />}
 
       {!view.complete && (
         <p className="callout warn" role="alert">
@@ -187,7 +228,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
                   const isSel = r.key === selectedKey;
                   return (
                     <div key={r.key} className={`drow ${r.status}`} role="row" aria-rowindex={v.index + 2} aria-selected={isSel} data-key={r.key} tabIndex={isSel || (selectedIndex < 0 && v.index === 0) ? 0 : -1} style={{ top: HEAD + v.start }} onClick={() => moveTo(v.index)}>
-                      <LedgerCells r={r} />
+                      <LedgerCells r={r} outcome={outcomes[r.key]} />
                     </div>
                   );
                 })}
@@ -196,8 +237,11 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
           </div>
         </section>
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
-        <aside className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && moveTo(selectedIndex)}>
-          {selected ? <Inspector key={selected.key} row={selected} pairing={pairing} /> : <p className="note">Select a requirement to see its fields side by side.</p>}
+        <aside ref={inspRef} className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && moveTo(selectedIndex)}>
+          {selected ? (
+            <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]}
+              update={canUpdate(selected) ? { picked: pickedOf(selected), busy, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
+          ) : <p className="note">Select a requirement to see its fields side by side.</p>}
         </aside>
       </div>
     </main>
@@ -246,7 +290,7 @@ function Changes({ row }: { row: ViewRow }) {
   );
 }
 
-function LedgerCells({ r }: { r: ViewRow }) {
+function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
   return (
     <>
       <div role="gridcell" className="c id"><bdi className="mono" title={r.customerId}>{r.customerId}</bdi></div>
@@ -257,7 +301,9 @@ function LedgerCells({ r }: { r: ViewRow }) {
       <div role="gridcell" className="c seam">
         <StatusPill status={r.status} />
         {r.provisional && <span className="tag">provisional</span>}
-        <Changes row={r} />
+        {/* After an update the changed-field chips are out of date until the next comparison: show the outcome instead. */}
+        {outcome && <span className={`tag ${outcome.kind === 'updated' ? 'ok-tag' : 'warn-tag'}`}>{outcome.kind === 'updated' ? 'Updated' : 'Not updated'}</span>}
+        {!outcome && <Changes row={r} />}
       </div>
       <div role="gridcell" className="c tfs">
         {r.workItem === undefined ? <span className="missing">Not in TFS</span> : <span className="mono wi">{r.workItem}</span>}
@@ -285,7 +331,13 @@ function PairValue({ field, value, pairing }: { field: string; value: string; pa
   );
 }
 
-function Inspector({ row, pairing }: { row: ViewRow; pairing?: Pairing }) {
+function OutcomeLine({ row, outcome }: { row: ViewRow; outcome: UpdateOutcome }) {
+  if (outcome.kind === 'updated') return <p className="callout info"><b aria-hidden="true">✓</b> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
+  if (outcome.kind === 'changed') return <p className="callout warn"><b aria-hidden="true">!</b> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
+  return <p className="callout warn"><b aria-hidden="true">!</b> <span>Not updated: {outcome.reason}</span></p>;
+}
+
+function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; update?: { picked: string[]; busy: boolean; onToggle: (field: string) => void; onUpdate: () => void } }) {
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
   // Two different requirements under one ID: a word diff of unrelated titles is noise.
@@ -309,6 +361,22 @@ function Inspector({ row, pairing }: { row: ViewRow; pairing?: Pairing }) {
           {row.rev !== undefined && <span title="The latest revision, read when you compared">{revisionText(row)}</span>}
         </div>
       </div>
+      {outcome && <OutcomeLine row={row} outcome={outcome} />}
+      {update && (
+        <section className="update-box" aria-labelledby="update-title">
+          <h3 id="update-title">Update work item {row.workItem} in TFS</h3>
+          <p className="note">Writes the customer values into the fields you tick, as TFS values.</p>
+          {row.writes.map((w) => (
+            <label key={w.field} className="update-check">
+              <input type="checkbox" checked={update.picked.includes(w.field)} onChange={() => update.onToggle(w.field)} />
+              <span><b>{w.label}</b>: <span className="update-next" dir="auto">{w.shown}</span></span>
+            </label>
+          ))}
+          <button type="button" className="btn primary" disabled={!update.picked.length || update.busy} onClick={update.onUpdate}>
+            Update {update.picked.length} field{update.picked.length === 1 ? '' : 's'} in TFS…
+          </button>
+        </section>
+      )}
       {row.provisional && <p className="callout warn"><b>!</b> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
       {row.exceptions.map((e, i) => (
         <div key={i} className="exc-block">
@@ -326,5 +394,59 @@ function Inspector({ row, pairing }: { row: ViewRow; pairing?: Pairing }) {
       {rest.length > 0 && (differing.length > 0 || titleDiffers(row)) && <h3 className="group-head">Other fields</h3>}
       {rest.map((f) => field(f, false))}
     </div>
+  );
+}
+
+/** The confirmation (DEC-085): every work item and field, what happens to each, and what happens to items changed meanwhile. */
+function ConfirmUpdate({ items, rows, fileName, onCancel, onConfirm }: { items: UpdateItem[]; rows: ViewRow[]; fileName: string; onCancel: () => void; onConfirm: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const fields = items.reduce((n, i) => n + i.writes.length, 0);
+  const many = items.length === 1 ? 'work item' : 'work items';
+  return (
+    <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" onCancel={(e) => { e.preventDefault(); onCancel(); }}>
+      <h2 id="confirm-title">Update {fmt(items.length)} {many} in TFS?</h2>
+      <p>{plural(fields, 'field')} will get the customer's values. Each work item gets a new revision and a history note naming {fileName}.</p>
+      <ul className="confirm-list">
+        {items.map((i) => {
+          const r = rows.find((x) => x.key === i.key);
+          return <li key={i.key}><span className="mono">{i.workItem}</span> <bdi className="mono">{r?.customerId}</bdi>: {i.writes.map((w) => w.label).join(', ')}</li>;
+        })}
+      </ul>
+      <p className="note">A work item changed in TFS after you compared is not updated; it is listed, and nothing is written to it.</p>
+      <div className="confirm-actions">
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn primary" autoFocus onClick={onConfirm}>Update {fmt(items.length)} {many}</button>
+      </div>
+    </dialog>
+  );
+}
+
+/** The per-item report after an update. */
+function Outcomes({ outcomes, rows, comparing, onCompareAgain }: { outcomes: Record<string, UpdateOutcome>; rows: ViewRow[]; comparing: boolean; onCompareAgain: () => void }) {
+  const list = Object.entries(outcomes);
+  const updated = list.filter(([, o]) => o.kind === 'updated').length;
+  const refused = list.length - updated;
+  return (
+    <section className={`callout ${refused ? 'warn' : 'info'} outcomes`} role="status" aria-label="Update results" id="update-results">
+      <b aria-hidden="true">{refused ? '!' : '✓'}</b>
+      <div>
+        <p><b>{plural(updated, 'work item')} updated</b>{refused ? <>, <b>{fmt(refused)} not updated</b></> : ''}. The comparison shows the values from before the update until you compare again.</p>
+        <ul className="confirm-list">
+          {list.map(([k, o]) => {
+            const r = rows.find((x) => x.key === k);
+            return (
+              <li key={k}>
+                {o.kind === 'updated' ? '✓' : '!'} <span className="mono">{r?.workItem}</span> <bdi className="mono">{r?.customerId}</bdi>:{' '}
+                {o.kind === 'updated' ? `revision ${o.from} → ${o.to}` : o.kind === 'changed' ? `not updated, it changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}` : `not updated: ${o.reason}`}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <button type="button" className="btn small" disabled={comparing} onClick={onCompareAgain}>{comparing ? 'Comparing…' : 'Compare again'}</button>
+    </section>
   );
 }

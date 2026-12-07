@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -84,6 +84,17 @@ describe('toView', () => {
     expect(applyFilter(view.rows, 'all', '', 'Custom.TestPhase').map((r) => r.key)).toEqual(['FAL-2.3']);
     expect(applyFilter(view.rows, 'differs', '', 'Custom.VerificationMethod').map((r) => r.key)).toEqual(['FAL-2.2']);
     expect(applyFilter(view.rows, 'all', '2.5', TITLE_FIELD).map((r) => r.key)).toEqual(['FAL-2.5']);
+  });
+  it('the update plan writes TFS values: dictionary applied, multi-values joined with ";", HTML for HTML fields (DEC-084)', () => {
+    const w = (id: string) => Object.fromEntries(view.rows.find((r) => r.key === id)!.writes.map((x) => [x.field, x.value]));
+    expect(w('FAL-2.3')).toEqual({ 'Custom.TestPhase': 'Qualification;Acceptance' });
+    expect(w('FAL-2.2')).toEqual({ 'Custom.VerificationMethod': 'Test' });
+    expect(w('FAL-2.1')['System.Description']).toBe('<p>The system shall store the last 200 events in memory within 5 seconds.</p>');
+    expect(Object.keys(w('FAL-2.5'))).toEqual(['System.Title']);
+    for (const r of view.rows.filter((x) => x.status !== 'differs')) expect([r.key, r.writes]).toEqual([r.key, []]);
+  });
+  it('customer text never becomes markup in an HTML field', () => {
+    expect(textToHtml('a < b & <script>x</script>\nline two\n\nnext')).toBe('<p>a &lt; b &amp; &lt;script&gt;x&lt;/script&gt;<br>line two</p><p>next</p>');
   });
   it('exception text names fields by their names, not reference names', () => {
     const labelled = toView(out, mapped.customer, tfs, specs, { 'Custom.VerificationMethod': 'Verification Method' });
