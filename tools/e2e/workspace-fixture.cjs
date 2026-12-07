@@ -129,6 +129,13 @@ const axe = async (p, label) => {
   await p.fill('#q', 'FAL-5.1');
   await p.locator('[data-key="FAL-5.1"]').click();
   ok('Hidden row is compared and marked (DEC-049)', (await p.locator('[data-key="FAL-5.1"] .is-hidden').count()) === 1);
+  await p.fill('#q', 'FAL-4.1');
+  await p.locator('[data-key="FAL-4.1"]').click();
+  ok('The exception names the field, not its reference name', (await p.locator('#insp .callout.warn').first().textContent()).includes('for Verification Method.'));
+  await p.selectOption('[id="pair-from-Custom.VerificationMethod-Sim"]', 'Test');
+  await p.getByRole('button', { name: 'Add pair and compare again' }).click();
+  await p.waitForFunction(() => document.querySelector('[data-key="FAL-4.1"] .pill')?.textContent === 'Matches');
+  ok('Pairing a value from the inspector compares again: FAL-4.1 now matches (task 9)', (await tab('exception')) === '3' && (await tab('matches')) === '17', `exceptions ${await tab('exception')}, matches ${await tab('matches')}`);
   await p.fill('#q', '');
 
   // Keyboard

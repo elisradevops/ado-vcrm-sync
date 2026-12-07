@@ -101,15 +101,15 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     setPairs(next);
   }
 
-  async function saveSetup(force = false) {
+  async function saveSetup(force = false, dict = dictionary) {
     const layout = { headers: headers.filter(Boolean), headerRow, idColumn };
-    const run = { queryRef: queryRef.trim(), idField, valuePairs: dictionary, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout };
+    const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout };
     try {
       if (force) saved.current = await store.load(); // take the newer version's etag, then save over it knowingly
       const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
       const etag = await store.save(merged, saved.current?.etag || null);
       saved.current = { setup: merged, etag };
-      setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}: value pairs, column pairs, the query and this file's layout.` });
+      setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}` });
     } catch (err) {
       if (err instanceof SetupConflictError) setSaveNote({ kind: 'conflict', text: `${err.message} Your comparison ran; your setup was not saved.` });
       else setSaveNote({ kind: 'error', text: `The setup could not be saved; the comparison is not affected. (${describeError(err).slice(0, 120)})` });
@@ -178,9 +178,9 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
 
-  function compare() {
+  function compare(dict = dictionary) {
     if (!query.data || !mapped) return;
-    const specs = buildFieldSpecs(columns, pairList.map((p) => p.field), dictionary);
+    const specs = buildFieldSpecs(columns, pairList.map((p) => p.field), dict);
     const tfs = toTfsItems(query.data.retrieval.items, idField);
     const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: query.data.retrieval.retrieval, availableFields: columns.map((c) => c.referenceName) });
     const v = toView(out, mapped.customer, tfs, specs, labels);
@@ -189,7 +189,14 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     setComparedAt(new Date());
     setShowSetup(false);
     setSaveNote(null);
-    void saveSetup();
+    void saveSetup(false, dict);
+  }
+
+  /** From the inspector (task 9): pair a customer value, then compare again with the pair in place. */
+  function addPair(field: string, value: string, to: string) {
+    const dict = { ...dictionary, [field]: { ...(dictionary[field] ?? {}), [value]: to } };
+    setDictionary(dict);
+    compare(dict);
   }
 
   const setPair = (header: string, field: string) => setPairs((p) => ({ ...p, [header]: field }));
@@ -348,7 +355,7 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
             : unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Everything is paired.'}
         </span>
         {view && <button className="btn" type="button" onClick={() => setShowSetup(false)}>Back to the results</button>}
-        <button className="btn primary" type="button" disabled={!ready} onClick={compare}>
+        <button className="btn primary" type="button" disabled={!ready} onClick={() => compare()}>
           {ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
         </button>
       </div>
@@ -370,10 +377,12 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
               comparedAt,
             }}
             onChangeSetup={() => setShowSetup(true)}
+            pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
+            savedText={saveNote?.kind === 'ok' ? saveNote.text : undefined}
             notice={
-              saveNote && (
-                <p className={`callout ${saveNote.kind === 'ok' ? 'info' : 'warn'}`} role={saveNote.kind === 'ok' ? 'status' : 'alert'} id="save-note">
-                  <b aria-hidden="true">{saveNote.kind === 'ok' ? 'i' : '!'}</b> <span>{saveNote.text}</span>
+              saveNote && saveNote.kind !== 'ok' && (
+                <p className="callout warn" role="alert" id="save-note">
+                  <b aria-hidden="true">!</b> <span>{saveNote.text}</span>
                   {saveNote.kind === 'conflict' && <button type="button" className="btn small" onClick={() => void saveSetup(true)}>Save mine anyway</button>}
                 </p>
               )

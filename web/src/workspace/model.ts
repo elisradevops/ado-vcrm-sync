@@ -166,7 +166,10 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
   const byRow = new Map(customer.map((c) => [c.row, c]));
   const byId = new Map(tfs.map((t) => [t.id, t]));
   const shown = specs.filter((s) => !s.isTitle);
-  const rowExceptions = out.exceptions.filter((e) => e.scope === 'row');
+  // Exception text names fields by reference ("Custom.VerificationMethod"); show their names. Built once per
+  // exception, so one exception shared by several rows stays one object (the report lists it once).
+  const named = (e: RunException): RunException => (e.field && labels[e.field] ? { ...e, detail: e.detail.split(e.field).join(labels[e.field]) } : e);
+  const rowExceptions = out.exceptions.filter((e) => e.scope === 'row').map(named);
   const rows: ViewRow[] = out.results.map((res) => {
     const c = res.customerRows.length ? byRow.get(res.customerRows[0]) : undefined;
     const t = res.tfsIds.length ? byId.get(res.tfsIds[0]) : undefined;
@@ -201,7 +204,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
   });
   return {
     rows,
-    runNotes: out.exceptions.filter((e) => e.scope === 'run'),
+    runNotes: out.exceptions.filter((e) => e.scope === 'run').map(named),
     complete: out.integrity.complete,
     unread: out.integrity.unreadIds.length,
     customerRows: customer.length,

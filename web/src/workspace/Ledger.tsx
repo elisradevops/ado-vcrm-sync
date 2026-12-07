@@ -22,7 +22,14 @@ const ORDER: ViewStatus[] = ['differs', 'customer', 'tfs', 'exception', 'matches
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-export function Results({ view, report, onChangeSetup, notice }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode }) {
+/** Pairing a customer value from the inspector (task 9): the TFS values each field allows, and what to do with a new pair. */
+export interface Pairing {
+  allowed: Record<string, string[]>;
+  labels: Record<string, string>;
+  onAddPair: (field: string, value: string, to: string) => void;
+}
+
+export function Results({ view, report, onChangeSetup, notice, pairing, savedText }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string }) {
   const { fileName, queryPath } = report;
   const [exportError, setExportError] = useState('');
   function exportReport() {
@@ -121,7 +128,7 @@ export function Results({ view, report, onChangeSetup, notice }: { view: RunView
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k">Customer file</span><span className="v">{fmt(view.customerRows)}</span><span className="s" title={fileName}>rows · {fileName}</span></div>
         <div className="src tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
-        <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match</span></div>
+        <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match<span role="status">{savedText && <span id="save-note" title="Value pairs, column pairs, the query and this file's layout">{` · ${savedText}`}</span>}</span></span></div>
         <div className="sum-actions">
           <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</button>
           <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
@@ -190,7 +197,7 @@ export function Results({ view, report, onChangeSetup, notice }: { view: RunView
         </section>
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
         <aside className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && moveTo(selectedIndex)}>
-          {selected ? <Inspector key={selected.key} row={selected} /> : <p className="note">Select a requirement to see its fields side by side.</p>}
+          {selected ? <Inspector key={selected.key} row={selected} pairing={pairing} /> : <p className="note">Select a requirement to see its fields side by side.</p>}
         </aside>
       </div>
     </main>
@@ -260,7 +267,25 @@ function LedgerCells({ r }: { r: ViewRow }) {
   );
 }
 
-function Inspector({ row }: { row: ViewRow }) {
+/** "Pair Sim with [TFS value]": one line per customer value the dictionary does not cover. */
+function PairValue({ field, value, pairing }: { field: string; value: string; pairing: Pairing }) {
+  const [to, setTo] = useState('');
+  const id = `pair-from-${field}-${value}`;
+  const options = pairing.allowed[field] ?? [];
+  if (!options.length) return null;
+  return (
+    <div className="pair-value">
+      <label htmlFor={id}>Pair <b>{value}</b> in {pairing.labels[field] ?? field} with</label>
+      <select id={id} value={to} onChange={(e) => setTo(e.target.value)}>
+        <option value="">Choose a TFS value</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+      <button type="button" className="btn small" disabled={!to} onClick={() => pairing.onAddPair(field, value, to)}>Add pair and compare again</button>
+    </div>
+  );
+}
+
+function Inspector({ row, pairing }: { row: ViewRow; pairing?: Pairing }) {
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
   // Two different requirements under one ID: a word diff of unrelated titles is noise.
@@ -285,7 +310,12 @@ function Inspector({ row }: { row: ViewRow }) {
         </div>
       </div>
       {row.provisional && <p className="callout warn"><b>!</b> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
-      {row.exceptions.map((e, i) => <p key={i} className="callout warn"><b>!</b> <span>{e.detail}</span></p>)}
+      {row.exceptions.map((e, i) => (
+        <div key={i} className="exc-block">
+          <p className="callout warn"><b>!</b> <span>{e.detail}</span></p>
+          {pairing && e.kind === 'value-not-in-dictionary' && e.field && (e.values ?? []).map((v) => <PairValue key={v} field={e.field!} value={v} pairing={pairing} />)}
+        </div>
+      ))}
       {titleDiffers(row) && (
         <section className="fieldcmp" aria-label="Title">
           <h3><FieldMark mark="differs" label="Title" />Title</h3>

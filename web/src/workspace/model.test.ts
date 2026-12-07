@@ -85,6 +85,12 @@ describe('toView', () => {
     expect(applyFilter(view.rows, 'differs', '', 'Custom.VerificationMethod').map((r) => r.key)).toEqual(['FAL-2.2']);
     expect(applyFilter(view.rows, 'all', '2.5', TITLE_FIELD).map((r) => r.key)).toEqual(['FAL-2.5']);
   });
+  it('exception text names fields by their names, not reference names', () => {
+    const labelled = toView(out, mapped.customer, tfs, specs, { 'Custom.VerificationMethod': 'Verification Method' });
+    const e = labelled.rows.find((r) => r.key === 'FAL-4.1')!.exceptions.find((x) => x.kind === 'value-not-in-dictionary')!;
+    expect(e.detail).toMatch(/Sim has no pair in the dictionary for Verification Method\.$/);
+    expect(e.field).toBe('Custom.VerificationMethod');
+  });
   it('reports query columns that no customer column is paired with', () => {
     const cols = columnsNotCompared(columns, ['System.Title', 'Custom.TestPhase'], 'Custom.CustomerID');
     expect(cols.map((c) => c.name)).toEqual(['Description', 'Verification Method', 'Verification Level']);
