@@ -70,7 +70,7 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `qp-opt-${active}` : undefined}
           autoComplete="off"
-          placeholder={loading ? 'Loading the project’s queries…' : 'Search the project’s queries, or paste a query link'}
+          placeholder={loading ? 'Loading the project’s queries…' : 'Search queries, or paste a link'}
           value={value}
           onChange={(e) => { onChange(e.target.value); setFilter(e.target.value); setOpen(true); setActive(0); }}
           onClick={() => setOpen(true)}

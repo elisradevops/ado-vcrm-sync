@@ -295,6 +295,29 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .sp-file { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
 .vcrm .sp-file b { color: var(--ink); }
 
+/* The calmer setup (DEC-091, mockup M08): summaries with Change, one-line readings, only open questions asked. */
+.vcrm .step-list.two-up { grid-template-columns: 1fr 1fr; align-items: start; }
+/* The query field and its Read button stay on one line, also in the half-width card; the list opens below both. */
+.vcrm .qp-wrap { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 1100px) { .vcrm .step-list.two-up { grid-template-columns: 1fr; } }
+.vcrm .step-summary { padding-top: 12px; padding-bottom: 12px; }
+.vcrm .step-summary .step-body { gap: 6px; }
+.vcrm .summary-line { margin: 0; }
+.vcrm details.more > summary { color: var(--accent-ink); font-weight: 700; font-size: 13px; width: fit-content; }
+.vcrm details.more[open] > summary { margin-bottom: 10px; }
+.vcrm details.more { display: grid; gap: 10px; }
+.vcrm .ask { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-bg); border: 1px solid var(--warn-edge); }
+.vcrm .ask p { margin: 0; }
+.vcrm .ask label.inline { align-items: center; }
+.vcrm .suggest { display: grid; gap: 8px; }
+.vcrm .suggest p { margin: 0; }
+.vcrm .suggest-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.vcrm .suggest-groups .gfield { display: inline-block; min-width: 150px; color: var(--ink-2); font-weight: 700; }
+.vcrm #read-sentence { margin: 0; }
+.vcrm .pickup { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r); background: var(--select); border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--rule)); }
+.vcrm .pickup h2 { margin: 0 0 2px; font-size: 16px; font-weight: 800; }
+.vcrm .pickup p { margin: 0; }
+
 /* AI settings (DEC-090): the first-sign-in setup and the settings dialog. */
 .vcrm .ai-dialog { width: min(560px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--canvas); color: var(--ink); box-shadow: 0 16px 48px rgb(16 24 40 / .24); }
 .vcrm .ai-dialog[open] { display: grid; gap: 12px; }

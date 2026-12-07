@@ -18,8 +18,13 @@ fs.mkdirSync(OUT, { recursive: true });
 const log = [];
 const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
 
-async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later' } = {}) {
+// The setup keeps detail behind disclosures (DEC-091). Most checks work with the detail, so this opens each disclosure
+// once as it appears; the calmer-setup section runs without it.
+const OPEN_DETAILS = () => new MutationObserver(() => document.querySelectorAll('main details:not([open]):not([data-e2e])').forEach((d) => { d.dataset.e2e = '1'; d.open = true; })).observe(document, { subtree: true, childList: true });
+
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  if (details === 'open') await ctx.addInitScript(OPEN_DETAILS);
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
@@ -99,13 +104,13 @@ const axe = async (p, label) => {
   // A Hebrew CSV saved by Excel on Hebrew Windows is Windows-1255: Hebrew letters are the bytes 0xE0-0xFA (task 4).
   const cp1255 = (text) => Buffer.from([...text].map((ch) => { const c = ch.codePointAt(0); return c >= 0x5d0 && c <= 0x5ea ? 0xe0 + (c - 0x5d0) : c; }));
   await p.setInputFiles('#vcrm-file', { name: 'hebrew.csv', mimeType: 'text/csv', buffer: cp1255('מזהה דרישה,כותרת\nSYS-1,המערכת תציג את המצב\n') });
-  await p.locator('.drop').filter({ hasText: 'Read as Hebrew text (Windows-1255).' }).waitFor({ timeout: 5000 }).catch(() => undefined);
-  const drop = await p.locator('.drop').textContent();
+  await p.locator('#file-status', { hasText: 'hebrew.csv' }).waitFor({ timeout: 5000 }).catch(() => undefined);
+  const drop = await p.locator('.step').filter({ has: p.locator('h2', { hasText: /^Customer file$/ }) }).textContent();
   ok('A Windows-1255 CSV is read as Hebrew and says so', drop.includes('Read as Hebrew text (Windows-1255).') && (await p.locator('#id-column').evaluate((el) => [...el.options].map((o) => o.value).join('|'))).includes('מזהה דרישה'), drop);
   await fillSetup(p, QUERY_LINK);
   ok('The query can be given as a link copied from the browser', (await p.locator('#query-status').textContent()).startsWith('VCRM Falcon'));
   ok('Unpaired customer columns explain that only the query\'s columns can be paired', (await p.locator('#add-columns').textContent()).includes("Only the query's columns can be paired"));
-  ok('Setup names query columns no customer column is paired with', (await p.locator('.step').filter({ has: p.locator('h2', { hasText: /^Columns$/ }) }).textContent()).includes('Not compared, no customer column paired: Description.'));
+  ok('Setup names query columns no customer column is paired with', (await p.locator('.step').filter({ has: p.locator('h2', { hasText: /^How we read the file$/ }) }).textContent()).includes('Not compared, no customer column paired: Description.'));
   ok('Query read: work items and the Customer ID field', (await p.locator('#id-field').inputValue()) === 'Custom.CustomerID', await p.locator('#query-status').textContent());
   ok('Header row suggested under the title banner', (await p.inputValue('#header-row')) === '3');
   ok('Customer ID column suggested', (await p.inputValue('#id-column')) === 'Req ID');
@@ -233,7 +238,7 @@ const axe = async (p, label) => {
   await p.fill('#q', '');
   ok('After the update TFS is read again by itself: updated items match, the refused one still differs and keeps "Not updated"', after21 === 'Matches' && after24 === 'Differs' && tag24 === 1, `FAL-2.1 ${after21}, FAL-2.4 ${after24}, tag ${tag24}`);
   await p.getByRole('button', { name: 'Change setup' }).click();
-  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('Change setup reopens the setup with its choices kept', (await p.locator('#query-status').textContent()).includes('VCRM Falcon') && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   // Expected: the 409 from the update refused on purpose (FAL-2.4 changed behind our back).
   p.errors = p.errors.filter((e) => !e.includes('status of 409'));
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
@@ -251,8 +256,8 @@ const axe = async (p, label) => {
 
   // A new session loads the saved setup: query, column pairs and value pairs come back without choosing them again.
   const n2 = await setUp(browser);
-  await n2.waitForSelector('#saved-status');
-  ok('A new session loads the saved setup', (await n2.locator('#saved-status').textContent()).startsWith('Loaded the saved setup for Falcon') && (await n2.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon');
+  await n2.waitForSelector('.pickup');
+  ok('A new session loads the saved setup and offers it first', (await n2.locator('.pickup').textContent()).includes('Last setup in Falcon: VCRM Falcon') && (await n2.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon');
   await n2.getByRole('button', { name: 'Read the query' }).click();
   await n2.waitForSelector('#id-field');
   await n2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
@@ -262,7 +267,9 @@ const axe = async (p, label) => {
   await n2.context().close();
 
   // Sign-in as in DocGen: URL and token first, then the project; the project can be switched later.
-  const sp = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const spCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await spCtx.addInitScript(OPEN_DETAILS);
+  const sp = await spCtx.newPage();
   await sp.goto('http://localhost:5175/');
   await sp.getByLabel('Personal access token').waitFor();
   if (await sp.getByLabel('Relay URL').count()) await sp.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787');
@@ -290,7 +297,7 @@ const axe = async (p, label) => {
   await sp.keyboard.type('falcon');
   await sp.keyboard.press('Enter');
   await sp.waitForSelector('#query-status');
-  ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await sp.locator('.col-check li.key').textContent()).startsWith('✓ Customer ID'));
+  ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.locator('#query-status').textContent()).includes('VCRM Falcon') && (await sp.locator('.col-check li.key').textContent()).startsWith('✓ Customer ID'));
   // DEC-086: the sign-in is remembered (encrypted, 30 days), with the last project per organization.
   await sp.reload();
   await sp.waitForSelector('#query-ref');
@@ -380,9 +387,9 @@ const axe = async (p, label) => {
   ok('A pasted token shows who it is for and until when', /Token for dana@contoso\.com, valid until \d\d:\d\d\./.test(await spp.locator('#sp-token-status').textContent()));
   await axe(spp, 'SharePoint source');
   await spp.getByRole('button', { name: 'Read the file' }).click();
-  await spp.waitForSelector('.sp-file');
-  const spInfo = await spp.locator('.sp-file').textContent();
-  ok('The latest version is read from the link and named with who changed it', spInfo.includes('falcon-rev-c.xlsx') && spInfo.includes('latest version') && spInfo.includes('by Dana Levi') && (await spp.inputValue('#header-row')) === '3', spInfo);
+  await spp.waitForSelector('#file-status');
+  const spInfo = await spp.locator('.step').filter({ has: spp.locator('h2', { hasText: /^Customer file$/ }) }).textContent();
+  ok('The latest version is read from the link and named with who changed it', spInfo.includes('falcon-rev-c.xlsx') && spInfo.includes('from SharePoint') && spInfo.includes('Latest version from SharePoint') && spInfo.includes('by Dana Levi') && (await spp.inputValue('#header-row')) === '3', spInfo.slice(0, 200));
   ok('The file can be opened in SharePoint', (await spp.getByRole('link', { name: /Open in SharePoint/ }).getAttribute('href')) === 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx');
   ok('The token goes only in X-Graph-Token, cleaned of "Bearer"', spSent.length === 2 && spSent.every((x) => x.token === graphToken), JSON.stringify(spSent.map((x) => x.path)));
   await compare(spp);
@@ -390,6 +397,7 @@ const axe = async (p, label) => {
   const linkDoc = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
   ok('The link (never the token) is saved with the setup', linkDoc.sourceLink === spLink && !JSON.stringify(linkDoc).includes(graphToken.slice(-20)));
   await spp.getByRole('button', { name: 'Change setup' }).click();
+  await spp.getByRole('button', { name: 'Change the customer file' }).click();
   ok('Back in setup, the token is still there for this tab', (await spp.inputValue('#sp-token')) === graphToken);
   expire = true;
   await spp.getByRole('button', { name: 'Read the file' }).click();
@@ -402,6 +410,48 @@ const axe = async (p, label) => {
   ok('Next time the saved link is filled in, and the token is not', (await spq.inputValue('#sp-link')) === spLink && (await spq.inputValue('#sp-token')) === '');
   await spq.context().close();
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH }); // the next sections start from an upload
+
+  // The calmer setup (DEC-091, mockup M08), with its disclosures as a person sees them.
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  const cs = await setUp(browser, { details: 'as-is' });
+  ok('Calm: the page opens with what you get and one next step', (await cs.locator('main h1').textContent()) === 'Compare a customer VCRM with TFS' && (await cs.locator('.actionbar .ready').textContent()) === 'Next: choose the TFS query.');
+  await cs.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+  await cs.getByRole('button', { name: 'Read the query' }).click();
+  await cs.waitForSelector('#query-status');
+  ok('Calm: a read query becomes one summary line with Change', (await cs.locator('#query-status').textContent()).includes('VCRM Falcon · 28 work items · matched on Customer ID') && (await cs.locator('#query-ref').count()) === 0 && (await cs.getByRole('button', { name: 'Change the tfs query' }).count()) === 1);
+  await cs.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await cs.waitForSelector('#file-status');
+  await settle(cs);
+  const calm = await cs.evaluate(() => {
+    const main = document.querySelector('main');
+    const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)'); };
+    const sc = document.querySelector('.scroll');
+    return { controls: [...main.querySelectorAll('input:not(.sr), select, button, summary, a[href]')].filter(visible).length, screens: Math.round((sc.scrollHeight / sc.clientHeight) * 10) / 10 };
+  });
+  ok('Calm: after the query and file, about half of the old page (26 controls, 2.2 screens)', calm.controls <= 13 && calm.screens <= 1.3, JSON.stringify(calm));
+  ok('Calm: what was worked out is one sentence; only the unpaired column is asked', (await cs.locator('#read-sentence').textContent()).includes('Headers on row 3, Customer ID in Req ID, 4 of 5 columns') && (await cs.locator('.ask').first().textContent()).includes('Requirement isn\'t paired yet. Its text looks like Description'));
+  ok('Calm: the bar names that question', (await cs.locator('.actionbar .ready').textContent()) === 'Next: pair the Requirement column, or leave it out.');
+  await axe(cs, 'calm setup with questions');
+  await cs.screenshot({ path: `${OUT}/calm-setup.png` });
+  await cs.getByRole('button', { name: 'Pair with Description' }).click();
+  ok('Calm: likely value pairs are offered, not applied', (await cs.locator('.suggest').textContent()).includes('A → Analysis') && (await cs.locator('.suggest').textContent()).includes('QT → Qualification') && (await cs.locator('.actionbar .ready').textContent()).includes('6 suggested value pairs'));
+  await cs.getByRole('button', { name: 'Accept 6 suggestions' }).click();
+  ok('Calm: then only the code with no likely value is asked', (await cs.locator('.ask').count()) === 1 && (await cs.locator('.ask').textContent()).includes('Sim in Verification Method (1 row) has no likely TFS value'));
+  await cs.selectOption('[id="ask-Custom.VerificationMethod-Sim"]', 'Test');
+  ok('Calm: with nothing left to decide, Compare is the one primary action', (await cs.locator('.ask').count()) === 0 && (await cs.locator('.actionbar .btn.primary').textContent()).startsWith('Compare'));
+  await cs.getByRole('button', { name: /^Compare \d+ rows/ }).click();
+  await cs.waitForSelector('[data-key]');
+  ok('Calm: with the suggestions accepted, no row is an exception for a value without a pair', (await cs.locator('[data-key] .reason', { hasText: 'Value not in the dictionary' }).count()) === 0 && (await cs.locator('[data-key]').count()) > 0);
+  cs.errors = cs.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
+  ok('No console or page errors (calm setup)', cs.errors.length === 0, cs.errors.join(' | '));
+  await cs.context().close();
+  const back = await setUp(browser, { details: 'as-is' });
+  await back.locator('.pickup').waitFor({ timeout: 8000 }).catch(() => undefined);
+  ok('Calm: a returning user is offered the last setup first', (await back.locator('.pickup').count()) === 1 && (await back.locator('.pickup').textContent()).includes('VCRM Falcon'));
+  await back.locator('.pickup').getByRole('button').click();
+  await back.waitForSelector('#query-status');
+  ok('Calm: Continue reads that query at once', (await back.locator('#query-status').textContent()).includes('VCRM Falcon'));
+  await back.context().close();
 
   // The dictionary drawer (task 6, DEC-087): every saved pair, edited and saved at once.
   const dp = await setUp(browser);
@@ -434,7 +484,7 @@ const axe = async (p, label) => {
   await dp.keyboard.press('Escape');
   await dp.waitForTimeout(100);
   ok('Escape closes the drawer and focus returns to its button', (await dp.locator('dialog.dict-drawer').count()) === 0 && (await dp.evaluate(() => document.activeElement?.id)) === 'open-dictionary');
-  ok('The Values step says where pairs are saved', (await dp.locator('.step').filter({ has: dp.locator('h2', { hasText: /^Values$/ }) }).textContent()).includes("Pairs are saved with Falcon's setup when you compare"));
+  ok('The Values step says where pairs are saved', (await dp.locator('.step').filter({ has: dp.locator('h2', { hasText: /^Customer codes$/ }) }).textContent()).includes("Pairs are saved with Falcon's setup when you compare"));
   dp.errors = dp.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
   ok('No console or page errors (dictionary)', dp.errors.length === 0, dp.errors.join(' | '));
   await dp.context().close();

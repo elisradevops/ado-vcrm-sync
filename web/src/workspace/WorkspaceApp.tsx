@@ -5,7 +5,7 @@
 // (pairs and the dictionary) is saved on Compare (DEC-081); the dictionary
 // drawer saves the dictionary at once (DEC-087).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+import { applyMapping, compareRun, headersOf, readWorkbook, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
 import '@fontsource/manrope/latin-700.css';
@@ -56,19 +56,31 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const ENCODING_NOTE: Record<string, string> = { 'utf-8': '', 'windows-1255': ' Read as Hebrew text (Windows-1255).', 'windows-1252': ' Read as Western text (Windows-1252).' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-function Step({ n, state, title, action, children }: { n: number; state: 'done' | 'attention' | 'todo'; title: string; action?: React.ReactNode; children: React.ReactNode }) {
+function Step({ n, state, title, action, summary, onChange, children }: {
+  n: number;
+  state: 'done' | 'attention' | 'todo';
+  title: string;
+  action?: React.ReactNode;
+  /** Done: one summary line with Change instead of the step's form (DEC-091, GOV.UK "check answers"). */
+  summary?: React.ReactNode;
+  onChange?: () => void;
+  children: React.ReactNode;
+}) {
   const mark = state === 'done' ? '✓' : state === 'attention' ? '!' : String(n);
   const clip = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useSmoothHeight(clip, body);
+  const head = summary ? (
+    <div className="step-head"><h2>{title}</h2><button type="button" className="btn small" onClick={onChange}>Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
+  ) : action ? <div className="step-head"><h2>{title}</h2>{action}</div> : <h2>{title}</h2>;
   // The mark is keyed by its state, so a new state checks in (a CSS pop).
   return (
-    <li className={`step ${state}`}>
+    <li className={`step ${state}${summary ? ' step-summary' : ''}`}>
       <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
       <div className="step-clip" ref={clip}>
         <div className="step-body" ref={body}>
-          {action ? <div className="step-head"><h2>{title}</h2>{action}</div> : <h2>{title}</h2>}
-          {children}
+          {head}
+          {summary ?? children}
         </div>
       </div>
     </li>
@@ -305,6 +317,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     try {
       const data = await loadQuery(ado, ref.trim(), (read, total) => setReadProgress({ read, total }));
       setQuery({ busy: false, data });
+      setEditQuery(false);
       setQueryRef(data.retrieval.query.path || ref.trim()); // a pasted link or ID reads back as the query's path
       const savedId = saved.current?.setup.idField;
       const idf = savedId && data.idFields.includes(savedId) ? savedId : data.idFields[0];
@@ -343,6 +356,8 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       const sheet = wb.sheets[0];
       const grid = wb.grid(sheet);
       setFile({ name, wb, sheet, grid, sp });
+      setEditFile(false);
+      setLeftOut([]);
       suggest(grid);
     } catch (err) {
       setFile(null);
@@ -378,6 +393,40 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => !dictionary[f]?.[v.value]).length, 0);
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
+
+  // The calmer setup (DEC-091, mockup M08): finished steps collapse to a summary with Change; what the app worked out
+  // is one sentence; only open questions are asked; likely value pairs are offered to accept, never applied by themselves.
+  const [editQuery, setEditQuery] = useState(false);
+  const [editFile, setEditFile] = useState(false);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  const freeFieldSpecs = useMemo(() => buildFieldSpecs(columns, pairable.map((c) => c.referenceName), {}), [columns, idField]); // eslint-disable-line react-hooks/exhaustive-deps
+  const columnQuestions = useMemo(() => {
+    if (!file || !query.data || !idColumn) return [];
+    const used = new Set(Object.values(pairs).filter(Boolean));
+    const free = freeFieldSpecs.filter((x) => !used.has(x.field)).map((x) => ({ referenceName: x.field, name: labels[x.field] ?? x.field, kind: x.kind, allowedValues: x.allowedValues }));
+    const below = file.grid.rows.slice(headerRow - file.grid.firstRow + 1);
+    return headers
+      .filter((h) => h && h !== idColumn && !pairs[h] && !leftOut.includes(h))
+      .map((h) => ({ header: h, field: suggestColumnField(below.map((r) => r[headers.indexOf(h)] ?? ''), free) }))
+      .filter((q): q is { header: string; field: string } => !!q.field);
+  }, [file, query.data, idColumn, headerRow, headers, pairs, leftOut, freeFieldSpecs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const codes = Object.entries(pending).flatMap(([field, vs]) => {
+    const allowed = columns.find((c) => c.referenceName === field)?.allowed ?? [];
+    return vs.filter((v) => !dictionary[field]?.[v.value]).map((v) => ({ field, code: v.value, rows: v.rows, allowed, to: suggestValue(v.value, allowed) }));
+  });
+  const suggestedCodes = codes.filter((c) => c.to);
+  const codeQuestions = codes.filter((c) => !c.to);
+  const acceptSuggestions = () =>
+    setDictionary((d) => {
+      const next = { ...d };
+      for (const c of suggestedCodes) next[c.field] = { ...(next[c.field] ?? {}), [c.code]: c.to! };
+      return next;
+    });
+  const pickup = !!saved.current && savedInfo.kind === 'loaded' && !query.data && !query.busy && !file;
+  const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.'
+    : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
+    : columnQuestions.length ? `Next: pair the ${columnQuestions[0].header} column, or leave it out.`
+    : suggestedCodes.length ? `Next: check ${plural(suggestedCodes.length, 'suggested value pair')}.` : null;
 
   // The dictionary drawer (task 6, DEC-087): every field with saved pairs or codes in the file that need one.
   const [dictOpen, setDictOpen] = useState(false);
@@ -536,17 +585,54 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const setup = (
     <main className="steps">
       <header className="steps-head">
-        <h1>Set up the comparison</h1>
-        <p>Pick the TFS query and the customer file, check how columns and values pair, then compare.</p>
+        <h1>Compare a customer VCRM with TFS</h1>
+        <p>See what matches, what changed, and what is only on one side. TFS changes only if you choose to update it.</p>
         {/* One line kept for the saved-setup status, so the steps do not jump when it arrives or goes. */}
         <div className="head-status">
-          {(savedInfo.kind === 'loaded' || savedInfo.kind === 'error') && !storeOff && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
+          {(savedInfo.kind === 'error' || (savedInfo.kind === 'loaded' && !pickup)) && !storeOff && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
           {savedShown && <p className="muted" role="status" id="saved-loading"><Spinner size={12} /> Loading the saved setup for {ado.project}…</p>}
           {storeOff && <p className="muted" role="status" id="saved-status">{STORE_OFF_TEXT} (or this is Azure DevOps Services). Your choices last for this session.</p>}
         </div>
       </header>
-      <ol className="step-list">
-        <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'}>
+      {/* A returning user: the last setup first (DEC-091). */}
+      {pickup && saved.current && (
+        <section className="pickup" aria-labelledby="pickup-title">
+          <div>
+            <h2 id="pickup-title">Pick up where you left off</h2>
+            <p className="muted">Last setup in {ado.project}: <b>{saved.current.setup.queryRef.split('/').pop()}</b>{saved.current.setup.sourceLink && relayUrl ? ' with the customer file from SharePoint' : ''}, saved {formatDateTime(saved.current.setup.savedAt)}.</p>
+          </div>
+          <button type="button" className="btn primary" onClick={() => { const s = saved.current!.setup; if (s.sourceLink && relayUrl) setSource('sharepoint'); void readQuery(s.queryRef); }}>
+            Continue with {saved.current.setup.queryRef.split('/').pop()}
+          </button>
+        </section>
+      )}
+      {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
+      <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
+        <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
+          summary={query.data && !editQuery && !query.busy ? (
+            <>
+              <p className="summary-line" role="status" id="query-status">
+                <b>{query.data.retrieval.query.name}</b> · {plural(query.data.retrieval.retrieval.returnedIds.length, 'work item')} · matched on <b>{labels[idField] ?? idField}</b>
+                {query.data.retrieval.unread.length > 0 && <span className="warn-text"> · {plural(query.data.retrieval.unread.length, 'item')} could not be read</span>}
+              </p>
+              <details className="more">
+                <summary>Query details</summary>
+                <ul className="col-check" aria-label="Query columns">
+                  {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
+                    <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
+                      {c.referenceName === idField ? <><span aria-hidden="true">✓ </span>{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
+                    </li>
+                  ))}
+                </ul>
+                <label className="field" htmlFor="id-field" style={{ maxWidth: 320 }}>
+                  Field that holds the Customer ID
+                  <select id="id-field" value={idField} onChange={(e) => setIdField(e.target.value)}>
+                    {query.data.idFields.map((f) => <option key={f} value={f}>{labels[f] ?? f}</option>)}
+                  </select>
+                </label>
+              </details>
+            </>
+          ) : undefined}>
           <p className={projectIdFields.fields.length || projectIdFields.loading ? 'muted' : 'warn-text'} role="status" id="project-fields">
             {projectIdFields.loading ? <>{fieldsShown && <Spinner size={12} />} Checking the fields of {ado.project}…</>
               : projectIdFields.error ? `The fields of ${ado.project} could not be checked (${projectIdFields.error}).`
@@ -555,7 +641,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               : <>! {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
           </p>
           <div className="inline">
-            <div style={{ flex: '1 1 360px' }}>
+            <div className="qp-wrap">
               <QueryPicker queries={catalog.queries} loading={catalog.loading} error={catalog.error} cut={catalog.cut} value={queryRef}
                 onChange={setQueryRef} onPick={(q) => { setQueryRef(q.path); void readQuery(q.path); }} onEnter={() => void readQuery()} />
             </div>
@@ -588,7 +674,37 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}
+        <Step n={2} title="Customer file" state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
+          summary={file && !editFile && !fileReading ? (
+            <>
+              <p className="summary-line" role="status" id="file-status">
+                <b>{file.name}</b> · {plural(file.grid.rows.length, 'row')}, sheet {file.sheet}{file.sp ? ' · from SharePoint' : ''}
+              </p>
+              {!file.grid.rows.some((r) => r.some((c) => c.trim())) && (
+                <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet under File details.' : ' Choose another file.'}</p>
+              )}
+              <details className="more">
+                <summary>File details</summary>
+                <p className="note">
+                  {file.grid.hiddenRows.length ? `${plural(file.grid.hiddenRows.length, 'hidden row')} (compared anyway). ` : ''}
+                  {file.grid.warnings.length ? `${plural(file.grid.warnings.length, 'formula')} without a saved value (not compared). ` : ''}
+                  {ENCODING_NOTE[file.wb.encoding ?? 'utf-8']}
+                  {file.sp?.lastModified ? ` Latest version from SharePoint, ${formatDateTime(file.sp.lastModified)}${file.sp.modifiedBy ? ` by ${file.sp.modifiedBy}` : ''}.` : ''}
+                  {file.sp?.webUrl?.startsWith('https://') && <> <a href={file.sp.webUrl} target="_blank" rel="noopener noreferrer">Open in SharePoint ↗</a></>}
+                </p>
+                {file.wb.sheets.length > 0 && (
+                  <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
+                    Sheet
+                    <select id="sheet" value={file.sheet} onChange={(e) => pickSheet(e.target.value)}>
+                      {file.wb.sheets.map((sh) => <option key={sh} value={sh}>{sh}</option>)}
+                    </select>
+                  </label>
+                )}
+              </details>
+              {/* Kept so another file can still be dropped in or chosen; Change shows the full step. */}
+              <input id="vcrm-file" className="sr" type="file" tabIndex={-1} aria-label="Customer file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
+            </>
+          ) : undefined}
           action={relayUrl ? (
             <div className="seg" role="group" aria-label="Where the customer file comes from">
               <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<span>Upload</span></button>
@@ -626,11 +742,32 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={3} title="Columns" state={mapped && !mapped.problems.length && pairList.length ? 'done' : mapped?.problems.length ? 'attention' : 'todo'}>
+        {file && <>
+        <Step n={3} title="How we read the file" state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
           {!file ? (
-            <p className="muted">Choose the customer file to pair its columns with TFS fields.</p>
+            <p className="muted">Choose the customer file: its header row, Customer ID column and column pairs are worked out for you.</p>
           ) : (
             <>
+              {query.data && relayUrl && (
+                <AiStudyPanel key={`${file.name}|${file.sheet}`} relayUrl={relayUrl} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
+                  grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
+              )}
+              {query.data && (
+                <p id="read-sentence">
+                  Headers on row <b>{headerRow}</b>, Customer ID in <b>{idColumn || 'no column yet'}</b>, <b>{pairList.length} of {headers.filter((h) => h && h !== idColumn).length}</b> columns paired with TFS fields.
+                </p>
+              )}
+              {columnQuestions.map((q, i) => (
+                <div key={q.header} className="ask" role="group" aria-labelledby={`ask-col-${i}`}>
+                  <p id={`ask-col-${i}`}><b>{q.header}</b> isn't paired yet. Its text looks like <b>{labels[q.field] ?? q.field}</b>.</p>
+                  <div className="inline">
+                    <button type="button" className={i === 0 ? 'btn primary' : 'btn'} onClick={() => setPair(q.header, q.field)}>Pair with {labels[q.field] ?? q.field}</button>
+                    <button type="button" className="btn" onClick={() => setLeftOut((l) => [...l, q.header])}>Leave it out</button>
+                  </div>
+                </div>
+              ))}
+              <details className="more" id="columns-details" open={!query.data || !idColumn || !!mapped?.problems.length || undefined}>
+              <summary>Review every column and the header row</summary>
               <div className="row2">
                 <label className="field" htmlFor="header-row">
                   Header row
@@ -644,10 +781,6 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                   </select>
                 </label>
               </div>
-              {query.data && relayUrl && (
-                <AiStudyPanel key={`${file.name}|${file.sheet}`} relayUrl={relayUrl} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
-                  grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
-              )}
               {!query.data ? (
                 <p className="muted">Read the query to pair the other columns with its fields.</p>
               ) : (
@@ -695,16 +828,41 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               {mapped && mapped.problems.length > 0 && (
                 <ul className="problems">{mapped.problems.map((p, i) => <li key={i}>{problemText(p.kind, p.header)}</li>)}</ul>
               )}
+              </details>
             </>
           )}
         </Step>
 
-        <Step n={4} title="Values" state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
+        <Step n={4} title="Customer codes" state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
           action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}>Dictionary · {plural(dictPairs, 'pair')}</button>}>
           {!mapped || !Object.keys(pending).length ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
           ) : (
             <>
+              {suggestedCodes.length > 0 && (
+                <div className="suggest">
+                  <p>Likely TFS values for {plural(suggestedCodes.length, 'code')}:</p>
+                  <ul className="suggest-groups">
+                    {[...new Set(suggestedCodes.map((c) => c.field))].map((field) => (
+                      <li key={field}><span className="gfield">{labels[field] ?? field}</span> {suggestedCodes.filter((c) => c.field === field).map((c, i) => <span key={c.code}>{i ? ', ' : ''}<b className="mono">{c.code}</b> → {c.to}</span>)}</li>
+                    ))}
+                  </ul>
+                  <div className="inline"><button type="button" className={columnQuestions.length ? 'btn' : 'btn primary'} id="accept-suggestions" onClick={acceptSuggestions}>Accept {plural(suggestedCodes.length, 'suggestion')}</button></div>
+                </div>
+              )}
+              {codeQuestions.map((c) => (
+                <div key={`${c.field}|${c.code}`} className="ask">
+                  <label className="inline" htmlFor={`ask-${c.field}-${c.code}`}>
+                    <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) has no likely TFS value. It means</span>
+                    <select id={`ask-${c.field}-${c.code}`} value="" onChange={(e) => setValue(c.field, c.code, e.target.value)}>
+                      <option value="">Not paired</option>
+                      {c.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </label>
+                </div>
+              ))}
+              <details className="more" id="values-details">
+              <summary>Choose each one</summary>
               <p className="muted">Customer codes and the TFS values they mean. {storeOff ? 'Pairs last for this session.' : `Pairs are saved with ${ado.project}'s setup when you compare; the Dictionary lists them all.`}</p>
               {Object.entries(pending).map(([field, values]) => {
                 const allowed = columns.find((c) => c.referenceName === field)?.allowed ?? [];
@@ -728,20 +886,22 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                   </table>
                 );
               })}
+              </details>
             </>
           )}
         </Step>
+        </>}
       </ol>
       {dictOpen && dictDraft && (
         <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
       )}
       <div className="actionbar">
         <span className="ready" role="status">
-          {!query.data ? 'Read the TFS query first.' : !file ? 'Choose the customer file.' : !idColumn ? 'Choose the Customer ID column.' : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
-            : unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.'}
+          {nextStep ?? (unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.')}
         </span>
         {view && <button className="btn" type="button" onClick={() => setShowSetup(false)}>Back to the results</button>}
-        <button className="btn primary" type="button" disabled={!ready || comparingNow} onClick={() => void runCompare()}>
+        {/* One primary action at a time: Compare is primary once nothing above is waiting (DEC-091). */}
+        <button className={nextStep && ready ? 'btn' : 'btn primary'} type="button" disabled={!ready || comparingNow} onClick={() => void runCompare()}>
           {comparingNow && <Spinner />}
           {comparingNow ? 'Comparing…' : ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
         </button>
