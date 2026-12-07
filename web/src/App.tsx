@@ -3,23 +3,92 @@
 // the default view; the platform probe stays reachable at #probe.
 import { useEffect, useMemo, useState } from 'react';
 import { Box, CircularProgress } from '@mui/material';
+import { FX } from './fx/flag';
+import { BrandMark } from './brand/BrandMark';
+import { ShellSkeleton } from './fx/busy';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
 import { StandaloneSignIn } from './StandaloneSignIn';
 import { ProbePage } from './ProbePage';
 import { runtimeConfig } from './runtimeConfig';
 import { WorkspaceApp } from './workspace/WorkspaceApp';
+import { connectStandalone, type ProjectRef } from './standaloneConnect';
+import { canRemember, createSessionStore, SESSION_DAYS } from './session/sessionStore';
+import { AdoHttpError, type AdoRest } from './probe/adoRest';
 import { useTheme, type ThemeChoice } from './workspace/hostTheme';
 
 const wantsProbe = () => location.hash === '#probe';
 
 export default function App() {
   const [host, setHost] = useState<HostInfo | null>(null);
-  const [session, setSession] = useState<{ s: StandaloneSession; userName?: string } | null>(null);
+  const [session, setSession] = useState<{ s: StandaloneSession; userName?: string; projects: ProjectRef[] } | null>(null);
   const [probe, setProbe] = useState(wantsProbe());
   const [theme, setTheme] = useState<ThemeChoice>('');
   useTheme(host?.isAdo ?? false, theme);
+
+  // Standalone sign-in is remembered, encrypted, for 30 days (DEC-086); not on plain http.
+  const sessions = useMemo(() => (canRemember() ? createSessionStore() : null), []);
+  const [resuming, setResuming] = useState(true);
+  const [resume, setResume] = useState<{ base: Omit<StandaloneSession, 'project'>; userName?: string; projects: ProjectRef[] } | null>(null);
+  const [notice, setNotice] = useState('');
+  function signOut(message = '') {
+    void sessions?.clear();
+    setSession(null);
+    setResume(null);
+    setNotice(message);
+  }
+  function open(s: StandaloneSession, userName: string | undefined, projects: ProjectRef[]) {
+    setSession({ s, userName, projects });
+    setNotice('');
+    if (sessions) {
+      void sessions.save({ relayUrl: s.relayUrl, collectionUri: s.collectionUri, pat: s.pat, userName }).catch(() => undefined);
+      sessions.rememberProject(s.collectionUri, s.project);
+    }
+  }
+
   // One client per host or session, so a re-render (a theme change) does not reload what depends on it.
-  const ado = useMemo(() => (host?.isAdo ? adoRestInAdo(host) : session ? adoRestStandalone(session.s) : null), [host, session]);
+  // Standalone: a token Azure DevOps stops accepting while you work signs you out with the reason (as DocGen does).
+  const ado = useMemo((): AdoRest | null => {
+    if (host?.isAdo) return adoRestInAdo(host);
+    if (!session) return null;
+    const inner = adoRestStandalone(session.s);
+    const guard = <T,>(p: Promise<T>) =>
+      p.catch((err: unknown) => {
+        if (err instanceof AdoHttpError && err.status === 401) signOut('Azure DevOps no longer accepts your token (it expired or was revoked). Sign in again.');
+        throw err;
+      });
+    return { ...inner, get: (path) => guard(inner.get(path)), send: (m, path, body, type) => guard(inner.send(m, path, body, type)) };
+  }, [host, session]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // On start (standalone): resume the remembered sign-in, check it, and open the last project for that org.
+  useEffect(() => {
+    if (!host || host.isAdo) return;
+    if (!sessions) return setResuming(false);
+    let live = true;
+    void (async () => {
+      const stored = await sessions.load();
+      if (!('session' in stored)) {
+        if (live && stored.none === 'expired') setNotice('Your sign-in was remembered for 30 days and has expired. Sign in again.');
+        return live && setResuming(false);
+      }
+      const base = { relayUrl: stored.session.relayUrl, collectionUri: stored.session.collectionUri, pat: stored.session.pat };
+      const r = await connectStandalone(base);
+      if (!live) return;
+      if (!r.ok || !r.projects) {
+        if (r.reason === 'auth') {
+          await sessions.clear();
+          setNotice('Azure DevOps no longer accepts your saved token (it expired or was revoked). Sign in again.');
+        } else setNotice(`Your saved sign-in could not be checked: ${r.message}`);
+        return setResuming(false);
+      }
+      const last = sessions.lastProject(base.collectionUri);
+      if (last && r.projects.some((p) => p.name === last)) setSession({ s: { ...base, project: last }, userName: r.userName ?? stored.session.userName, projects: r.projects });
+      else setResume({ base, userName: r.userName, projects: r.projects }); // the project step, already signed in
+      setResuming(false);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [host, sessions]);
 
   useEffect(() => {
     void detectHost().then(setHost);
@@ -29,6 +98,7 @@ export default function App() {
   }, []);
 
   if (!host) {
+    if (FX) return <ShellSkeleton label="Loading VCRM Sync" />;
     return (
       <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 200 }} role="status" aria-label="Loading">
         <CircularProgress size={28} />
@@ -38,8 +108,16 @@ export default function App() {
   if (host.isAdo && ado) {
     return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} relayUrl={runtimeConfig.relayUrl} />;
   }
+  if (resuming && !session) {
+    if (FX) return <ShellSkeleton label="Signing you in" />;
+    return (
+      <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 200 }} role="status" aria-label="Signing you in">
+        <CircularProgress size={28} />
+      </Box>
+    );
+  }
   if (!session || !ado) {
-    return <StandaloneSignIn onConnected={(s, userName) => setSession({ s, userName })} />;
+    return <StandaloneSignIn key={resume ? 'resume' : 'new'} resume={resume} notice={notice} remembers={!!sessions} onConnected={open} />;
   }
   if (probe) {
     return (
@@ -48,24 +126,42 @@ export default function App() {
         ado={ado}
         initialRelayUrl={session.s.relayUrl}
         connectedAs={session.userName}
-        onSignOut={() => setSession(null)}
+        onSignOut={() => signOut()}
       />
     );
   }
+  const who = session.userName ?? 'Signed in';
+  const initials = who.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).filter((c) => /\p{L}/u.test(c)).slice(0, 2).join('').toUpperCase() || '?';
   const bar = (
-    <div className="standalone-bar" role="region" aria-label="Standalone session">
-      <span>Standalone · {session.s.collectionUri}{session.userName ? ` · ${session.userName}` : ''}</span>
-      <span className="spacer" />
-      <label htmlFor="theme-choice">
-        Theme{' '}
-        <select id="theme-choice" value={theme} onChange={(e) => setTheme(e.target.value as ThemeChoice)}>
-          <option value="">Follow system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
+    // The product header (owner, 2026-12-07; M06): mark and wordmark, where you are, and the account menu.
+    <header className="brandbar" aria-label="VCRM Sync">
+      <span className="brand"><BrandMark size={28} /><span className="word">VCRM <b>Sync</b></span></span>
+      <span className="org" title={session.s.collectionUri}>{session.s.collectionUri.replace(/^https?:\/\//, '')}</span>
+      <label className="proj" htmlFor="project-choice">
+        <span className="sr">Project</span>
+        <select id="project-choice" value={session.s.project} onChange={(e) => { setSession({ ...session, s: { ...session.s, project: e.target.value } }); sessions?.rememberProject(session.s.collectionUri, e.target.value); }}>
+          {session.projects.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
         </select>
       </label>
-      <button type="button" className="btn small" onClick={() => setSession(null)}>Sign out</button>
-    </div>
+      <span className="spacer" />
+      <span className="signed" title={sessions ? `Remembered in this browser for ${SESSION_DAYS} days, encrypted, until you sign out` : 'Not remembered: this browser cannot keep it safely'}>
+        {sessions ? `Signed in · ${SESSION_DAYS} days` : 'Signed in for this tab'}
+      </span>
+      <button type="button" className="avatar" popoverTarget="account-menu" aria-label={`${who}: account menu`}>{initials}</button>
+      <div id="account-menu" className="account-menu" popover="auto" role="dialog" aria-label="Account">
+        <p className="acct"><b>{who}</b><span>{session.s.collectionUri}</span></p>
+        <label htmlFor="theme-choice">
+          Theme
+          <select id="theme-choice" value={theme} onChange={(e) => setTheme(e.target.value as ThemeChoice)}>
+            <option value="">Follow system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <button type="button" className="btn small" onClick={() => signOut('Signed out. The saved sign-in was removed from this browser.')}>Sign out</button>
+      </div>
+    </header>
   );
-  return <WorkspaceApp ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} />;
+  // A new project starts a fresh workspace: its own saved setup, query and results.
+  return <WorkspaceApp key={session.s.project} ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} />;
 }

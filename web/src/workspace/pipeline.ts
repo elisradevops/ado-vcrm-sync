@@ -27,10 +27,10 @@ export function explainQueryError(err: unknown): string {
   return `Azure DevOps could not read the query. Try again; if it keeps failing, give your administrator this code: ${code}`;
 }
 
-export async function loadQuery(ado: AdoRest, queryRef: string): Promise<QueryData> {
+export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (read: number, total: number) => void): Promise<QueryData> {
   let retrieval: QueryRetrieval;
   try {
-    retrieval = await retrieveQuery({ ado, queryRef, extraFields: ['System.WorkItemType', 'System.Rev', 'System.ChangedDate'] });
+    retrieval = await retrieveQuery({ ado, queryRef, extraFields: ['System.WorkItemType', 'System.Rev', 'System.ChangedDate'], onProgress });
   } catch (err) {
     throw new Error(explainQueryError(err), { cause: err });
   }

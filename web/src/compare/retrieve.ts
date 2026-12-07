@@ -55,6 +55,8 @@ export interface RetrieveOptions {
   batchSize?: number;
   /** Called after each workitemsbatch call (with its retry), for timing. */
   onBatch?: (timing: BatchTiming) => void;
+  /** Work items read so far, of the query's total: once the total is known, then after each batch. */
+  onProgress?: (read: number, total: number) => void;
 }
 
 interface QueryDefinition {
@@ -82,6 +84,7 @@ export async function retrieveQuery(opts: RetrieveOptions): Promise<QueryRetriev
 
   const items: RetrievedItem[] = [];
   const unread: UnreadItem[] = [];
+  opts.onProgress?.(0, requestedIds.length);
   for (let i = 0; i < requestedIds.length; i += batchSize) {
     const ids = requestedIds.slice(i, i + batchSize);
     const started = performance.now();
@@ -104,6 +107,7 @@ export async function retrieveQuery(opts: RetrieveOptions): Promise<QueryRetriev
         unread.push({ id, code: adoErrorCode(err), reason: describeError(err) });
       }
     }
+    opts.onProgress?.(Math.min(i + batchSize, requestedIds.length), requestedIds.length);
   }
 
   return {

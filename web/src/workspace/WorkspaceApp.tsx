@@ -3,7 +3,7 @@
 // Compare bar; Compare runs the real pipeline (sheet reading, column pairing,
 // TFS retrieval, the comparison) and shows the results. Nothing is saved:
 // pairs and dictionary entries last for the session (saving comes with DIC-2).
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
@@ -12,15 +12,26 @@ import '@fontsource/manrope/latin-800.css';
 import './palette.css';
 import './workspace.css';
 import type { AdoRest } from '../probe/adoRest';
-import { describeError } from '../probe/adoRest';
+import { AdoHttpError, describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
-import { buildFieldSpecs, columnsNotCompared, notComparedNote, toView, valuesNeedingPairs, type RunView } from './model';
+import { buildFieldSpecs, columnsNotCompared, fieldsToAddToQuery, notComparedNote, toView, valuesNeedingPairs, type RunView } from './model';
 import { loadQuery, type QueryData } from './pipeline';
+import { QueryPicker } from './QueryPicker';
+import { listQueries, projectFields, type FieldRef, type QueryEntry } from './projectCatalog';
 import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, type StoredSetup } from '../settings/setupStore';
 import { formatDateTime } from './model';
+import { m } from 'motion/react';
+import { ENTER, nextPaint, SPRING } from '../fx/motion';
+import { Spinner } from '../fx/busy';
+import { useShownBusy } from '../fx/useShownBusy';
+import { ToastProvider } from '../fx/fx';
+import { FX } from '../fx/flag';
+import { BrandMark } from '../brand/BrandMark';
+import { useToast } from '../fx/toast';
 import { AiStudyPanel } from '../study/AiStudyPanel';
 import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
+import type { UpdateRun } from './Ledger';
 import type { StudyResult } from '../study/aiStudy';
 
 interface FileState {
@@ -34,20 +45,90 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 function Step({ n, state, title, children }: { n: number; state: 'done' | 'attention' | 'todo'; title: string; children: React.ReactNode }) {
+  const mark = state === 'done' ? '✓' : state === 'attention' ? '!' : String(n);
+  const clip = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useSmoothHeight(clip, body);
+  // The mark is keyed by its state, so a new state checks in (a CSS pop in the preview).
   return (
     <li className={`step ${state}`}>
-      <div className="step-mark" aria-hidden="true">{state === 'done' ? '✓' : state === 'attention' ? '!' : n}</div>
-      <div className="step-body">
-        <h2>{title}</h2>
-        {children}
+      <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
+      <div className="step-clip" ref={clip}>
+        <div className="step-body" ref={body}>
+          <h2>{title}</h2>
+          {children}
+        </div>
       </div>
     </li>
   );
 }
 
-export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; project: string; standaloneBar?: React.ReactNode; relayUrl?: string }) {
+/**
+ * Preview (owner, 2026-12-07: "jumpy"): when a step's content grows or
+ * shrinks (a query read, a file chosen, columns paired), the step eases to its
+ * new height, so the steps below slide instead of jumping. Clipping is on only
+ * while it moves (the query list must not be cut off). Reduced motion: no change.
+ */
+function useSmoothHeight(clip: React.RefObject<HTMLDivElement | null>, body: React.RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const outer = clip.current;
+    const inner = body.current;
+    if (!FX || !outer || !inner || typeof ResizeObserver === 'undefined') return;
+    let last = inner.offsetHeight;
+    let timer = 0;
+    const settle = () => {
+      outer.style.height = '';
+      outer.style.overflow = '';
+      outer.style.transition = '';
+    };
+    const ro = new ResizeObserver(() => {
+      const next = inner.offsetHeight;
+      if (next === last) return;
+      const from = outer.style.height ? outer.getBoundingClientRect().height : last;
+      last = next;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      outer.style.transition = 'none';
+      outer.style.overflow = 'hidden';
+      outer.style.height = `${from}px`;
+      void outer.offsetHeight; // start from the old height
+      outer.style.transition = 'height var(--fx-t4) var(--fx-in)';
+      outer.style.height = `${next}px`;
+      clearTimeout(timer);
+      timer = window.setTimeout(settle, 600);
+    });
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target === outer && e.propertyName === 'height') settle();
+    };
+    ro.observe(inner);
+    outer.addEventListener('transitionend', onEnd);
+    return () => {
+      ro.disconnect();
+      outer.removeEventListener('transitionend', onEnd);
+      clearTimeout(timer);
+    };
+  }, [clip, body]);
+}
+
+type WorkspaceProps = { ado: AdoRest; project: string; standaloneBar?: React.ReactNode; relayUrl?: string };
+
+/** The workspace, with the toast region of the interaction preview around it. */
+export function WorkspaceApp(props: WorkspaceProps) {
+  return (
+    <ToastProvider>
+      <Workspace {...props} />
+    </ToastProvider>
+  );
+}
+
+function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
+  const toast = useToast();
   const [queryRef, setQueryRef] = useState('');
   const [query, setQuery] = useState<{ busy: boolean; data?: QueryData; error?: string }>({ busy: false });
+  const [readProgress, setReadProgress] = useState<{ read: number; total: number } | null>(null);
+  const queryShown = useShownBusy(query.busy);
+  const [fileReading, setFileReading] = useState<{ name: string; now: boolean } | null>(null);
+  const fileShown = useShownBusy(!!fileReading) || (FX && !!fileReading?.now);
+  const [comparingNow, setComparingNow] = useState(false);
   const [idField, setIdField] = useState('');
   const [file, setFile] = useState<FileState | null>(null);
   const [fileError, setFileError] = useState('');
@@ -68,7 +149,12 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
   const store = useMemo(() => restSetupStore(ado), [ado]);
   const saved = useRef<StoredSetup | null>(null);
   const [savedInfo, setSavedInfo] = useState<{ kind: 'loading' | 'none' | 'loaded' | 'error'; text?: string }>({ kind: 'loading' });
-  const [saveNote, setSaveNote] = useState<{ kind: 'ok' | 'conflict' | 'error'; text: string } | null>(null);
+  const savedShown = useShownBusy(savedInfo.kind === 'loading');
+  const [saveNote, setSaveNote] = useState<{ kind: 'ok' | 'off' | 'conflict' | 'error'; text: string } | null>(null);
+  // U1: the extension's data storage is not there (not installed in this collection, or Azure DevOps Services):
+  // said once, quietly; no more save attempts in this session.
+  const [storeOff, setStoreOff] = useState(false);
+  const STORE_OFF_TEXT = 'Setups are not saved here: the VCRM Sync extension is not installed in this collection';
   useEffect(() => {
     let live = true;
     store.load().then(
@@ -105,6 +191,10 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
   }
 
   async function saveSetup(force = false, dict = dictionary) {
+    if (storeOff) {
+      setSaveNote({ kind: 'off', text: STORE_OFF_TEXT });
+      return;
+    }
     const layout = { headers: headers.filter(Boolean), headerRow, idColumn };
     const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout };
     try {
@@ -113,17 +203,42 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
       const etag = await store.save(merged, saved.current?.etag || null);
       saved.current = { setup: merged, etag };
       setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}` });
+      toast(`Setup saved for ${ado.project}`);
     } catch (err) {
       if (err instanceof SetupConflictError) setSaveNote({ kind: 'conflict', text: `${err.message} Your comparison ran; your setup was not saved.` });
-      else setSaveNote({ kind: 'error', text: `The setup could not be saved; the comparison is not affected. (${describeError(err).slice(0, 120)})` });
+      else if (err instanceof AdoHttpError && err.status === 404) {
+        setStoreOff(true);
+        setSaveNote({ kind: 'off', text: STORE_OFF_TEXT });
+      } else setSaveNote({ kind: 'error', text: `The setup could not be saved; the comparison is not affected. (${describeError(err).slice(0, 120)})` });
     }
   }
 
-  async function readQuery() {
+  // The project's queries and its Customer ID fields, read once when the workspace opens (as in DocGen).
+  const [catalog, setCatalog] = useState<{ loading: boolean; queries: QueryEntry[]; cut: boolean; error: string }>({ loading: true, queries: [], cut: false, error: '' });
+  const [projectIdFields, setProjectIdFields] = useState<{ loading: boolean; fields: FieldRef[]; all: FieldRef[]; error: string }>({ loading: true, fields: [], all: [], error: '' });
+  const fieldsShown = useShownBusy(projectIdFields.loading);
+  useEffect(() => {
+    let live = true;
+    listQueries(ado).then(
+      (r) => live && setCatalog({ loading: false, queries: r.queries, cut: r.cut, error: '' }),
+      (err) => live && setCatalog({ loading: false, queries: [], cut: false, error: `The project's queries could not be listed; you can still paste a query path or link. (${describeError(err).slice(0, 100)})` }),
+    );
+    projectFields(ado).then(
+      (r) => live && setProjectIdFields({ loading: false, fields: r.customerIdFields, all: r.fields, error: '' }),
+      (err) => live && setProjectIdFields({ loading: false, fields: [], all: [], error: describeError(err).slice(0, 100) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [ado]);
+
+  async function readQuery(ref = queryRef) {
     setQuery({ busy: true });
+    setReadProgress(null);
     try {
-      const data = await loadQuery(ado, queryRef.trim());
+      const data = await loadQuery(ado, ref.trim(), (read, total) => setReadProgress({ read, total }));
       setQuery({ busy: false, data });
+      setQueryRef(data.retrieval.query.path || ref.trim()); // a pasted link or ID reads back as the query's path
       const savedId = saved.current?.setup.idField;
       const idf = savedId && data.idFields.includes(savedId) ? savedId : data.idFields[0];
       setIdField(idf);
@@ -131,6 +246,7 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
     } catch (err) {
       setQuery({ busy: false, error: describeError(err) });
     }
+    setReadProgress(null);
   }
 
   async function pickFile(f: File | undefined) {
@@ -141,6 +257,10 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
       setFileError(`${f.name} is empty. Choose the customer's VCRM file.`);
       return;
     }
+    // A large workbook is parsed on this thread: say so first, and let that paint before the parse starts.
+    const big = f.size > 512 * 1024;
+    setFileReading({ name: f.name, now: big });
+    if (FX && big) await nextPaint();
     try {
       const wb = readWorkbook(await f.arrayBuffer());
       const sheet = wb.sheets[0];
@@ -151,6 +271,7 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
       setFile(null);
       setFileError(`${f.name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
     }
+    setFileReading(null);
   }
 
   function onDrop(e: DragEvent<HTMLLabelElement>) {
@@ -181,7 +302,25 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
 
-  function compare(dict = dictionary, data = query.data) {
+  /**
+   * Compare from the button. The comparison runs on this thread, so a large
+   * one says "Comparing…" first and lets that paint (the work itself would
+   * hold back a delayed indicator). A normal one runs at once: the button's
+   * press is already on screen from the mouse-down.
+   */
+  async function runCompare() {
+    const heavy = (mapped?.customer.length ?? 0) + (query.data?.retrieval.items.length ?? 0) > 1000;
+    if (!FX || !heavy) return compare();
+    setComparingNow(true);
+    await nextPaint();
+    try {
+      compare();
+    } finally {
+      setComparingNow(false);
+    }
+  }
+
+  function compare(dict = dictionary, data = query.data, keepUpdateRun = false) {
     if (!data || !mapped) return;
     const cols = data.columns;
     const specs = buildFieldSpecs(cols, pairList.map((p) => p.field), dict);
@@ -193,7 +332,10 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
     setComparedAt(new Date());
     setShowSetup(false);
     setSaveNote(null);
-    setOutcomes({});
+    if (!keepUpdateRun) {
+      setOutcomes({});
+      setLastRun(null);
+    }
     void saveSetup(false, dict);
   }
 
@@ -201,24 +343,34 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
   const [outcomes, setOutcomes] = useState<Record<string, UpdateOutcome>>({});
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [lastRun, setLastRun] = useState<UpdateRun | null>(null);
   const stopUpdate = useRef<AbortController | null>(null);
   async function runUpdate(items: UpdateItem[]) {
     stopUpdate.current = new AbortController();
     setProgress({ done: 0, total: items.length });
     const when = formatDateTime(comparedAt.toISOString());
-    await updateAll(ado, items, (i) => historyNote(file?.name ?? 'the customer file', when, i.writes.map((w) => w.label)), (key, o, done) => {
+    const done: UpdateRun['items'] = [];
+    await updateAll(ado, items, (i) => historyNote(file?.name ?? 'the customer file', when, i.writes.map((w) => w.label)), (key, o, n) => {
+      const row = view?.rows.find((r) => r.key === key);
+      done.push({ key, outcome: o, workItem: row?.workItem, customerId: row?.customerId ?? key });
       setOutcomes((prev) => ({ ...prev, [key]: o }));
-      setProgress({ done, total: items.length });
+      setProgress({ done: n, total: items.length });
     }, stopUpdate.current.signal);
     setProgress(null);
+    setLastRun({ items: done, stopped: done.length < items.length });
+    const updatedCount = done.filter((d) => d.outcome.kind === 'updated').length;
+    if (updatedCount) toast(`${updatedCount} work item${updatedCount === 1 ? '' : 's'} updated in TFS`);
+    // U6: read TFS again right away, so updated items show as they are now; refused items keep their outcome.
+    await compareAgain(true);
+    setOutcomes(Object.fromEntries(done.filter((d) => d.outcome.kind !== 'updated').map((d) => [d.key, d.outcome])));
   }
-  /** After an update: read the query again and compare with the same setup, so updated items show as TFS has them. */
-  async function compareAgain() {
+  /** Reads the query again and compares with the same setup, so the results show TFS as it is now. */
+  async function compareAgain(keepUpdateRun = false) {
     setComparing(true);
     try {
       const data = await loadQuery(ado, queryRef.trim());
       setQuery({ busy: false, data });
-      compare(dictionary, data);
+      compare(dictionary, data, keepUpdateRun);
     } catch (err) {
       setSaveNote({ kind: 'error', text: `The query could not be read again: ${describeError(err)}` });
     } finally {
@@ -258,17 +410,30 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
       <header className="steps-head">
         <h1>Set up the comparison</h1>
         <p>Pick the TFS query and the customer file, check how columns and values pair, then compare.</p>
-        {(savedInfo.kind === 'loaded' || savedInfo.kind === 'error') && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
+        {/* One line kept for the saved-setup status, so the steps do not jump when it arrives or goes. */}
+        <div className="head-status">
+          {(savedInfo.kind === 'loaded' || savedInfo.kind === 'error') && !storeOff && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
+          {savedShown && <p className="muted" role="status" id="saved-loading"><Spinner size={12} /> Loading the saved setup for {ado.project}…</p>}
+          {storeOff && <p className="muted" role="status" id="saved-status">{STORE_OFF_TEXT} (or this is Azure DevOps Services). Your choices last for this session.</p>}
+        </div>
       </header>
       <ol className="step-list">
         <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'}>
+          <p className={projectIdFields.fields.length || projectIdFields.loading ? 'muted' : 'warn-text'} role="status" id="project-fields">
+            {projectIdFields.loading ? <>{fieldsShown && <Spinner size={12} />} Checking the fields of {ado.project}…</>
+              : projectIdFields.error ? `The fields of ${ado.project} could not be checked (${projectIdFields.error}).`
+              : projectIdFields.fields.length === 1 ? <>Customer ID field in {ado.project}: <b>{projectIdFields.fields[0].name}</b> <span className="mono">({projectIdFields.fields[0].referenceName})</span>.</>
+              : projectIdFields.fields.length > 1 ? <>Fields in {ado.project} that can hold the Customer ID: <b>{projectIdFields.fields.map((f) => `${f.name} (${f.referenceName})`).join(', ')}</b>. Pick the one your query uses after reading it.</>
+              : <>! {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
+          </p>
           <div className="inline">
-            <label className="field" htmlFor="query-ref" style={{ flex: '1 1 320px' }}>
-              Saved query: path, ID or link
-              <input id="query-ref" type="text" placeholder="Shared Queries/VCRM, or paste the query's link" value={queryRef} onChange={(e) => setQueryRef(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && queryRef.trim() && void readQuery()} />
-            </label>
+            <div style={{ flex: '1 1 360px' }}>
+              <QueryPicker queries={catalog.queries} loading={catalog.loading} error={catalog.error} cut={catalog.cut} value={queryRef}
+                onChange={setQueryRef} onPick={(q) => { setQueryRef(q.path); void readQuery(q.path); }} onEnter={() => void readQuery()} />
+            </div>
             <button className="btn" type="button" disabled={!queryRef.trim() || query.busy} onClick={() => void readQuery()}>
-              {query.busy ? 'Reading the query…' : 'Read the query'}
+              {queryShown && <Spinner />}
+              {query.busy ? (queryShown && readProgress?.total ? `Reading ${fmt(readProgress.read)} of ${plural(readProgress.total, 'work item')}…` : 'Reading the query…') : query.data ? 'Read again' : 'Read the query'}
             </button>
           </div>
           {query.error && <p className="error" role="alert">{query.error}</p>}
@@ -278,6 +443,13 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
                 <b>{query.data.retrieval.query.name}</b>: {plural(query.data.retrieval.retrieval.returnedIds.length, 'work item')}, {plural(columns.length, 'column')}.
                 {query.data.retrieval.unread.length > 0 && <span className="warn-text"> {plural(query.data.retrieval.unread.length, 'item')} could not be read.</span>}
               </p>
+              <ul className="col-check" aria-label="Query columns">
+                {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
+                  <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
+                    {c.referenceName === idField ? <><span aria-hidden="true">✓ </span>{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
+                  </li>
+                ))}
+              </ul>
               <label className="field" htmlFor="id-field" style={{ maxWidth: 320 }}>
                 Field that holds the Customer ID
                 <select id="id-field" value={idField} onChange={(e) => setIdField(e.target.value)}>
@@ -291,7 +463,7 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
         <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}>
           <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
-            {file ? <b>{file.name}</b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
+            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? (FX ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>{file.name}</b>) : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
             <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}. Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           {fileError && <p className="error" role="alert">{fileError}</p>}
@@ -355,7 +527,24 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
               )}
               {query.data && (() => {
                 const left = columnsNotCompared(columns, pairList.map((p) => p.field), idField);
-                return left.length > 0 && <p className="muted" role="status">Not compared, no customer column paired: <b>{left.map((c) => c.name).join(', ')}</b>.</p>;
+                // Customer columns left unpaired whose name matches a project field the query lacks: say which field to add.
+                const unpaired = headers.filter((h) => h && h !== idColumn && !pairs[h]);
+                const addable = fieldsToAddToQuery(unpaired, projectIdFields.all, columns);
+                return (
+                  <>
+                    {unpaired.length > 0 && (
+                      <p className="callout info" role="status" id="add-columns">
+                        <b aria-hidden="true">i</b>
+                        <span>
+                          Only the query's columns can be paired.
+                          {addable.length > 0 && <> These customer columns match fields of {ado.project} that the query does not show: <b>{addable.map((a) => (a.header === a.name ? a.name : `${a.header} → ${a.name}`)).join(', ')}</b>.</>}
+                          {' '}To compare a field, add it to the query's columns in Azure DevOps, then select Read again.
+                        </span>
+                      </p>
+                    )}
+                    {left.length > 0 && <p className="muted" role="status">Not compared, no customer column paired: <b>{left.map((c) => c.name).join(', ')}</b>.</p>}
+                  </>
+                );
               })()}
               {mapped && mapped.problems.length > 0 && (
                 <ul className="problems">{mapped.problems.map((p, i) => <li key={i}>{problemText(p.kind, p.header)}</li>)}</ul>
@@ -399,21 +588,19 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
       <div className="actionbar">
         <span className="ready" role="status">
           {!query.data ? 'Read the TFS query first.' : !file ? 'Choose the customer file.' : !idColumn ? 'Choose the Customer ID column.' : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
-            : unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Everything is paired.'}
+            : unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.'}
         </span>
         {view && <button className="btn" type="button" onClick={() => setShowSetup(false)}>Back to the results</button>}
-        <button className="btn primary" type="button" disabled={!ready} onClick={() => compare()}>
-          {ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
+        <button className="btn primary" type="button" disabled={!ready || comparingNow} onClick={() => void runCompare()}>
+          {comparingNow && <Spinner />}
+          {comparingNow ? 'Comparing…' : ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
         </button>
       </div>
     </main>
   );
 
-  return (
-    <div className="vcrm">
-      {standaloneBar}
-      <div className="scroll">
-        {showSetup || !view ? setup : <Results
+  const results = view && (
+    <Results
             view={view}
             report={{
               fileName: file?.name ?? '',
@@ -424,18 +611,33 @@ export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; p
               comparedAt,
             }}
             onChangeSetup={() => setShowSetup(true)}
-            updating={{ outcomes, progress, comparing, onUpdate: (items) => void runUpdate(items), onCompareAgain: () => void compareAgain(), onCancel: () => stopUpdate.current?.abort() }}
+            updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items) => void runUpdate(items), onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
             pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
-            savedText={saveNote?.kind === 'ok' ? saveNote.text : undefined}
+            savedText={saveNote?.kind === 'ok' ? saveNote.text : saveNote?.kind === 'off' ? 'Setup not saved here' : undefined}
             notice={
-              saveNote && saveNote.kind !== 'ok' && (
+              saveNote && saveNote.kind !== 'ok' && saveNote.kind !== 'off' && (
                 <p className="callout warn" role="alert" id="save-note">
                   <b aria-hidden="true">!</b> <span>{saveNote.text}</span>
                   {saveNote.kind === 'conflict' && <button type="button" className="btn small" onClick={() => void saveSetup(true)}>Save mine anyway</button>}
                 </p>
               )
             }
-          />}
+    />
+  );
+
+  return (
+    <div className={FX ? 'vcrm fx' : 'vcrm'}>
+      {standaloneBar ?? (
+        // Inside ADO, under ADO's own header (DEC-074): a slim title row, not a product bar.
+        <div className="titlerow"><BrandMark size={20} /><b>VCRM Sync</b><span className="muted">Compare a customer VCRM with a TFS query</span></div>
+      )}
+      <div className="scroll">
+        {FX ? (
+          // Preview: the new page fades in at once; it never waits for the old one to leave.
+          <m.div key={showSetup || !view ? 'setup' : 'results'} className="fx-page" {...ENTER}>
+            {showSetup || !view ? setup : results}
+          </m.div>
+        ) : showSetup || !view ? setup : results}
       </div>
     </div>
   );

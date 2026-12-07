@@ -30,26 +30,47 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .btn.primary { background: var(--brand); color: var(--on-brand); border-color: transparent; padding: 0 18px; }
 .vcrm .btn.primary:hover:not(:disabled) { background: var(--brand-strong); }
 .vcrm .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
-.vcrm select, .vcrm input[type="text"], .vcrm input[type="search"], .vcrm input[type="number"] { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); transition: border-color 110ms ease; }
+.vcrm select, .vcrm input[type="text"], .vcrm input[type="search"], .vcrm input[type="number"], .vcrm input[type="password"] { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); transition: border-color 110ms ease; }
 .vcrm select:hover, .vcrm input:hover { border-color: var(--edge); }
 .vcrm label.field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 
 /* Standalone only: who is signed in, the theme and sign out */
-.vcrm .standalone-bar { display: flex; align-items: center; gap: 12px; padding: 4px 16px; font-size: 12px; color: var(--ink-2); background: var(--surface-2); border-bottom: 1px solid var(--rule); }
-.vcrm .standalone-bar .spacer { flex: 1; }
-.vcrm .standalone-bar label { display: inline-flex; align-items: center; gap: 6px; }
-.vcrm .standalone-bar select { height: 26px; }
+/* The product header (standalone; M06, mark A): mark and wordmark, where you are, the account menu. The two-segment rule under it is the pairing motif (customer half, TFS half). */
+.vcrm .brandbar { position: relative; display: flex; align-items: center; gap: 14px; padding: 9px 20px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.vcrm .brandbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, var(--bar-neutral) 0 50%, var(--brand) 50% 100%); opacity: .55; }
+.vcrm .brandbar .brand { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.vcrm .brandbar .word { font-size: 18px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.vcrm .brandbar .word b { color: var(--accent-ink); font-weight: 800; }
+.vcrm .brandbar .org { font-size: 12.5px; color: var(--ink-2); padding: 3px 10px; border-radius: 999px; background: var(--surface-2); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcrm .brandbar .proj select { height: 30px; font-weight: 600; }
+.vcrm .brandbar .spacer { flex: 1; }
+.vcrm .brandbar .signed { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.vcrm .brandbar .avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0; background: var(--brand); color: var(--on-brand); font-weight: 800; font-size: 12.5px; anchor-name: --acct; }
+.vcrm .account-menu { inset: auto; position-anchor: --acct; top: anchor(bottom); right: anchor(right); margin: 8px 0 0; padding: 14px; min-width: 260px; display: none; gap: 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgb(16 24 40 / .16); }
+.vcrm .account-menu:popover-open { display: grid; }
+.vcrm .account-menu .acct { margin: 0; display: grid; gap: 2px; }
+.vcrm .account-menu .acct span { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.vcrm .account-menu label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vcrm .account-menu select { height: 28px; }
+@supports not (anchor-name: --a) { .vcrm .account-menu { position: fixed; top: 52px; right: 16px; left: auto; } }
+@media (max-width: 900px) { .vcrm .brandbar .signed { display: none; } }
+@media (max-width: 720px) { .vcrm .brandbar .org { display: none; } .vcrm .brandbar { gap: 10px; padding: 8px 12px; } }
+/* Inside ADO: a slim title row under ADO's own header. */
+.vcrm .titlerow { display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: 14px; border-bottom: 1px solid var(--rule); }
+.vcrm .titlerow .muted { font-size: 12.5px; margin-left: 6px; }
 .vcrm .scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 
 /* Setup: one column of steps with a sticky Compare bar */
 .vcrm .steps { max-width: 980px; width: 100%; margin: 0 auto; padding: 28px var(--gap) 0; display: grid; gap: 18px; }
 .vcrm .steps-head h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .vcrm .steps-head p { margin: 4px 0 0; color: var(--ink-2); }
+.vcrm.fx .steps-head .head-status { min-height: 25px; }
 .vcrm .step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .vcrm .step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); }
 .vcrm .step-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--select); color: var(--accent-ink); }
 .vcrm .step.done .step-mark { background: var(--brand); color: var(--on-brand); }
 .vcrm .step.attention .step-mark { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn-edge); }
+.vcrm .step-clip { min-width: 0; }
 .vcrm .step-body { display: grid; gap: 10px; min-width: 0; }
 .vcrm .step-body h2 { margin: 0; font-size: 16px; font-weight: 800; }
 .vcrm .step-body p { margin: 0; }
@@ -96,8 +117,9 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .b-match { background: var(--rule); filter: brightness(.92); }
 .vcrm .callout { display: flex; gap: 10px; align-items: baseline; margin: 0; padding: 8px 14px; border-radius: var(--r-sm); font-size: 13px; }
 .vcrm .callout > b:first-child { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; flex: none; }
-.vcrm .callout.info { background: var(--select); }
-.vcrm .callout.info > b:first-child { background: var(--brand); color: var(--on-brand); }
+/* Information is a quiet line (H1): no band, a small mark; bands are kept for problems (warn). */
+.vcrm .callout.info { background: none; padding: 2px 0; color: var(--ink-2); }
+.vcrm .callout.info > b:first-child { width: 16px; height: 16px; font-size: 10px; background: none; color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px currentColor; }
 .vcrm .callout.warn { background: var(--warn-bg); }
 .vcrm .callout.warn > b:first-child { background: var(--warn); color: var(--surface); }
 .vcrm .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
@@ -129,13 +151,13 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .c.id { flex: 0 0 140px; }
 .vcrm .c.id bdi { overflow: hidden; text-overflow: ellipsis; }
 /* The requirement text gets the room, on up to two lines. */
-.vcrm .c.ctitle { flex: 1 1 0; min-width: 260px; white-space: normal; }
+.vcrm .c.ctitle { flex: 3 1 0; min-width: 260px; max-width: 720px; white-space: normal; }
 .vcrm .c.ctitle > span[dir] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
 .vcrm .c.seam { flex: 0 0 220px; }
-.vcrm .c.tfs { flex: 0 0 200px; }
+.vcrm .c.tfs { flex: 1 1 200px; }
 .vcrm .c.tfs .alt { overflow: hidden; text-overflow: ellipsis; }
 .vcrm .c.tfs .wi { color: var(--ink-2); }
-.vcrm .c.tfs .alt { color: var(--accent-ink); }
+.vcrm .c.tfs .alt { color: var(--ink-2); }
 .vcrm .missing { color: var(--ink-2); font-style: italic; }
 .vcrm .tag { margin-left: 4px; font-size: 11px; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; }
 .vcrm .empty { padding: 32px; display: grid; gap: 10px; justify-items: start; color: var(--ink-2); }
@@ -143,15 +165,15 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm [role="separator"]:hover, .vcrm [role="separator"]:focus-visible { background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
 
 /* Status pill and changed-field chips */
-.vcrm .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: var(--t-match); color: var(--ink-2); white-space: nowrap; }
+.vcrm .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--t-match); color: var(--ink-2); white-space: nowrap; flex: none; }
 .vcrm .pill.differs { background: var(--t-differs); color: var(--neg-ink); }
 .vcrm .pill.customer, .vcrm .pill.tfs { background: var(--t-orphan); color: var(--accent-ink); }
 .vcrm .pill.exception { background: var(--t-warn); color: var(--warn); }
-.vcrm .chips { display: inline-flex; gap: 4px; overflow: hidden; min-width: 0; }
-.vcrm .chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule); white-space: nowrap; background: var(--surface); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.vcrm .chip.differs { border-color: color-mix(in srgb, var(--differs) 45%, var(--rule)); }
-.vcrm .chip.unpaired { color: var(--warn); border-color: color-mix(in srgb, var(--warn-edge) 45%, var(--rule)); }
-.vcrm .reason { font-size: 12.5px; color: var(--warn); }
+.vcrm .chips, .vcrm .reason { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.vcrm .chip { color: var(--ink-2); }
+.vcrm .chip + .chip::before { content: ", "; color: var(--ink-2); }
+.vcrm .chip.unpaired { color: var(--warn); }
+.vcrm .reason { color: var(--warn); }
 
 /* Pair mark, field marks, diff */
 .vcrm .pm { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
@@ -164,32 +186,33 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .fm { display: inline-block; min-width: 18px; text-align: center; font-weight: 800; font-size: 12px; line-height: 16px; border-radius: 3px; color: var(--ink-2); }
 .vcrm .fm.differs { background: var(--differs); color: var(--on-differs); }
 .vcrm .fm.unpaired { color: var(--warn); }
-.vcrm .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--rule); border-radius: var(--r-sm); overflow: hidden; }
-.vcrm .pair > div { padding: 8px 10px; min-width: 0; overflow-wrap: break-word; line-height: 1.55; }
-.vcrm .pair > .cust { background: var(--cust-tint); }
-.vcrm .pair > .tfs { background: var(--tfs-tint); border-left: 1px solid var(--rule); }
-.vcrm .pair .side { display: block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 2px; }
+.vcrm .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; }
+.vcrm .pair > div { min-width: 0; overflow-wrap: break-word; line-height: 1.55; }
+/* "Customer" / "TFS" are said once above the fields (.cols-head); each cell keeps its name for screen readers. */
+.vcrm .pair .side { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vcrm .cols-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.vcrm .one-side { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13.5px; }
+.vcrm .one-side dt { color: var(--ink-2); font-weight: 600; }
+.vcrm .one-side dd { margin: 0; overflow-wrap: break-word; }
 .vcrm mark.del { color: var(--del-ink); background: var(--del-bg); font-weight: 700; text-decoration: line-through; text-decoration-thickness: 2px; border-radius: 3px; padding: 1px 4px; }
 .vcrm mark.add { color: var(--add-ink); background: var(--add-bg); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; border-radius: 3px; padding: 1px 4px; }
 
 /* Inspector */
 .vcrm .insp { overflow: auto; container-type: inline-size; }
 /* A narrow inspector stacks Customer above TFS so long text keeps its line length. */
-@container (max-width: 520px) {
-  .vcrm .pair:not(.short) { grid-template-columns: 1fr; }
-  .vcrm .pair:not(.short) > .tfs { border-left: 0; border-top: 1px solid var(--rule); }
+@container (max-width: 440px) {
+  .vcrm .pair:not(.short) { grid-template-columns: 1fr; row-gap: 6px; }
+  /* Stacked, the sides need their names on screen again. */
+  .vcrm .pair:not(.short) .side { position: static; width: auto; height: auto; clip: auto; display: block; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
 }
 .vcrm .insp > .note { padding: 20px; margin: 0; }
 .vcrm .insp-body { display: grid; gap: 14px; padding-bottom: 16px; animation: vcrm-in 180ms cubic-bezier(0, 0, .38, .9); }
 @keyframes vcrm-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
 .vcrm .insp-body > :not(.insp-head) { margin-inline: 16px; }
-.vcrm .insp-head { display: grid; gap: 8px; justify-items: start; padding: 16px; border-bottom: 1px solid var(--rule); background: var(--t-match); border-radius: var(--r) var(--r) 0 0; }
-.vcrm .insp-head.differs { background: var(--t-differs); }
-.vcrm .insp-head.customer, .vcrm .insp-head.tfs { background: var(--t-orphan); }
-.vcrm .insp-head.exception { background: var(--t-warn); }
+.vcrm .insp-head { display: grid; gap: 8px; justify-items: start; padding: 16px; border-bottom: 1px solid var(--rule); }
 .vcrm .insp-head h2 { margin: 0; font: 800 19px/1.3 var(--ui); }
 .vcrm .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
-.vcrm .fieldcmp { display: grid; gap: 6px; }
+.vcrm .fieldcmp { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--rule); }
 .vcrm .fieldcmp h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
 .vcrm .ai-box { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--rule); }
 .vcrm .ai-box h3 { margin: 0; font-size: 14px; font-weight: 800; }
@@ -217,25 +240,142 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .confirm-dialog p { margin: 0 0 10px; }
 .vcrm .confirm-dialog .confirm-list { margin-bottom: 12px; }
 .vcrm .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.vcrm .qp { display: grid; gap: 4px; }
+.vcrm .qp-box { position: relative; display: flex; }
+.vcrm .qp-box input { flex: 1; padding-right: 34px; }
+.vcrm .qp-toggle { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; border: 0; background: transparent; color: var(--ink-2); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.vcrm .qp-toggle:hover { background: var(--surface-2); }
+.vcrm .qp-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgb(16 24 40 / .14); }
+.vcrm .qp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.vcrm .qp-list li.active { background: var(--select); }
+.vcrm .qp-folder { grid-column: 1; font-size: 11.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcrm .qp-name { grid-column: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcrm .qp-list .tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.vcrm .qp-list li.qp-note { display: block; cursor: default; color: var(--ink-2); font-size: 12.5px; }
+.vcrm .col-check { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.vcrm .col-check li { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); }
+.vcrm .col-check li.key { border-color: var(--brand); color: var(--accent-ink); font-weight: 700; background: var(--select); }
 .vcrm .exc-block { display: grid; gap: 8px; }
 .vcrm .pair-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; padding: 0 2px; }
 .vcrm .pair-value select { height: 30px; max-width: 200px; }
-.vcrm .group-head { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+.vcrm .group-head { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+/* Buttons carry a long and a short label; the short one shows where the summary bar is narrow (U5). */
+.vcrm .lbl-short { display: none; }
 .vcrm .note { font-size: 12px; color: var(--ink-2); margin: 0; }
 
+@media (max-width: 1279px) {
+  /* E1: only the work item number in the TFS column, so the ledger fits without sideways scrolling. */
+  .vcrm .c.tfs { flex: 0 0 96px; }
+  .vcrm .c.tfs .alt { display: none; }
+  .vcrm .grid { min-width: 0; }
+}
 @media (max-width: 1180px) {
-  .vcrm .summary { gap: 10px 20px; }
-  .vcrm .src { max-width: 210px; }
+  .vcrm .summary { gap: 10px 16px; }
+  .vcrm .src { max-width: 190px; }
   .vcrm .sum-beam { flex-basis: 100px; }
+  .vcrm .lbl-long { display: none; }
+  .vcrm .lbl-short { display: inline; }
   .vcrm .field-filter > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .vcrm .field-filter select { width: 170px; }
-  .vcrm .search input { width: 180px; }
+  .vcrm .field-filter select { width: 160px; }
+  .vcrm .seg button { padding: 5px 9px; }
+  .vcrm .search input { width: 150px; }
 }
 @media (max-width: 1023px) {
   .vcrm .work { grid-template-columns: 1fr; grid-template-rows: 60vh auto; gap: 10px; flex: none; }
   .vcrm .results { flex: none; }
   .vcrm [role="separator"] { display: none; }
 }
+/* ---- Interaction preview (?fx=1): hover, press and fluid feedback. Reduced motion turns it off (below). ---- */
+/* Timing tokens (fx/motion.ts mirrors them): press 100 ms, hover 180 ms, entrances and size changes 340 ms with a soft deceleration; exits quicker than entrances. */
+.vcrm.fx {
+  --fx-t1: 100ms; --fx-t2: 180ms; --fx-t3: 220ms; --fx-t4: 340ms; --fx-t5: 450ms;
+  --fx-std: cubic-bezier(.4, 0, .2, 1); --fx-in: cubic-bezier(.22, 1, .36, 1); --fx-out: cubic-bezier(.4, 0, 1, 1);
+  transition: background-color var(--fx-t4) var(--fx-std), color var(--fx-t4) var(--fx-std);
+}
+.vcrm.fx .panel, .vcrm.fx .summary, .vcrm.fx .step, .vcrm.fx .seg { transition: background-color var(--fx-t4) var(--fx-std), border-color var(--fx-t3) var(--fx-std), box-shadow var(--fx-t3) var(--fx-std); }
+/* Buttons lift on hover and dip on press; the press is quicker than the release. */
+.vcrm.fx .btn { transition: transform var(--fx-t3) var(--fx-std), box-shadow var(--fx-t3) var(--fx-std), background-color var(--fx-t2) var(--fx-std), border-color var(--fx-t2) var(--fx-std); }
+.vcrm.fx .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 2px 6px rgb(16 24 40 / .12); }
+.vcrm.fx .btn:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: none; transition-duration: var(--fx-t1); }
+.vcrm.fx .btn.primary:hover:not(:disabled) { box-shadow: 0 3px 10px color-mix(in srgb, var(--brand) 35%, transparent); }
+/* Setup steps answer the pointer; a new mark (number, check, !) checks in with a small pop. */
+.vcrm.fx .step:hover { border-color: var(--edge); box-shadow: 0 2px 10px rgb(16 24 40 / .08); }
+.vcrm.fx .step-mark { animation: fx-pop var(--fx-t4) var(--fx-in); }
+@keyframes fx-pop { 0% { transform: scale(.5); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+.vcrm.fx .drop { transition: transform var(--fx-t3) var(--fx-std), border-color var(--fx-t2) var(--fx-std), background-color var(--fx-t2) var(--fx-std); }
+.vcrm.fx .drop:hover { transform: translateY(-1px); }
+.vcrm.fx .drop.over { transform: scale(1.01); border-style: solid; }
+/* Filters: the pressed background glides (FLIP in Ledger.tsx); a press dips. */
+.vcrm.fx .seg button { position: relative; transition: color var(--fx-t2) var(--fx-std), transform var(--fx-t2) var(--fx-std); }
+.vcrm.fx .seg button:active { transform: scale(.96); transition-duration: var(--fx-t1); }
+.vcrm.fx .seg button[aria-pressed="true"] { background: none; box-shadow: none; }
+.vcrm.fx .fx-seg-bg { position: absolute; inset: 0; transform-origin: left center; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); z-index: 0; }
+.vcrm.fx .seg button > :not(.fx-seg-bg) { position: relative; z-index: 1; }
+/* Rows: a color change only (rows never move). Hover comes in fast; the selection color is instant. */
+.vcrm.fx .drow { transition: background-color var(--fx-t2) var(--fx-std); }
+.vcrm.fx .drow[aria-selected="true"] { transition-duration: 0ms; }
+.vcrm.fx .drow:active { background: var(--select); }
+/* Lists and fields highlight under the pointer. */
+.vcrm.fx .qp-list li { transition: background-color var(--fx-t2) var(--fx-std); }
+.vcrm.fx .fieldcmp { transition: background-color var(--fx-t3) var(--fx-std), box-shadow var(--fx-t3) var(--fx-std); border-radius: var(--r-sm); }
+.vcrm.fx .fieldcmp:hover { background: var(--surface-2); box-shadow: 0 0 0 6px var(--surface-2); }
+.vcrm.fx select, .vcrm.fx input { transition: border-color var(--fx-t2) var(--fx-std); }
+.vcrm.fx select:hover, .vcrm.fx input:hover { border-color: var(--edge); }
+.vcrm.fx :focus-visible { transition: outline-offset var(--fx-t2) var(--fx-std); }
+/* Checkboxes tick with a small pop. */
+.vcrm.fx input[type="checkbox"]:checked { animation: fx-tick var(--fx-t4) var(--fx-in); }
+@keyframes fx-tick { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+/* The confirmation rises; its backdrop fades. */
+.vcrm.fx .confirm-dialog[open] { animation: fx-rise var(--fx-t4) var(--fx-in); }
+.vcrm.fx .confirm-dialog[open]::backdrop { animation: fx-fade var(--fx-t4) var(--fx-in); }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+/* New content inside a step fades in while the step eases to its new height (useSmoothHeight). */
+.vcrm.fx .step-body > :not(h2) { animation: fx-in var(--fx-t4) var(--fx-in) backwards; }
+/* Notices above the results fade in. */
+.vcrm.fx .results > .callout { animation: fx-in var(--fx-t4) var(--fx-in) backwards; }
+@keyframes fx-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* The inspector cross-fades as a whole on a new selection; at once when moving fast with the arrow keys. */
+.vcrm.fx .insp-body { animation: fx-fade var(--fx-t3) var(--fx-in); }
+.vcrm.fx .insp-body.quick { animation: none; }
+/* The beam grows into place. */
+.vcrm.fx .beam span { transition: flex-grow var(--fx-t5) var(--fx-std); }
+/* The update bar fills smoothly. */
+.vcrm.fx .callout .bar > span { transition: width var(--fx-t5) var(--fx-std); }
+/* Loading (polish B): an inline spinner, a moving bar, the first-load skeleton. Transforms only, so they keep moving while the page computes. */
+.vcrm .fx-spin { display: inline-block; flex: none; vertical-align: -2px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 22%, transparent); border-top-color: currentColor; animation: fx-spin 700ms linear infinite, fx-fade var(--fx-t3, 150ms) var(--fx-in, ease-out); }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+.vcrm .btn .fx-spin { margin-right: 6px; }
+.vcrm .fx-working { display: block; position: relative; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--brand) 15%, transparent); border-radius: 2px; }
+.vcrm .fx-working > span { position: absolute; inset: 0; width: 35%; background: var(--brand); border-radius: 2px; animation: fx-working 1.2s var(--fx-std, ease) infinite; }
+@keyframes fx-working { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.vcrm.fx-skel-page { min-height: 100%; }
+.vcrm .fx-skel-bar { display: flex; gap: 14px; align-items: center; height: 37px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+.vcrm .fx-skel-head { display: grid; gap: 10px; }
+.vcrm .fx-skel-steps { display: grid; gap: 12px; }
+.vcrm .fx-skel-step { display: grid; grid-template-columns: 32px 1fr; gap: 14px; padding: 18px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); }
+.vcrm .fx-skel-step > div { display: grid; gap: 12px; padding-top: 4px; }
+.vcrm .fx-skel { position: relative; display: block; height: 12px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.vcrm .fx-skel.round { width: 28px; height: 28px; border-radius: 50%; }
+.vcrm .fx-skel-bar .fx-skel { height: 10px; }
+.vcrm .fx-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--canvas) 70%, transparent), transparent); transform: translateX(-100%); animation: fx-shimmer 1.4s ease-in-out infinite; }
+@keyframes fx-shimmer { to { transform: translateX(100%); } }
+.vcrm .fx-skel-text { margin: 0; color: var(--ink-2); }
+.vcrm .qp-box { position: relative; }
+.vcrm .qp-box > .fx-spin { position: absolute; right: 10px; top: 50%; margin-top: -6px; color: var(--ink-2); z-index: 1; }
+.vcrm .matrix { position: relative; }
+.vcrm .matrix > .fx-working { position: absolute; top: 0; left: 0; right: 0; z-index: 3; border-radius: var(--r) var(--r) 0 0; }
+.vcrm #project-fields .fx-spin, .vcrm #saved-loading .fx-spin, .vcrm .ai-busy .fx-spin { margin-right: 4px; color: var(--ink-2); }
+.vcrm .callout > .fx-spin { margin-top: 3px; color: var(--brand); }
+/* Toasts: bottom right, above everything. */
+.fx-toasts { position: fixed; right: 20px; bottom: 20px; z-index: 1000; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
+.fx-toast { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 8px; background: var(--ink, #1c2024); color: var(--canvas, #fff); font: 600 13px/1.4 Manrope, "Segoe UI", sans-serif; box-shadow: 0 8px 24px rgb(0 0 0 / .22); pointer-events: auto; }
+.vcrm .fx-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
 @media (prefers-reduced-motion: reduce) {
   .vcrm *, .vcrm *::before, .vcrm *::after { transition: none !important; animation: none !important; }
+  /* The fx lift and press only; rows keep their positioning transform. */
+  .vcrm.fx .btn, .vcrm.fx .drop, .vcrm.fx .seg button, .vcrm.fx .step-mark { transform: none !important; }
+  /* The moving parts of loading go; the text beside them stays. */
+  .vcrm .fx-spin, .vcrm .fx-working, .vcrm .fx-skel::after { display: none; }
 }

@@ -3,7 +3,8 @@
 // user applies it or not. The Open WebUI key stays in this component's memory.
 import { useEffect, useRef, useState } from 'react';
 import type { SheetGrid, StudyField } from '@vcrm-sync/shared';
-import { listModels, runStudy, type StudyResult } from './aiStudy';
+import { listModels, relayHasAi, runStudy, type StudyResult } from './aiStudy';
+import { Spinner } from '../fx/busy';
 
 export function AiStudyPanel({ relayUrl, grid, fields, idField, onApply }: { relayUrl: string; grid: SheetGrid; fields: StudyField[]; idField: string; onApply: (r: StudyResult) => void }) {
   const [key, setKey] = useState('');
@@ -14,6 +15,14 @@ export function AiStudyPanel({ relayUrl, grid, fields, idField, onApply }: { rel
   const [error, setError] = useState('');
   const [result, setResult] = useState<StudyResult | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const [available, setAvailable] = useState<boolean | 'unknown' | null>(null);
+  useEffect(() => {
+    let live = true;
+    void relayHasAi(relayUrl).then((a) => live && setAvailable(a));
+    return () => {
+      live = false;
+    };
+  }, [relayUrl]);
   const session = { relayUrl, key: key.trim() };
   const label = (f: string) => fields.find((x) => x.referenceName === f)?.name ?? f;
 
@@ -54,6 +63,14 @@ export function AiStudyPanel({ relayUrl, grid, fields, idField, onApply }: { rel
     }
   }
 
+  if (available === null) return null; // asking the relay; nothing to show yet
+  if (available === false) {
+    return (
+      <p className="muted" id="ai-off">
+        AI layout reading is not available here: this relay has no Open WebUI address. Pair the columns below yourself.
+      </p>
+    );
+  }
   return (
     <section className="ai-box" aria-labelledby="ai-title">
       <h3 id="ai-title">Ask AI to read the layout</h3>
@@ -77,8 +94,8 @@ export function AiStudyPanel({ relayUrl, grid, fields, idField, onApply }: { rel
         )}
       </div>
       {busy && (
-        <p className="muted" role="status">
-          {busy.what}… {elapsed} s{' '}
+        <p className="muted ai-busy" role="status">
+          <Spinner size={12} /> {busy.what}… {elapsed} s{' '}
           {abort.current && busy.what.startsWith('Asking') && <button type="button" className="btn small" onClick={() => abort.current?.abort()}>Cancel</button>}
         </p>
       )}

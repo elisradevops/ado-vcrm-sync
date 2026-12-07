@@ -1,7 +1,7 @@
 // The AI study client (task 5, DEC-083): what goes to the relay, and plain
 // messages when Open WebUI or the relay refuses.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { explainLlmError, runStudy } from './aiStudy';
+import { explainLlmError, relayHasAi, runStudy } from './aiStudy';
 import { readWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -38,5 +38,18 @@ describe('explainLlmError', () => {
     expect(explainLlmError(400, '{"error":"model_not_allowed","model":"x"}')).toMatch(/not allowed here/);
     expect(explainLlmError(504, '{"error":"openwebui_timeout"}')).toMatch(/took too long/);
     expect(explainLlmError(429, '')).toMatch(/limiting requests/);
+  });
+});
+
+describe('relayHasAi', () => {
+  it('asks the relay status route: not set up, set up, or unknown', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ configured: false }));
+    expect(await relayHasAi('https://relay')).toBe(false);
+    vi.stubGlobal('fetch', async () => Response.json({ configured: true }));
+    expect(await relayHasAi('https://relay')).toBe(true);
+    vi.stubGlobal('fetch', async () => new Response('Not found', { status: 404 })); // an older relay
+    expect(await relayHasAi('https://relay')).toBe('unknown');
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    expect(await relayHasAi('https://relay')).toBe('unknown');
   });
 });

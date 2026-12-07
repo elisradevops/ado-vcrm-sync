@@ -31,6 +31,13 @@ describe('retrieveQuery', () => {
     expect(out.unread).toEqual([]);
   });
 
+  it('reports progress: the total once known, then the count read after each batch', async () => {
+    const ado = fakeAdo([definition, flat([1, 2, 3, 4, 5]), batchOf((id) => id !== 4)]);
+    const seen: [number, number][] = [];
+    await retrieveQuery({ ado, queryRef: 'q', batchSize: 2, onProgress: (read, total) => seen.push([read, total]) });
+    expect(seen).toEqual([[0, 5], [2, 5], [4, 5], [5, 5]]);
+  });
+
   it('asks for System.Id, the query columns and the extra fields, once each', async () => {
     let asked: string[] = [];
     const ado = fakeAdo([definition, flat([1]), [/^POST _apis\/wit\/workitemsbatch/, (b) => ((asked = (b as { fields: string[] }).fields), { value: [record(1)] })]]);

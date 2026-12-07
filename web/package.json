@@ -20,6 +20,7 @@
     "azure-devops-extension-api": "^5.273.0",
     "azure-devops-extension-sdk": "^4.0.0",
     "fflate": "0.8.4",
+    "motion": "15.0.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

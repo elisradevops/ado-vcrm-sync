@@ -7,6 +7,7 @@ import {
   mapValue,
   resolveFieldDomain,
   splitMulti,
+  suggestPairs,
   type AdoFieldDefinition,
   type CustomerRow,
   type FieldSpec,
@@ -231,7 +232,8 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         note: [pairNote(fr?.outcome, c?.values[s.field], s), ...(fr?.rules.map((r) => RULE_NOTES[r] ?? r) ?? [])].filter(Boolean).join(' '),
         html: s.kind === 'html',
         customer: c ? (c.values[s.field] ?? '') : null,
-        tfs: t ? (t.values[s.field] ?? '') : null,
+        // E2: multi-values show "A; B", so a narrow column breaks between values, not inside one. Display only.
+        tfs: t ? (s.kind === 'multi' ? (t.values[s.field] ?? '').replace(/\s*;\s*/g, '; ') : (t.values[s.field] ?? '')) : null,
         parts: fr?.outcome === 'differs' && c && t && (s.kind === 'single' || s.kind === 'multi') ? choiceDiff(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
       };
     });
@@ -266,6 +268,16 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
 export function columnsNotCompared(columns: ColumnInfo[], pairedFields: string[], idField: string): ColumnInfo[] {
   const skip = new Set(['System.Id', 'System.WorkItemType', idField, ...pairedFields]);
   return columns.filter((c) => !skip.has(c.referenceName));
+}
+
+/**
+ * Customer columns left unpaired whose name matches a project field that is
+ * not one of the query's columns: the fields to add to the query to compare
+ * them (only the query's columns can be paired).
+ */
+export function fieldsToAddToQuery(unpairedHeaders: string[], projectFields: { referenceName: string; name: string }[], queryColumns: { referenceName: string }[]): { header: string; field: string; name: string }[] {
+  const notInQuery = projectFields.filter((f) => !queryColumns.some((c) => c.referenceName === f.referenceName) && !['System.Id', 'System.Rev', 'System.WorkItemType', 'System.TeamProject'].includes(f.referenceName));
+  return suggestPairs(unpairedHeaders, notInQuery).map((p) => ({ header: p.header, field: p.field, name: notInQuery.find((f) => f.referenceName === p.field)!.name }));
 }
 
 /** The run note for those columns, so they are reported rather than silently ignored. */

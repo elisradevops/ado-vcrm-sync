@@ -36,6 +36,21 @@ async function call<T>(s: LlmSession, path: string, init: RequestInit = {}): Pro
   return JSON.parse(text) as T;
 }
 
+/**
+ * Whether the relay has AI set up, from its keyless status route. An older
+ * relay without the route, or no answer, is unknown, and the panel is offered.
+ */
+export async function relayHasAi(relayUrl: string): Promise<boolean | 'unknown'> {
+  try {
+    const res = await fetch(url({ relayUrl, key: '' }, 'status'));
+    if (!res.ok) return 'unknown';
+    const body = (await res.json()) as { configured?: unknown };
+    return typeof body.configured === 'boolean' ? body.configured : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export async function listModels(s: LlmSession): Promise<string[]> {
   const r = await call<{ data?: { id: string }[] }>(s, 'models');
   return (r.data ?? []).map((m) => m.id).sort();

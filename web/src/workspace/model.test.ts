@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, fieldsToAddToQuery, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -101,6 +101,14 @@ describe('toView', () => {
     const e = labelled.rows.find((r) => r.key === 'FAL-4.1')!.exceptions.find((x) => x.kind === 'value-not-in-dictionary')!;
     expect(e.detail).toMatch(/Sim has no pair in the dictionary for Verification Method\.$/);
     expect(e.field).toBe('Custom.VerificationMethod');
+  });
+  it('names the project fields to add to the query for unpaired customer columns', () => {
+    const project = [{ referenceName: 'System.Title', name: 'Title' }, { referenceName: 'Microsoft.VSTS.CMMI.RequirementType', name: 'Requirement Type' }, { referenceName: 'Microsoft.VSTS.Common.Priority', name: 'Priority' }, { referenceName: 'System.Rev', name: 'Rev' }];
+    const query = [{ referenceName: 'System.Id' }, { referenceName: 'System.Title' }];
+    expect(fieldsToAddToQuery(['Requirement Type', 'Priority', 'Requirement Text', 'Rev'], project, query)).toEqual([
+      { header: 'Requirement Type', field: 'Microsoft.VSTS.CMMI.RequirementType', name: 'Requirement Type' },
+      { header: 'Priority', field: 'Microsoft.VSTS.Common.Priority', name: 'Priority' },
+    ]);
   });
   it('reports query columns that no customer column is paired with', () => {
     const cols = columnsNotCompared(columns, ['System.Title', 'Custom.TestPhase'], 'Custom.CustomerID');

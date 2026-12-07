@@ -25,11 +25,15 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900 } =
   p.on('pageerror', (e) => p.errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && p.errors.push(m.text()));
   await p.goto('http://localhost:5175/');
-  await p.getByLabel('Relay URL').fill('http://localhost:8787');
-  await p.getByLabel('Collection URL').fill('http://localhost:8090/DefaultCollection');
-  await p.getByLabel('Project').fill('Falcon');
+  await p.getByLabel('Personal access token').waitFor(); // after the remembered-sign-in check
+  if (await p.getByLabel('Relay URL').count()) await p.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787');
+  await p.getByLabel('Collection or organization URL').fill('http://localhost:8090/DefaultCollection');
   await p.getByLabel('Personal access token').fill('stub-pat');
-  await p.getByRole('button', { name: /connect|sign in/i }).click();
+  await p.getByRole('button', { name: /connect/i }).click();
+  // Then the project, from the ones the token can see (as in DocGen).
+  await p.getByRole('combobox', { name: 'Project' }).fill('Falc');
+  await p.getByRole('option', { name: 'Falcon' }).click();
+  await p.getByRole('button', { name: 'Open project' }).click();
   await p.waitForSelector('#query-ref');
   return p;
 }
@@ -81,6 +85,7 @@ const axe = async (p, label) => {
   ok('An empty file is refused with a plain message', ferr === "empty.xlsx is empty. Choose the customer's VCRM file.", ferr);
   await fillSetup(p, QUERY_LINK);
   ok('The query can be given as a link copied from the browser', (await p.locator('#query-status').textContent()).startsWith('VCRM Falcon'));
+  ok('Unpaired customer columns explain that only the query\'s columns can be paired', (await p.locator('#add-columns').textContent()).includes("Only the query's columns can be paired"));
   ok('Setup names query columns no customer column is paired with', (await p.locator('.step').filter({ has: p.locator('h2', { hasText: /^Columns$/ }) }).textContent()).includes('Not compared, no customer column paired: Description.'));
   ok('Query read: work items and the Customer ID field', (await p.locator('#id-field').inputValue()) === 'Custom.CustomerID', await p.locator('#query-status').textContent());
   ok('Header row suggested under the title banner', (await p.inputValue('#header-row')) === '3');
@@ -193,17 +198,18 @@ const axe = async (p, label) => {
   ok('TFS got TFS values (HTML, dictionary, ";") and a history note naming the file', w14.fields['System.Description'] === '<p>The system shall store the last 200 events in memory within 5 seconds.</p>' && w16.fields['Custom.TestPhase'] === 'Qualification;Acceptance' && h14[0]?.includes('falcon-rev-c.xlsx'), `${w16.fields['Custom.TestPhase']} | ${h14[0]}`);
   await p.screenshot({ path: `${OUT}/update-results.png` });
   await axe(p, 'update results');
-  await p.getByRole('button', { name: 'Compare again' }).click();
+  // U6: no "Compare again" click: the app reads TFS again by itself after the update.
   // Matching rows sort to the bottom of the (virtualized) ledger, so read the counts and search for the rows.
   await p.waitForFunction(() => document.querySelector('[data-filter="differs"] .cnt')?.textContent.trim() === '1');
   await p.fill('#q', 'FAL-2.1');
   const after21 = await p.locator('[data-key="FAL-2.1"] .pill').textContent();
   await p.fill('#q', 'FAL-2.4');
   const after24 = await p.locator('[data-key="FAL-2.4"] .pill').textContent();
+  const tag24 = await p.locator('[data-key="FAL-2.4"] .warn-tag').count();
   await p.fill('#q', '');
-  ok('Compare again reads TFS anew: updated items match, the refused one still differs', after21 === 'Matches' && after24 === 'Differs', `FAL-2.1 ${after21}, FAL-2.4 ${after24}`);
+  ok('After the update TFS is read again by itself: updated items match, the refused one still differs and keeps "Not updated"', after21 === 'Matches' && after24 === 'Differs' && tag24 === 1, `FAL-2.1 ${after21}, FAL-2.4 ${after24}, tag ${tag24}`);
   await p.getByRole('button', { name: 'Change setup' }).click();
-  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === QUERY_LINK && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   // Expected: the 409 from the update refused on purpose (FAL-2.4 changed behind our back).
   p.errors = p.errors.filter((e) => !e.includes('status of 409'));
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
@@ -216,13 +222,13 @@ const axe = async (p, label) => {
   ok('A save over someone else\'s newer save is refused, not overwritten', (await p.locator('#save-note').textContent()).includes('changed by someone else'));
   await p.getByRole('button', { name: 'Save mine anyway' }).click();
   await p.waitForFunction(() => document.getElementById('save-note')?.textContent.includes('Setup saved'));
-  ok('"Save mine anyway" saves over it knowingly', (await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json()).queryRef === QUERY_LINK);
+  ok('"Save mine anyway" saves over it knowingly', (await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json()).queryRef === 'Shared Queries/VCRM Falcon');
   await p.context().close();
 
   // A new session loads the saved setup: query, column pairs and value pairs come back without choosing them again.
   const n2 = await setUp(browser);
   await n2.waitForSelector('#saved-status');
-  ok('A new session loads the saved setup', (await n2.locator('#saved-status').textContent()).startsWith('Loaded the saved setup for Falcon') && (await n2.inputValue('#query-ref')) === QUERY_LINK);
+  ok('A new session loads the saved setup', (await n2.locator('#saved-status').textContent()).startsWith('Loaded the saved setup for Falcon') && (await n2.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon');
   await n2.getByRole('button', { name: 'Read the query' }).click();
   await n2.waitForSelector('#id-field');
   await n2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
@@ -230,6 +236,69 @@ const axe = async (p, label) => {
   const restored = { req: await n2.inputValue('[id="pair-Requirement"]'), t: await n2.inputValue('[id="val-Custom.VerificationMethod-T"]'), qt: await n2.inputValue('[id="val-Custom.TestPhase-QT"]') };
   ok('Saved column pairs and value pairs are applied to the file', restored.req === 'System.Description' && restored.t === expected.dictionary['Custom.VerificationMethod'].T && restored.qt === expected.dictionary['Custom.TestPhase'].QT, JSON.stringify(restored));
   await n2.context().close();
+
+  // Sign-in as in DocGen: URL and token first, then the project; the project can be switched later.
+  const sp = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await sp.goto('http://localhost:5175/');
+  await sp.getByLabel('Personal access token').waitFor();
+  if (await sp.getByLabel('Relay URL').count()) await sp.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787');
+  await sp.getByLabel('Collection or organization URL').fill('http://localhost:8090/DefaultCollection');
+  await sp.getByLabel('Personal access token').fill('stub-pat');
+  await sp.getByRole('button', { name: /connect/i }).click();
+  await sp.getByRole('combobox', { name: 'Project' }).waitFor();
+  ok('After URL and token, the projects the token can see are offered', (await sp.textContent('main, body')).includes('2 projects available'));
+  await axe(sp, 'project step');
+  await sp.getByRole('combobox', { name: 'Project' }).fill('Falc');
+  await sp.getByRole('option', { name: 'Falcon' }).click();
+  await sp.getByRole('button', { name: 'Open project' }).click();
+  await sp.waitForSelector('#query-ref');
+  // As in DocGen: the project's fields are checked and its queries offered in a searchable list.
+  await sp.waitForFunction(() => /Customer ID field in Falcon/.test(document.getElementById('project-fields')?.textContent ?? ''));
+  ok('The project\'s Customer ID field is found before any query is read', (await sp.locator('#project-fields').textContent()).includes('Customer ID field in Falcon: Customer ID (Custom.CustomerID).'));
+  await sp.fill('#query-ref', ''); // the saved setup may have filled it
+  await sp.locator('#query-ref').click();
+  await sp.waitForSelector('#query-list [role="option"]');
+  const listed = await sp.locator('#query-list [role="option"]').allTextContents();
+  ok('The picker lists the project\'s queries, deep folders included, with their type', listed.some((t) => t.includes('Shared Queries') && t.includes('VCRM Falcon') && t.includes('Flat list')) && listed.some((t) => t.includes('Probe / Deep') && t.includes('Tree')), listed.join(' | '));
+  await axe(sp, 'query picker open');
+  await sp.screenshot({ path: `${OUT}/query-picker.png` });
+  await sp.keyboard.type('falcon');
+  await sp.keyboard.press('Enter');
+  await sp.waitForSelector('#query-status');
+  ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await sp.locator('.col-check li.key').textContent()).startsWith('✓ Customer ID'));
+  // DEC-086: the sign-in is remembered (encrypted, 30 days), with the last project per organization.
+  await sp.reload();
+  await sp.waitForSelector('#query-ref');
+  ok('A reload goes straight back to the last project, signed in', (await sp.inputValue('#project-choice')) === 'Falcon');
+  const stored = await sp.evaluate(() => JSON.stringify({ ...localStorage }));
+  ok('The token is not stored readable', stored.includes('vcrm-sync:session') && !stored.includes('stub-pat'));
+  await sp.evaluate(() => { const k = 'vcrm-sync:session'; const e = JSON.parse(localStorage.getItem(k)); e.expiresAt = Date.now() - 1; localStorage.setItem(k, JSON.stringify(e)); });
+  await sp.reload();
+  await sp.waitForSelector('text=has expired');
+  ok('An expired sign-in lands on sign-in with the reason, the URL filled in', (await sp.getByLabel('Collection or organization URL').inputValue()) === 'http://localhost:8090/DefaultCollection');
+  if (await sp.getByLabel('Relay URL').count()) await sp.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787'); // dev only: deployments configure it
+  await sp.getByLabel('Personal access token').fill('stub-pat');
+  await sp.getByRole('button', { name: /connect/i }).click();
+  await sp.getByRole('combobox', { name: 'Project' }).fill('Falc');
+  await sp.getByRole('option', { name: 'Falcon' }).click();
+  await sp.getByRole('button', { name: 'Open project' }).click();
+  await sp.waitForSelector('#query-ref');
+  await sp.fill('#query-ref', 'typed in Falcon');
+  await sp.selectOption('#project-choice', 'Empty example');
+  await sp.waitForFunction(() => document.querySelector('#query-ref')?.value === '');
+  ok('Switching the project opens a fresh workspace without signing in again', (await sp.inputValue('#project-choice')) === 'Empty example');
+  await sp.reload();
+  await sp.waitForSelector('#project-choice');
+  ok('The switched project is the one remembered', (await sp.inputValue('#project-choice')) === 'Empty example');
+  await sp.getByRole('button', { name: /account menu/ }).click();
+  ok('The account menu opens from the header', await sp.locator('#account-menu').evaluate((e) => e.matches(':popover-open')));
+  await sp.getByRole('button', { name: 'Sign out' }).click();
+  await sp.waitForSelector('text=Signed out');
+  ok('Sign out removes the saved sign-in', await sp.evaluate(() => localStorage.getItem('vcrm-sync:session') === null));
+  await sp.reload();
+  await sp.getByLabel('Personal access token').waitFor({ timeout: 10000 }).catch(() => undefined);
+  ok('After sign out, a reload asks to sign in', (await sp.getByLabel('Personal access token').count()) === 1);
+  await sp.context().close();
 
   // AI structure detection (task 5, DEC-083) against the stub's fake Open WebUI, on a clean saved setup.
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
