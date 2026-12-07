@@ -45,6 +45,9 @@ const INSP_MAX = 720;
 const ORDER: ViewStatus[] = ['differs', 'customer', 'tfs', 'exception', 'matches'];
 const NO_OUTCOMES: Record<string, UpdateOutcome> = {};
 const fmt = (n: number) => n.toLocaleString('en-US');
+/** The work items a run note is about, named on screen (task 7); the report lists them all. */
+const workItemList = (ids?: number[]) =>
+  !ids?.length ? '' : ` ${ids.length === 1 ? 'Work item' : 'Work items'} ${ids.slice(0, 20).join(', ')}${ids.length > 20 ? `, and ${fmt(ids.length - 20)} more (all in the Excel report)` : ''}.`;
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 /** Pairing a customer value from the inspector (task 9): the TFS values each field allows, and what to do with a new pair. */
@@ -192,7 +195,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
           <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.</span>
         </p>
       )}
-      {view.runNotes.map((n, i) => <p key={i} className="callout info"><b aria-hidden="true">i</b> <span>{n.detail}</span></p>)}
+      {view.runNotes.map((n, i) => <p key={i} className="callout info"><b aria-hidden="true">i</b> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
 
       <div className="filters">
         <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>

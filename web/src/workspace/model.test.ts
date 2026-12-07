@@ -34,6 +34,9 @@ describe('buildFieldSpecs', () => {
     expect(by('Custom.VerificationMethod')).toMatchObject({ kind: 'single', allowedValues: ado.allowedValues['Custom.VerificationMethod'] });
     expect(by('Custom.TestPhase').kind).toBe('multi');
   });
+  it('carries the query column\'s name, so messages name the field as the user sees it', () => {
+    expect(by('Custom.VerificationMethod').label).toBe(columns.find((c) => c.referenceName === 'Custom.VerificationMethod')!.name);
+  });
   it('a suggested picklist accepts any value (F-3); an enforced one does not', () => {
     expect(by('Custom.TestPhase').openValues).toBe(true);
     expect(by('Custom.VerificationMethod').openValues).toBe(false);

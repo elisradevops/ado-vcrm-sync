@@ -14,6 +14,8 @@ export interface FieldSpec extends ValueMapping {
   kind: FieldKind;
   /** The requirement title, used to flag a reused ID (DEC-045). */
   isTitle?: boolean;
+  /** The field's display name (the query column's name), used in messages; the reference name when absent. */
+  label?: string;
 }
 
 export interface CustomerRow {
@@ -142,10 +144,10 @@ export function compareRun(input: RunInput): RunOutput {
   for (const spec of input.fields) {
     if (input.customer.length && input.customer.every((r) => isEmpty(r.values[spec.field]))) {
       skipped.set(spec.field, ['N-11']);
-      exceptions.push({ kind: 'column-not-compared', scope: 'run', field: spec.field, detail: `The column for ${spec.field} is empty in the whole file, so it was not compared.` });
+      exceptions.push({ kind: 'column-not-compared', scope: 'run', field: spec.field, detail: `The column for ${spec.label ?? spec.field} is empty in the whole file, so it was not compared.` });
     } else if (input.availableFields && !input.availableFields.includes(spec.field)) {
       skipped.set(spec.field, []);
-      exceptions.push({ kind: 'profile-out-of-date', scope: 'run', field: spec.field, detail: `${spec.field} is not among the query's columns. The saved settings may be out of date, so it was not compared.` });
+      exceptions.push({ kind: 'profile-out-of-date', scope: 'run', field: spec.field, detail: `${spec.label ?? spec.field} is not among the query's columns. The saved settings may be out of date, so it was not compared.` });
     }
   }
 
@@ -207,15 +209,15 @@ export function compareRun(input: RunInput): RunOutput {
       const where = { rows: [row.row], tfsIds: [item.id], field: spec.field };
       if (row.noValue?.includes(spec.field)) {
         // DEC-050: the file was saved without recalculating; there is no value to compare, not an empty one.
-        exceptions.push({ kind: 'formula-without-value', scope: 'row', ...where, detail: `Row ${row.row}: the cell for ${spec.field} is a formula with no saved result, so it was not compared. Recalculate and save the file in Excel to compare it.` });
+        exceptions.push({ kind: 'formula-without-value', scope: 'row', ...where, detail: `Row ${row.row}: the cell for ${spec.label ?? spec.field} is a formula with no saved result, so it was not compared. Recalculate and save the file in Excel to compare it.` });
         return { field: spec.field, outcome: 'not-compared' as const, rules: [], customer: c, tfs: t };
       }
       const f = compareField(spec, c, t);
       if (f.unpaired.length) {
-        rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.field}.` });
+        rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.label ?? spec.field}.` });
       }
       if (f.notAllowed.length) {
-        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: the dictionary pairs a value with ${f.notAllowed.join(', ')}, which ${spec.field} does not allow in TFS.` });
+        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: the dictionary pairs a value with ${f.notAllowed.join(', ')}, which ${spec.label ?? spec.field} does not allow in TFS.` });
       }
       if (spec.isTitle && f.outcome === 'differs' && !isEmpty(c) && !isEmpty(t) && !shareWord(c, t)) {
         rowExceptions.push({ kind: 'same-id-different-requirement', scope: 'row', rows: [row.row], tfsIds: [item.id], detail: `Row ${row.row} and work item ${item.id} share Customer ID ${row.id} but their titles have no word in common. Check that they are the same requirement.` });

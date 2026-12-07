@@ -92,6 +92,13 @@ describe('compareRun: row-level exceptions', () => {
     const out = compareRun(input({ customer: [cust(4, 'SYS-1', { 'Custom.Method': 'Sim' })] }));
     expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-in-dictionary', field: 'Custom.Method', values: ['Sim'] }));
   });
+  it('EXC-3 the message names the field by its label when it has one, else by its reference name', () => {
+    const labelled = fields.map((f) => (f.field === 'Custom.Method' ? { ...f, label: 'Verification Method' } : f));
+    const named = compareRun(input({ fields: labelled, customer: [cust(4, 'SYS-1', { 'Custom.Method': 'Sim' })] }));
+    expect(named.exceptions.find((e) => e.kind === 'value-not-in-dictionary')?.detail).toBe('Row 4: Sim has no pair in the dictionary for Verification Method.');
+    const bare = compareRun(input({ customer: [cust(4, 'SYS-1', { 'Custom.Method': 'Sim' })] }));
+    expect(bare.exceptions.find((e) => e.kind === 'value-not-in-dictionary')?.detail).toContain('for Custom.Method.');
+  });
   it('EXC-3 a value with no pair makes the row an exception and the field unpaired', () => {
     const out = compareRun(input({ customer: [cust(4, 'SYS-1', { 'Custom.Phase': 'QT; EMI' })], tfs: [item(1, 'SYS-1', { 'Custom.Phase': 'Qualification; EMC' })] }));
     expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-in-dictionary', field: 'Custom.Phase', values: ['EMI'] }));

@@ -37,7 +37,7 @@ export function buildFieldSpecs(columns: ColumnInfo[], pairedFields: string[], d
     const def = col?.def ?? { referenceName: field, name: col?.name ?? field, type: 'string' };
     const cls = comparisonClass(def);
     if (cls === 'excluded') continue;
-    const base = { field, isTitle: field === 'System.Title' || undefined, pairs: dictionary[field] };
+    const base = { field, label: col?.name, isTitle: field === 'System.Title' || undefined, pairs: dictionary[field] };
     if (cls === 'number') {
       specs.push({ ...base, kind: 'number' });
       continue;
