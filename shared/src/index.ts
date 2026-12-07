@@ -12,4 +12,5 @@ export * from './compare/run.js';
 export * from './vcrm/readSheet.js';
 export * from './llm/modelParams.js';
 export * from './vcrm/mapping.js';
+export * from './vcrm/suggest.js';
 export * from './study/sheetStudy.js';
