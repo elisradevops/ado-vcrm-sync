@@ -285,7 +285,7 @@ html, body, #root { height: 100%; margin: 0; }
   .vcrm .results { flex: none; }
   .vcrm [role="separator"] { display: none; }
 }
-/* ---- Interaction preview (?fx=1): hover, press and fluid feedback. Reduced motion turns it off (below). ---- */
+/* ---- Interaction layer (G-026 to G-028): hover, press and fluid feedback. Reduced motion turns it off (below). ---- */
 /* Timing tokens (fx/motion.ts mirrors them): press 100 ms, hover 180 ms, entrances and size changes 340 ms with a soft deceleration; exits quicker than entrances. */
 .vcrm.fx {
   --fx-t1: 100ms; --fx-t2: 180ms; --fx-t3: 220ms; --fx-t4: 340ms; --fx-t5: 450ms;

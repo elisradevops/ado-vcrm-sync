@@ -7,7 +7,6 @@ import { m } from 'motion/react';
 import { EASE, T } from './fx/motion';
 import { useShownBusy } from './fx/useShownBusy';
 import { BrandMark } from './brand/BrandMark';
-import { FX } from './fx/flag';
 import { Alert, Autocomplete, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import { runtimeConfig } from './runtimeConfig';
 import { connectStandalone, type ProjectRef } from './standaloneConnect';
@@ -69,7 +68,7 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
 
   return (
     <Box component="main" sx={{ p: 2, maxWidth: 560, mx: 'auto', mt: { xs: 2, sm: 8 } }}>
-      {/* Preview: the card rises in; the URL-and-token step and the project step slide. */}
+      {/* The card rises in; the URL-and-token step and the project step slide. */}
       <FxRise>
       <Card variant="outlined">
         <CardContent>
@@ -156,12 +155,10 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
 }
 
 function FxRise({ children }: { children: React.ReactNode }) {
-  if (!FX) return <>{children}</>;
   return <m.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: T.mod2, ease: EASE.enter }}>{children}</m.div>;
 }
 
 function FxSwap({ k, children }: { k: string; children: React.ReactNode }) {
-  if (!FX) return <>{children}</>;
   return (
     // The next part slides in at once; it never waits for the previous one to leave.
     <m.div key={k} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: T.mod2, ease: EASE.enter }}>{children}</m.div>

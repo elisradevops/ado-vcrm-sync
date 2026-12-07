@@ -26,7 +26,6 @@ import { ENTER, nextPaint, SPRING } from '../fx/motion';
 import { Spinner } from '../fx/busy';
 import { useShownBusy } from '../fx/useShownBusy';
 import { ToastProvider } from '../fx/fx';
-import { FX } from '../fx/flag';
 import { BrandMark } from '../brand/BrandMark';
 import { useToast } from '../fx/toast';
 import { AiStudyPanel } from '../study/AiStudyPanel';
@@ -49,7 +48,7 @@ function Step({ n, state, title, children }: { n: number; state: 'done' | 'atten
   const clip = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useSmoothHeight(clip, body);
-  // The mark is keyed by its state, so a new state checks in (a CSS pop in the preview).
+  // The mark is keyed by its state, so a new state checks in (a CSS pop).
   return (
     <li className={`step ${state}`}>
       <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
@@ -64,7 +63,7 @@ function Step({ n, state, title, children }: { n: number; state: 'done' | 'atten
 }
 
 /**
- * Preview (owner, 2026-12-07: "jumpy"): when a step's content grows or
+ * Owner, 2026-12-07 ("jumpy"): when a step's content grows or
  * shrinks (a query read, a file chosen, columns paired), the step eases to its
  * new height, so the steps below slide instead of jumping. Clipping is on only
  * while it moves (the query list must not be cut off). Reduced motion: no change.
@@ -73,7 +72,7 @@ function useSmoothHeight(clip: React.RefObject<HTMLDivElement | null>, body: Rea
   useLayoutEffect(() => {
     const outer = clip.current;
     const inner = body.current;
-    if (!FX || !outer || !inner || typeof ResizeObserver === 'undefined') return;
+    if (!outer || !inner || typeof ResizeObserver === 'undefined') return;
     let last = inner.offsetHeight;
     let timer = 0;
     const settle = () => {
@@ -111,7 +110,7 @@ function useSmoothHeight(clip: React.RefObject<HTMLDivElement | null>, body: Rea
 
 type WorkspaceProps = { ado: AdoRest; project: string; standaloneBar?: React.ReactNode; relayUrl?: string };
 
-/** The workspace, with the toast region of the interaction preview around it. */
+/** The workspace, with the toast region of the interaction layer around it. */
 export function WorkspaceApp(props: WorkspaceProps) {
   return (
     <ToastProvider>
@@ -127,7 +126,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [readProgress, setReadProgress] = useState<{ read: number; total: number } | null>(null);
   const queryShown = useShownBusy(query.busy);
   const [fileReading, setFileReading] = useState<{ name: string; now: boolean } | null>(null);
-  const fileShown = useShownBusy(!!fileReading) || (FX && !!fileReading?.now);
+  const fileShown = useShownBusy(!!fileReading) || !!fileReading?.now;
   const [comparingNow, setComparingNow] = useState(false);
   const [idField, setIdField] = useState('');
   const [file, setFile] = useState<FileState | null>(null);
@@ -260,7 +259,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     // A large workbook is parsed on this thread: say so first, and let that paint before the parse starts.
     const big = f.size > 512 * 1024;
     setFileReading({ name: f.name, now: big });
-    if (FX && big) await nextPaint();
+    if (big) await nextPaint();
     try {
       const wb = readWorkbook(await f.arrayBuffer());
       const sheet = wb.sheets[0];
@@ -310,7 +309,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
    */
   async function runCompare() {
     const heavy = (mapped?.customer.length ?? 0) + (query.data?.retrieval.items.length ?? 0) > 1000;
-    if (!FX || !heavy) return compare();
+    if (!heavy) return compare();
     setComparingNow(true);
     await nextPaint();
     try {
@@ -463,7 +462,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}>
           <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
-            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? (FX ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>{file.name}</b>) : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
+            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
             <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}. Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           {fileError && <p className="error" role="alert">{fileError}</p>}
@@ -626,18 +625,17 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   );
 
   return (
-    <div className={FX ? 'vcrm fx' : 'vcrm'}>
+    // `fx` scopes the interaction styles (hover, press, motion) in workspace.css.
+    <div className="vcrm fx">
       {standaloneBar ?? (
         // Inside ADO, under ADO's own header (DEC-074): a slim title row, not a product bar.
         <div className="titlerow"><BrandMark size={20} /><b>VCRM Sync</b><span className="muted">Compare a customer VCRM with a TFS query</span></div>
       )}
       <div className="scroll">
-        {FX ? (
-          // Preview: the new page fades in at once; it never waits for the old one to leave.
-          <m.div key={showSetup || !view ? 'setup' : 'results'} className="fx-page" {...ENTER}>
-            {showSetup || !view ? setup : results}
-          </m.div>
-        ) : showSetup || !view ? setup : results}
+        {/* The new page fades in at once; it never waits for the old one to leave. */}
+        <m.div key={showSetup || !view ? 'setup' : 'results'} className="fx-page" {...ENTER}>
+          {showSetup || !view ? setup : results}
+        </m.div>
       </div>
     </div>
   );

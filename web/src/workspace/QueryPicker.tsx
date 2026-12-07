@@ -8,7 +8,6 @@ import { EASE, T } from '../fx/motion';
 import { Spinner } from '../fx/busy';
 import { useShownBusy } from '../fx/useShownBusy';
 import { filterQueries, QUERY_TYPE_LABEL, type QueryEntry } from './projectCatalog';
-import { FX } from '../fx/flag';
 
 /** Options rendered at once; more matches ask for a narrower search. */
 const SHOWN = 150;
@@ -96,12 +95,8 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
                   <span className="tag">{QUERY_TYPE_LABEL[q.queryType] ?? q.queryType}</span>
                 </>
               );
-              // Preview: the first options arrive in a quick stagger when the list opens.
-              return FX ? (
-                <m.li key={q.id} {...common} initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: T.fast2, delay: Math.min(i, 8) * 0.012, ease: EASE.enter }}>{body}</m.li>
-              ) : (
-                <li key={q.id} {...common}>{body}</li>
-              );
+              // The first options arrive in a quick stagger when the list opens.
+              return <m.li key={q.id} {...common} initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: T.fast2, delay: Math.min(i, 8) * 0.012, ease: EASE.enter }}>{body}</m.li>;
             })}
             {!loading && !shown.length && <li className="qp-note" role="option" aria-disabled="true" aria-selected="false">{queries.length ? 'No query matches. Press Enter to read what you typed as a path or link.' : 'This project has no saved queries.'}</li>}
             {matches.length > SHOWN && <li className="qp-note" role="option" aria-disabled="true" aria-selected="false">{matches.length - SHOWN} more: type to narrow the list.</li>}

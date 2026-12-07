@@ -5,7 +5,6 @@
 // the inspector, Escape returns to the row.
 import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FX } from '../fx/flag';
 import { Count } from '../fx/fx';
 import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
@@ -183,7 +182,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
           <button type="button" className="btn small" onClick={updating.onCancel}>Stop after this item</button>
         </div>
       )}
-      {updating?.comparing && <p className="callout info" role="status">{FX ? <Spinner /> : <b aria-hidden="true">i</b>} <span>Reading TFS again, so the results show the updated items as they are now…</span></p>}
+      {updating?.comparing && <p className="callout info" role="status"><Spinner /> <span>Reading TFS again, so the results show the updated items as they are now…</span></p>}
       {updating?.lastRun && !updating.progress && !updating.comparing && <Outcomes run={updating.lastRun} onDismiss={updating.onDismiss} />}
       {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCancel={() => setConfirm(null)} onConfirm={() => { updating?.onUpdate(confirm); setConfirm(null); }} />}
 
@@ -199,7 +198,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
         <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>
           {(['all', ...ORDER] as Filter[]).map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); }}>
-              {FX && filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
+              {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
               <span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
             </button>
           ))}
@@ -320,8 +319,8 @@ const LedgerRow = memo(function LedgerRow({ r, index, top, selected, tabbable, o
 
 function Beam({ counts }: { counts: Record<Filter, number> }) {
   const both = counts.all - counts.customer - counts.tfs;
-  // Preview: the segments start empty and grow into place by CSS (--fx-t5) once the first frame is painted.
-  const [grown, setGrown] = useState(!FX);
+  // The segments start empty and grow into place by CSS (--fx-t5) once the first frame is painted.
+  const [grown, setGrown] = useState(false);
   useEffect(() => {
     if (grown) return;
     const id = requestAnimationFrame(() => requestAnimationFrame(() => setGrown(true)));
@@ -435,8 +434,8 @@ function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: 
     return <section className="fieldcmp" key={f.field} aria-label={f.label}>{body}</section>;
   };
   return (
-    // The whole panel cross-fades on a new selection (preview); moving fast with the arrow keys shows it at once.
-    <div className={FX && quick ? 'insp-body quick' : 'insp-body'}>
+    // The whole panel cross-fades on a new selection; moving fast with the arrow keys shows it at once.
+    <div className={quick ? 'insp-body quick' : 'insp-body'}>
       <div className={`insp-head ${row.status}`}>
         <StatusPill status={row.status} />
         <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.customerTitle ?? row.tfsTitle}</span></h2>

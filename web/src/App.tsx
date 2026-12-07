@@ -2,8 +2,6 @@
 // standalone (sign-in screen, calls forwarded by the relay). The workspace is
 // the default view; the platform probe stays reachable at #probe.
 import { useEffect, useMemo, useState } from 'react';
-import { Box, CircularProgress } from '@mui/material';
-import { FX } from './fx/flag';
 import { BrandMark } from './brand/BrandMark';
 import { ShellSkeleton } from './fx/busy';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
@@ -98,23 +96,13 @@ export default function App() {
   }, []);
 
   if (!host) {
-    if (FX) return <ShellSkeleton label="Loading VCRM Sync" />;
-    return (
-      <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 200 }} role="status" aria-label="Loading">
-        <CircularProgress size={28} />
-      </Box>
-    );
+    return <ShellSkeleton label="Loading VCRM Sync" />;
   }
   if (host.isAdo && ado) {
     return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} relayUrl={runtimeConfig.relayUrl} />;
   }
   if (resuming && !session) {
-    if (FX) return <ShellSkeleton label="Signing you in" />;
-    return (
-      <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 200 }} role="status" aria-label="Signing you in">
-        <CircularProgress size={28} />
-      </Box>
-    );
+    return <ShellSkeleton label="Signing you in" />;
   }
   if (!session || !ado) {
     return <StandaloneSignIn key={resume ? 'resume' : 'new'} resume={resume} notice={notice} remembers={!!sessions} onConnected={open} />;
