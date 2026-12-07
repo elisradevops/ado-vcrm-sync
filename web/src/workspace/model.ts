@@ -249,9 +249,34 @@ export function countBy(rows: ViewRow[]): Record<Filter, number> {
   return n;
 }
 
-export function applyFilter(rows: ViewRow[], filter: Filter, query: string): ViewRow[] {
+/** The title as a field, so it can be filtered on like the others. */
+export const TITLE_FIELD = 'System.Title';
+
+/** The fields that differ in a row (the title included), as the ledger's chips show them. */
+export function changedFields(r: ViewRow): string[] {
+  const out = r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle ? [TITLE_FIELD] : [];
+  for (const f of r.fields) if (f.mark === 'differs' || f.mark === 'unpaired') out.push(f.field);
+  return out;
+}
+
+/** The "Changed field" filter's choices: every field that differs somewhere, with how many rows. */
+export function fieldFilterOptions(rows: ViewRow[]): { field: string; label: string; count: number }[] {
+  const labels = new Map<string, string>([[TITLE_FIELD, 'Title']]);
+  for (const r of rows) for (const f of r.fields) labels.set(f.field, f.label);
+  const counts = new Map<string, number>();
+  for (const r of rows) for (const f of changedFields(r)) counts.set(f, (counts.get(f) ?? 0) + 1);
+  return [...labels.entries()].filter(([f]) => counts.has(f)).map(([field, label]) => ({ field, label, count: counts.get(field)! }));
+}
+
+/** Status, changed field ('' = any) and search, combined. */
+export function applyFilter(rows: ViewRow[], filter: Filter, query: string, field = ''): ViewRow[] {
   const q = query.trim().toLowerCase();
-  return rows.filter((r) => (filter === 'all' || r.status === filter) && (!q || r.customerId.toLowerCase().includes(q) || (r.customerTitle ?? r.tfsTitle ?? '').toLowerCase().includes(q)));
+  return rows.filter(
+    (r) =>
+      (filter === 'all' || r.status === filter) &&
+      (!field || changedFields(r).includes(field)) &&
+      (!q || r.customerId.toLowerCase().includes(q) || (r.customerTitle ?? r.tfsTitle ?? '').toLowerCase().includes(q)),
+  );
 }
 
 /** Plain text of a TFS HTML value, for display. */

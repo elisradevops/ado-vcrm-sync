@@ -143,6 +143,15 @@ const axe = async (p, label) => {
   ok('/ focuses search', await p.evaluate(() => document.activeElement.id === 'q'));
   await p.locator('[data-filter="differs"]').click();
   ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pill')].every((s) => s.textContent === 'Differs')));
+  await p.locator('[data-filter="all"]').click();
+  await p.selectOption('#field-filter', 'Custom.TestPhase');
+  const fkeys = await p.$$eval('[data-key]', (es) => es.map((e) => e.dataset.key));
+  const [fdl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /^Export 1 shown to Excel$/ }).click()]);
+  const fwb = XLSX.read(fs.readFileSync(await fdl.path()));
+  const fsum = XLSX.utils.sheet_to_json(fwb.Sheets.Summary, { header: 1 });
+  const fdiff = XLSX.utils.sheet_to_json(fwb.Sheets.Differences, { header: 1 }).slice(1).map((r) => r[0]);
+  ok('Filter by changed field; the export holds only the rows shown and names the filter', fkeys.join() === 'FAL-2.3' && fdiff.join() === 'FAL-2.3' && fsum.some((r) => r[0] === 'Filter' && r[1] === 'changed field Test Phase'), `${fkeys.join()} / ${fdiff.join()}`);
+  await p.selectOption('#field-filter', '');
   await p.getByRole('button', { name: 'Change setup' }).click();
   ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === QUERY_LINK && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');

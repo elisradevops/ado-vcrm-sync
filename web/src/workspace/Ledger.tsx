@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FieldMark, ValuePair } from './marks';
-import { applyFilter, countBy, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { applyFilter, countBy, fieldFilterOptions, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
@@ -28,7 +28,7 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
   function exportReport() {
     setExportError('');
     try {
-      downloadFile(writeXlsx(buildReport(view, report)), reportFileName(fileName, report.comparedAt), XLSX_TYPE);
+      downloadFile(writeXlsx(buildReport(view, report, filtered ? { rows, filter: filterText } : undefined)), reportFileName(fileName, report.comparedAt), XLSX_TYPE);
     } catch (err) {
       setExportError(`The report could not be created: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -36,7 +36,15 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
   const counts = useMemo(() => countBy(view.rows), [view]);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => applyFilter(view.rows, filter, query).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)), [view, filter, query]);
+  const [fieldFilter, setFieldFilter] = useState('');
+  const fieldOptions = useMemo(() => fieldFilterOptions(view.rows), [view]);
+  const rows = useMemo(() => applyFilter(view.rows, filter, query, fieldFilter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)), [view, filter, query, fieldFilter]);
+  const filtered = filter !== 'all' || !!fieldFilter || !!query.trim();
+  const filterText = [
+    filter !== 'all' && STATUS_LABEL[filter],
+    fieldFilter && `changed field ${fieldOptions.find((o) => o.field === fieldFilter)?.label ?? fieldFilter}`,
+    query.trim() && `search "${query.trim()}"`,
+  ].filter(Boolean).join('; ');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [inspWidth, setInspWidth] = useState(() => (window.innerWidth < 1280 ? 340 : 400));
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
@@ -115,7 +123,7 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
         <div className="src tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
         <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match</span></div>
         <div className="sum-actions">
-          <button type="button" className="btn primary" onClick={exportReport}>Export to Excel</button>
+          <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</button>
           <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
         </div>
       </section>
@@ -137,9 +145,16 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
             </button>
           ))}
         </div>
+        <label className="field-filter" htmlFor="field-filter">
+          <span>Changed field</span>
+          <select id="field-filter" value={fieldFilter} onChange={(e) => setFieldFilter(e.target.value)}>
+            <option value="">Any changed field</option>
+            {fieldOptions.map((o) => <option key={o.field} value={o.field}>{o.label} ({fmt(o.count)})</option>)}
+          </select>
+        </label>
         <label className="search" htmlFor="q">
           <span className="sr">Search</span>
-          <input id="q" type="search" placeholder="Search Customer ID or title" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input id="q" type="search" placeholder="Search ID or title" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
 
@@ -149,7 +164,7 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
             {rows.length === 0 ? (
               <div className="empty" role="status">
                 <span>No requirements match this filter and search.</span>
-                <button className="btn" type="button" onClick={() => { setFilter('all'); setQuery(''); }}>Show all requirements</button>
+                <button className="btn" type="button" onClick={() => { setFilter('all'); setQuery(''); setFieldFilter(''); }}>Show all requirements</button>
               </div>
             ) : (
               <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD }} onKeyDown={onGridKey}>

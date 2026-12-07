@@ -109,6 +109,7 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .seg .differs .cnt { color: var(--neg-ink); }
 .vcrm .seg .customer .cnt, .vcrm .seg .tfs .cnt { color: var(--accent-ink); }
 .vcrm .seg .exception .cnt { color: var(--warn); }
+.vcrm .field-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .vcrm .search { margin-left: auto; }
 .vcrm .search input { width: 260px; }
 
@@ -197,6 +198,9 @@ html, body, #root { height: 100%; margin: 0; }
   .vcrm .summary { gap: 10px 20px; }
   .vcrm .src { max-width: 210px; }
   .vcrm .sum-beam { flex-basis: 100px; }
+  .vcrm .field-filter > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vcrm .field-filter select { width: 170px; }
+  .vcrm .search input { width: 180px; }
 }
 @media (max-width: 1023px) {
   .vcrm .work { grid-template-columns: 1fr; grid-template-rows: 60vh auto; gap: 10px; flex: none; }

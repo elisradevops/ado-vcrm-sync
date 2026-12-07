@@ -13,5 +13,5 @@ Read first: `docs/STATUS.md` (current status) and `docs/design/README.md` (decis
 ## Working rules
 
 - Work in checkpoints: a short plan before each step, then evidence after it. Don't chain steps.
-- Version 1 is read-only (DEC-001). Never add write paths to ADO.
+- Writes to ADO only through the update flow of DEC-084: user-confirmed, checked against the compared revision, reported per item. No other write paths (DEC-001 otherwise stands).
 - No hard-coded fields (DEC-011). Comparison integrity first (PF-04).

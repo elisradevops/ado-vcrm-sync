@@ -103,6 +103,17 @@ describe('buildReport on the fixtures', () => {
     for (const k of ['No Customer ID', 'Customer ID used twice', 'Value not in the dictionary', 'Different requirement', 'Work items without a Customer ID']) expect(kinds).toContain(k);
     expect(new Set(e.map((r) => `${r[0]}|${r[1]}|${r[2]}`)).size).toBe(e.length);
   });
+  it('a filtered export holds only the rows shown and says how it was filtered', () => {
+    const shown = view.rows.filter((r) => r.key === 'FAL-2.3' || r.key === 'FAL-3.1');
+    const wbf = XLSX.read(writeXlsx(buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, { rows: shown, filter: 'changed field Test Phase' })));
+    const s = XLSX.utils.sheet_to_json<string[]>(wbf.Sheets.Summary, { header: 1, defval: '' });
+    expect(s.find((r) => r[0] === 'Filter')?.[1]).toBe('changed field Test Phase');
+    expect(s.find((r) => r[0] === 'In this report')?.[1]).toMatch(/^2 of 31 requirements/);
+    expect(s.find((r) => r[0] === 'Total')?.[1]).toBe(31);
+    const ids = (n: string) => XLSX.utils.sheet_to_json<string[]>(wbf.Sheets[n], { header: 1, defval: '' }).slice(1).map((r) => r[0]);
+    expect(ids('Differences')).toEqual(['FAL-2.3']);
+    expect(ids('One side only')).toEqual(['FAL-3.1']);
+  });
   it('names the file after the customer file and the date', () => {
     expect(reportFileName('Falcon VCRM (rev C).xlsx', at)).toBe('vcrm-comparison-Falcon-VCRM-rev-C-2026-12-07.xlsx');
   });

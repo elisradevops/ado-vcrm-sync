@@ -76,8 +76,8 @@ The tool lists every row it could not compare and says why. It never skips anyth
 | ID | Requirement |
 |---|---|
 | FUT-1 | The customer file is read from a **SharePoint / OneDrive location** instead of being uploaded. |
-| FUT-2 | **Update one requirement** in TFS from the comparison. |
-| FUT-3 | **Update all requirements** in TFS from the comparison. |
+| FUT-2 | **Update one requirement** in TFS from the comparison. **Moved into version 1 (DEC-084, owner, 2026-12-07).** |
+| FUT-3 | **Update all requirements** in TFS from the comparison. **Moved into version 1 (DEC-084, owner, 2026-12-07).** |
 
 ## Open questions
 

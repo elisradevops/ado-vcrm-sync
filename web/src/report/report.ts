@@ -67,18 +67,25 @@ const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== 
 const num = (n: number | undefined) => (n === undefined ? null : n);
 
 /** Every row exception once (one exception can cover several rows), in ledger order. */
-function rowExceptions(view: RunView): { e: RunException; row: ViewRow }[] {
+function rowExceptions(rows: ViewRow[]): { e: RunException; row: ViewRow }[] {
   const seen = new Set<RunException>();
   const out: { e: RunException; row: ViewRow }[] = [];
-  for (const row of view.rows) for (const e of row.exceptions) if (!seen.has(e)) {
+  for (const row of rows) for (const e of row.exceptions) if (!seen.has(e)) {
     seen.add(e);
     out.push({ e, row });
   }
   return out;
 }
 
-export function buildReport(view: RunView, meta: ReportMeta): Sheet[] {
+/** What the screen showed when the report was exported: the filtered rows and the filter in words. */
+export interface ReportScope {
+  rows: ViewRow[];
+  filter: string;
+}
+
+export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope): Sheet[] {
   const c = countBy(view.rows);
+  const shown = scope?.rows ?? view.rows;
 
   const summary: Cell[][] = [
     [{ text: 'VCRM comparison report', style: 'title' }],
@@ -89,6 +96,12 @@ export function buildReport(view: RunView, meta: ReportMeta): Sheet[] {
     [{ text: 'Value pairs', style: 'label' }, `${meta.valuePairs} set for this session (not saved)`],
     [{ text: 'Compared', style: 'label' }, stamp(meta.comparedAt)],
     [{ text: 'TFS values', style: 'label' }, 'The latest revision of each work item, read when compared. Each row names the revision.'],
+    ...(scope
+      ? [
+          [{ text: 'Filter', style: 'label' } as Cell, scope.filter],
+          [{ text: 'In this report', style: 'label' } as Cell, `${shown.length} of ${c.all} requirements, as filtered on screen. The counts below are for the whole comparison.`],
+        ]
+      : []),
     [
       { text: 'Run', style: 'label' },
       view.complete
@@ -111,7 +124,7 @@ export function buildReport(view: RunView, meta: ReportMeta): Sheet[] {
 
   const differences: Cell[][] = [['Customer ID', 'Status', 'Field', 'Customer value', 'TFS value', 'Work item', 'Revision', 'Changed', 'Row in file']];
   const rev = (r: ViewRow): Cell[] => [num(r.rev), r.changedDate ? formatDateTime(r.changedDate) : null];
-  for (const r of view.rows) {
+  for (const r of shown) {
     const fields: [string, string, string, ViewRow['fields'][number]['parts']][] = [];
     // Unrelated titles of a different-requirement exception are listed under Exceptions, not diffed word by word.
     if (titleDiffers(r) && !r.exceptions.some((e) => e.kind === 'same-id-different-requirement')) fields.push(['Title', r.customerTitle!, r.tfsTitle!, undefined]);
@@ -120,11 +133,11 @@ export function buildReport(view: RunView, meta: ReportMeta): Sheet[] {
   }
 
   const oneSide: Cell[][] = [['Customer ID', 'Status', 'Title', 'Row in file', 'Work item', 'Revision', 'Changed', 'Note']];
-  for (const r of view.rows.filter((x) => x.status === 'customer' || x.status === 'tfs'))
+  for (const r of shown.filter((x) => x.status === 'customer' || x.status === 'tfs'))
     oneSide.push([r.customerId, statusCell(r), r.customerTitle ?? r.tfsTitle ?? '', num(r.row), num(r.workItem), ...rev(r), r.provisional ? 'Provisional: some work items could not be read.' : r.hidden ? 'Hidden in Excel.' : '']);
 
   const exceptions: Cell[][] = [['Customer ID', 'Exception', 'Detail', 'Rows in file', 'Work items']];
-  for (const { e, row } of rowExceptions(view)) exceptions.push([row.customerId, { runs: [{ text: EXCEPTION_LABEL[e.kind], color: AMBER, bold: true }] }, e.detail, (e.rows ?? []).join(', '), (e.tfsIds ?? []).join(', ')]);
+  for (const { e, row } of rowExceptions(shown)) exceptions.push([row.customerId, { runs: [{ text: EXCEPTION_LABEL[e.kind], color: AMBER, bold: true }] }, e.detail, (e.rows ?? []).join(', '), (e.tfsIds ?? []).join(', ')]);
   for (const n of view.runNotes) exceptions.push(['', { runs: [{ text: EXCEPTION_LABEL[n.kind], color: AMBER, bold: true }] }, n.detail, (n.rows ?? []).join(', '), (n.tfsIds ?? []).join(', ')]);
 
   return [

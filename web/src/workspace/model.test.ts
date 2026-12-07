@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { buildFieldSpecs, columnsNotCompared, countBy, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -77,6 +77,13 @@ describe('toView', () => {
     expect(fields.find((f) => f.field === 'Custom.VerificationMethod')!.note).toBe('Equal through your value pairs: D = Demonstration.');
     expect(fields.find((f) => f.field === 'Custom.TestPhase')!.note).toMatch(/^Equal through your value pairs: QT = .+, ATP = .+\./);
     expect(fields.find((f) => f.field === 'Custom.Level')!.note).not.toMatch(/value pairs/);
+  });
+  it('filters by changed field, combined with status and search', () => {
+    const opts = fieldFilterOptions(view.rows);
+    expect(Object.fromEntries(opts.map((o) => [o.field, o.count]))).toMatchObject({ 'System.Title': 2, 'System.Description': 1, 'Custom.VerificationMethod': 2, 'Custom.TestPhase': 1, 'Custom.Level': 1 });
+    expect(applyFilter(view.rows, 'all', '', 'Custom.TestPhase').map((r) => r.key)).toEqual(['FAL-2.3']);
+    expect(applyFilter(view.rows, 'differs', '', 'Custom.VerificationMethod').map((r) => r.key)).toEqual(['FAL-2.2']);
+    expect(applyFilter(view.rows, 'all', '2.5', TITLE_FIELD).map((r) => r.key)).toEqual(['FAL-2.5']);
   });
   it('reports query columns that no customer column is paired with', () => {
     const cols = columnsNotCompared(columns, ['System.Title', 'Custom.TestPhase'], 'Custom.CustomerID');
