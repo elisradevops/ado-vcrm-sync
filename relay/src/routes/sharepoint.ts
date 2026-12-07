@@ -1,6 +1,8 @@
 // SharePoint Online access for VCRM files. Read-only; every Graph call uses
-// the signed-in user's delegated token, so users only see files they can
-// already open.
+// the user's own delegated token, so users only see files they can already
+// open. The token comes from the relay sign-in (Entra app, /auth) or, until
+// that is registered, from Graph Explorer: the user pastes it, the page sends
+// it per request in X-Graph-Token, and it is never stored or logged.
 import express, { type Response, type Router } from 'express';
 import { Readable } from 'node:stream';
 import { logger } from '../logger.js';
@@ -12,6 +14,8 @@ import { assertDownloadUrl, assertSharePointLink, encodeSharingUrl } from '../gr
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const ID_PATTERN = /^[A-Za-z0-9!._-]{1,256}$/;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** An access token's shape (a JWT or an opaque token): printable, no spaces, bounded. */
+const TOKEN_PATTERN = /^[A-Za-z0-9\-_.~+/=]{20,16384}$/;
 
 type FetchFn = typeof fetch;
 
@@ -20,17 +24,27 @@ export function createSharePointRouter(deps: { graph: GraphAuthClient | null; st
   const fetchFn = deps.fetchFn ?? fetch;
   const router = express.Router();
 
-  router.use((_req, res, next) => {
+  const session = requireSession(stores);
+  router.use((req: AuthedRequest, res, next) => {
+    const pasted = req.headers['x-graph-token'];
+    if (typeof pasted === 'string') {
+      if (!TOKEN_PATTERN.test(pasted.trim())) {
+        res.status(400).json({ error: 'invalid_graph_token' });
+        return;
+      }
+      req.graphToken = pasted.trim();
+      next();
+      return;
+    }
     if (!graph) {
       res.status(503).json({ error: 'sign_in_not_configured' });
       return;
     }
-    next();
+    session(req, res, next);
   });
-  router.use(requireSession(stores));
 
   async function graphGet(req: AuthedRequest, path: string): Promise<globalThis.Response> {
-    const token = await graph!.accessToken(req.session!.homeAccountId);
+    const token = req.graphToken ?? (await graph!.accessToken(req.session!.homeAccountId));
     return fetchFn(`${GRAPH}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   }
 

@@ -28,6 +28,8 @@ function readCookie(header: string | undefined, name: string): string | undefine
 export interface AuthedRequest extends Request {
   session?: Session;
   sessionKey?: string;
+  /** A Graph Explorer token pasted by the user (SharePoint routes only); never stored. */
+  graphToken?: string;
 }
 
 export function requireSession(stores: AuthStores) {

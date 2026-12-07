@@ -26,7 +26,7 @@ function cors(config: RelayConfig) {
     if (origin && isAllowedOpener(origin, config)) {
       res.setHeader('Access-Control-Allow-Origin', origin === 'null' ? '*' : origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-OpenWebUI-Key, X-Ado-Org-Url, X-Ado-PAT');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-OpenWebUI-Key, X-Ado-Org-Url, X-Ado-PAT, X-Graph-Token');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
       res.setHeader('Access-Control-Expose-Headers', 'X-File-Name');
       res.setHeader('Access-Control-Max-Age', '600');

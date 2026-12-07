@@ -178,6 +178,39 @@ describe('SharePoint', () => {
   });
 });
 
+describe('SharePoint with a Graph Explorer token', () => {
+  const token = 'eyJ0eXAiOiJKV1QiLCJub25jZSI6Ik.payload-part_1~2.signature-part';
+  const url = 'https://contoso.sharepoint.com/:x:/s/Programs/EaBcD?e=1';
+  it('uses the pasted token as the Graph bearer, without a relay sign-in and without Entra configured', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ id: 'i1', name: 'VCRM.xlsx', parentReference: { driveId: 'd1' } }));
+    const app = createApp({ config: loadConfig(baseEnv), graph: null, stores: createAuthStores(), fetchFn: fetchFn as unknown as typeof fetch });
+    const res = await request(app).post('/sp/resolve').set('X-Graph-Token', token).send({ url });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: 'VCRM.xlsx', driveId: 'd1' });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
+  });
+  it('refuses a malformed token before calling Graph', async () => {
+    const fetchFn = vi.fn();
+    const app = createApp({ config: loadConfig(baseEnv), graph: null, stores: createAuthStores(), fetchFn: fetchFn as unknown as typeof fetch });
+    const res = await request(app).post('/sp/resolve').set('X-Graph-Token', 'Bearer not a real token').send({ url });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid_graph_token');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it('passes on an expired token as 401, so the page can ask for a new one', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ error: { code: 'InvalidAuthenticationToken' } }, { status: 401 }));
+    const app = createApp({ config: loadConfig(baseEnv), graph: null, stores: createAuthStores(), fetchFn: fetchFn as unknown as typeof fetch });
+    const res = await request(app).post('/sp/resolve').set('X-Graph-Token', token).send({ url });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe('InvalidAuthenticationToken');
+  });
+  it('allows the header from an allowed opener (CORS)', async () => {
+    const res = await request(setup().app).options('/sp/resolve').set('Origin', 'https://tfs.example.com');
+    expect(res.headers['access-control-allow-headers']).toContain('X-Graph-Token');
+  });
+});
+
 describe('Open WebUI relay', () => {
   it('says whether AI is set up, without a key and without the address', async () => {
     const on = await request(setup().app).get('/llm/status');
