@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { buildFieldSpecs, countBy, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { buildFieldSpecs, columnsNotCompared, countBy, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -77,6 +77,31 @@ describe('toView', () => {
     expect(fields.find((f) => f.field === 'Custom.VerificationMethod')!.note).toBe('Equal through your value pairs: D = Demonstration.');
     expect(fields.find((f) => f.field === 'Custom.TestPhase')!.note).toMatch(/^Equal through your value pairs: QT = .+, ATP = .+\./);
     expect(fields.find((f) => f.field === 'Custom.Level')!.note).not.toMatch(/value pairs/);
+  });
+  it('reports query columns that no customer column is paired with', () => {
+    const cols = columnsNotCompared(columns, ['System.Title', 'Custom.TestPhase'], 'Custom.CustomerID');
+    expect(cols.map((c) => c.name)).toEqual(['Description', 'Verification Method', 'Verification Level']);
+    expect(notComparedNote(cols)!.detail).toBe('3 query columns have no customer column, so they were not compared: Description, Verification Method, Verification Level.');
+    expect(notComparedNote(cols.slice(0, 1))!.detail).toBe('1 query column has no customer column, so it was not compared: Description.');
+    expect(notComparedNote(columnsNotCompared(columns, paired, 'Custom.CustomerID'))).toBeNull();
+  });
+  it('each TFS row carries the revision it was read at', () => {
+    const r = view.rows.find((x) => x.key === 'FAL-2.1')!;
+    expect(r.rev).toBe(ado.items.find((i: { id: number }) => i.id === r.workItem).fields['System.Rev']);
+    expect(revisionText(r)).toMatch(/^Revision \d+, 2026-11-\d{2} \d{2}:\d{2}$/);
+    expect(view.rows.find((x) => x.key === 'FAL-3.1')!.rev).toBeUndefined(); // Customer only: no work item
+  });
+  it('choice fields are diffed after the dictionary, value by value', () => {
+    const field = (id: string, f: string) => view.rows.find((r) => r.key === id)!.fields.find((x) => x.field === f)!;
+    const changed = (ps: { text: string; changed: boolean }[]) => ps.filter((p) => p.changed).map((p) => p.text);
+    const tp = field('FAL-2.3', 'Custom.TestPhase');
+    expect(tp.parts!.left.map((p) => p.text).join('')).toMatch(/^Qualification \(QT\); .+ \(ATP\)$/);
+    expect(changed(tp.parts!.left)).toEqual([expect.stringMatching(/\(ATP\)$/)]); // only the lost value
+    expect(changed(tp.parts!.right)).toEqual([]);
+    const vm = field('FAL-2.2', 'Custom.VerificationMethod');
+    expect(changed(vm.parts!.left)).toEqual([expect.stringMatching(/\(T\)$/)]);
+    expect(changed(vm.parts!.right)).toEqual(['Inspection']);
+    expect(field('FAL-2.1', 'System.Description').parts).toBeUndefined(); // text fields keep the word diff
   });
   it('run notes carry the run-level exceptions, such as the item without a Customer ID', () => {
     expect(view.runNotes.map((e) => e.kind)).toContain('items-without-customer-id');

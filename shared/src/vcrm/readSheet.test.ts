@@ -57,3 +57,15 @@ describe('readWorkbook', () => {
     expect(() => readWorkbook(workbook({ A1: { t: 's', v: 'x' } })).grid('Nope')).toThrow(/Nope/);
   });
 });
+
+describe('readWorkbook with a CSV file', () => {
+  it('keeps every cell as written: IDs with leading zeros, trailing zeros, Hebrew with a BOM', () => {
+    const csv = '﻿Req ID,Title,Value\n007,"המערכת תציג, את המצב",3.10\n1e3,Plain,1/2\n';
+    const wb = readWorkbook(new TextEncoder().encode(csv));
+    expect(wb.grid(wb.sheets[0]).rows).toEqual([
+      ['Req ID', 'Title', 'Value'],
+      ['007', 'המערכת תציג, את המצב', '3.10'],
+      ['1e3', 'Plain', '1/2'],
+    ]);
+  });
+});

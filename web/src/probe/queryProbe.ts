@@ -19,7 +19,19 @@ export interface QueryColumn {
 }
 
 /** A GUID, or a path like "Shared Queries/VCRM/Falcon" (each segment URL-encoded). */
+const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * A saved query as a path, an ID, or a link copied from the browser
+ * (".../_queries/query/<id>/", "query-edit", or "?id=<id>"): the path segment
+ * for the queries API.
+ */
 export function queryRefToPath(ref: string): string {
+  if (/^https?:\/\//i.test(ref.trim())) {
+    const id = GUID.exec(ref)?.[0];
+    if (!id) throw new Error('This link does not point to a saved query. Open the query in Azure DevOps and copy its link, or enter its path, such as Shared Queries/VCRM.');
+    return id;
+  }
   const trimmed = ref.trim().replace(/^\/+|\/+$/g, '');
   return trimmed.split('/').map(encodeURIComponent).join('/');
 }

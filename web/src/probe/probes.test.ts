@@ -206,6 +206,13 @@ describe('runQueryProbe', () => {
   it('encodes a query path per segment', () => {
     expect(queryRefToPath('/Shared Queries/VCRM/Falcon reqs/')).toBe('Shared%20Queries/VCRM/Falcon%20reqs');
   });
+  it('takes a query link copied from the browser', () => {
+    const id = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+    expect(queryRefToPath(`https://tfs.example/tfs/DefaultCollection/Falcon/_queries/query/${id}/`)).toBe(id);
+    expect(queryRefToPath(`https://tfs.example/tfs/DefaultCollection/Falcon/_queries/query-edit/${id.toUpperCase()}`)).toBe(id.toUpperCase());
+    expect(queryRefToPath(`http://tfs.example/DefaultCollection/Falcon/_queries?id=${id}&_a=query`)).toBe(id);
+    expect(() => queryRefToPath('https://tfs.example/DefaultCollection/Falcon/_workitems')).toThrow(/does not point to a saved query/);
+  });
 
   it('reads a tree query, reduces it to distinct items and checks the columns', async () => {
     let batchBody: unknown;

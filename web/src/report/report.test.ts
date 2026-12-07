@@ -83,7 +83,8 @@ describe('buildReport on the fixtures', () => {
   });
   it('Differences: one row per differing field of the five Differs requirements', () => {
     const d = rows('Differences');
-    expect(d[0]).toEqual(['Customer ID', 'Status', 'Field', 'Customer value', 'TFS value', 'Work item', 'Row in file']);
+    expect(d[0]).toEqual(['Customer ID', 'Status', 'Field', 'Customer value', 'TFS value', 'Work item', 'Revision', 'Changed', 'Row in file']);
+    expect(d.slice(1).every((r) => typeof r[6] === 'number' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(r[7])))).toBe(true);
     const byId = Object.fromEntries(d.slice(1).filter((r) => String(r[1]).includes('Differs')).map((r) => [r[0], r[2]]));
     expect(byId).toEqual({ 'FAL-2.1': 'Description', 'FAL-2.2': 'Verification Method', 'FAL-2.3': 'Test Phase', 'FAL-2.4': 'Verification Level', 'FAL-2.5': 'Title' });
   });

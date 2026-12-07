@@ -14,6 +14,7 @@ import {
   type RunOutput,
   type TfsItem,
 } from '@vcrm-sync/shared';
+import type { Part } from './wordDiff';
 
 export interface ColumnInfo {
   referenceName: string;
@@ -85,6 +86,12 @@ export interface FieldView {
   html: boolean;
   customer: string | null;
   tfs: string | null;
+  /**
+   * For choice fields: the values side by side after the dictionary, each
+   * customer code shown with the TFS value it pairs to, changed values marked.
+   * Absent for text fields, which get a word diff.
+   */
+  parts?: { left: Part[]; right: Part[] };
 }
 
 export interface ViewRow {
@@ -94,6 +101,9 @@ export interface ViewRow {
   tfsTitle: string | null;
   row?: number;
   workItem?: number;
+  /** The work item's revision the comparison read (the latest at run time), and when it was made. */
+  rev?: number;
+  changedDate?: string;
   status: ViewStatus;
   provisional: boolean;
   hidden: boolean;
@@ -122,6 +132,29 @@ const RULE_NOTES: Record<string, string> = {
   'N-11': 'Not compared: the column is empty in the whole file (N-11).',
 };
 
+/**
+ * Value-level diff of a choice field after the dictionary: "QT; ATP" against
+ * "Qualification" shows Qualification (QT) as kept and Acceptance (ATP) as
+ * removed, not both codes as changed text.
+ */
+export function choiceDiff(raw: string, tfsRaw: string, spec: FieldSpec): { left: Part[]; right: Part[] } | undefined {
+  const values = (v: string) => (spec.kind === 'multi' ? splitMulti(v) : v.trim() ? [v.trim()] : []);
+  const key = (v: string) => comparisonForm(v).toLowerCase();
+  const cust = values(raw).map((v) => {
+    const m = mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues, openValues: spec.openValues });
+    const to = m.mapped ?? v;
+    return { text: key(to) === key(v) ? v : `${to} (${v})`, key: key(to) };
+  });
+  const tfs = values(tfsRaw).map((v) => ({ text: v, key: key(v) }));
+  const inTfs = new Set(tfs.map((t) => t.key));
+  const inCust = new Set(cust.map((c) => c.key));
+  const join = (xs: Part[]) => xs.flatMap((x, i) => (i ? [{ text: '; ', changed: false }, x] : [x]));
+  const left = join(cust.map((c) => ({ text: c.text, changed: !inTfs.has(c.key) })));
+  const right = join(tfs.map((t) => ({ text: t.text, changed: !inCust.has(t.key) })));
+  // If no single value explains the difference (a rule this view does not model), fall back to the word diff.
+  return [...left, ...right].some((p) => p.changed) ? { left, right } : undefined;
+}
+
 /** Says which dictionary pairs made an equal field equal, so "D" next to "Demonstration" is explained. */
 function pairNote(outcome: string | undefined, raw: string | undefined, spec: FieldSpec): string {
   if (outcome !== 'equal' || !raw || !spec.pairs) return '';
@@ -147,6 +180,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         html: s.kind === 'html',
         customer: c ? (c.values[s.field] ?? '') : null,
         tfs: t ? (t.values[s.field] ?? '') : null,
+        parts: fr?.outcome === 'differs' && c && t && (s.kind === 'single' || s.kind === 'multi') ? choiceDiff(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
       };
     });
     return {
@@ -156,6 +190,8 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       tfsTitle: t ? (t.values['System.Title'] ?? '') : null,
       row: c?.row,
       workItem: t?.id,
+      rev: t?.values['System.Rev'] ? Number(t.values['System.Rev']) : undefined,
+      changedDate: t?.values['System.ChangedDate'] || undefined,
       status: res.status,
       provisional: res.provisional,
       hidden: res.hidden,
@@ -171,6 +207,36 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
     customerRows: customer.length,
     tfsItems: tfs.filter((t) => t.customerId).length,
   };
+}
+
+/** Query columns that hold requirement data but no customer column is paired with. */
+export function columnsNotCompared(columns: ColumnInfo[], pairedFields: string[], idField: string): ColumnInfo[] {
+  const skip = new Set(['System.Id', 'System.WorkItemType', idField, ...pairedFields]);
+  return columns.filter((c) => !skip.has(c.referenceName));
+}
+
+/** The run note for those columns, so they are reported rather than silently ignored. */
+export function notComparedNote(cols: ColumnInfo[]): RunException | null {
+  if (!cols.length) return null;
+  const names = cols.map((c) => c.name).join(', ');
+  return {
+    kind: 'field-not-paired',
+    scope: 'run',
+    detail: cols.length === 1 ? `1 query column has no customer column, so it was not compared: ${names}.` : `${cols.length} query columns have no customer column, so they were not compared: ${names}.`,
+  };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** "2026-11-20 14:05", local time; the text as given if it is not a date. */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** "Revision 4, 2026-11-20 14:05" for the work item the comparison read. */
+export function revisionText(row: Pick<ViewRow, 'rev' | 'changedDate'>): string {
+  if (row.rev === undefined) return '';
+  return `Revision ${row.rev}${row.changedDate ? `, ${formatDateTime(row.changedDate)}` : ''}`;
 }
 
 export const STATUS_LABEL: Record<ViewStatus, string> = { matches: 'Matches', differs: 'Differs', customer: 'Customer only', tfs: 'TFS only', exception: 'Exception' };

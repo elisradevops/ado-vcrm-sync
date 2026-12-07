@@ -129,6 +129,8 @@ const FIELDS = {
   'System.WorkItemType': { referenceName: 'System.WorkItemType', name: 'Work Item Type', type: 'string' },
   'System.Title': { referenceName: 'System.Title', name: 'Title', type: 'string' },
   'System.Description': { referenceName: 'System.Description', name: 'Description', type: 'html' },
+  'System.Rev': { referenceName: 'System.Rev', name: 'Rev', type: 'integer' },
+  'System.ChangedDate': { referenceName: 'System.ChangedDate', name: 'Changed Date', type: 'dateTime' },
   'Custom.CustomerID': { referenceName: 'Custom.CustomerID', name: 'Customer ID', type: 'string' },
   'Custom.VerificationMethod': { referenceName: 'Custom.VerificationMethod', name: 'Verification Method', type: 'string', isPicklist: true, isPicklistSuggested: false, picklistId: 'pl-vm' },
   'Custom.TestPhase': { referenceName: 'Custom.TestPhase', name: 'Test Phase', type: 'string', isPicklist: true, isPicklistSuggested: true, picklistId: 'pl-tp' },
@@ -141,21 +143,23 @@ const ALLOWED = {
 };
 let nextId = 51000;
 const items = [];
+// The latest revision of each item, as ADO returns it (task: compare against the current revision).
+const revOf = (id) => ({ 'System.Rev': 2 + (id % 7), 'System.ChangedDate': `2026-11-${String(1 + (id % 28)).padStart(2, '0')}T${String(8 + (id % 9)).padStart(2, '0')}:15:00Z` });
 for (const r of reqs) {
   if (!r.tfs) continue;
   items.push({ id: nextId++, fields: {
-    'System.Id': nextId - 1, 'System.WorkItemType': 'Requirement', 'System.Title': r.tfs.title, 'System.Description': r.tfs.description,
+    'System.Id': nextId - 1, ...revOf(nextId - 1), 'System.WorkItemType': 'Requirement', 'System.Title': r.tfs.title, 'System.Description': r.tfs.description,
     'Custom.CustomerID': r.id, 'Custom.VerificationMethod': r.tfs.vm, 'Custom.TestPhase': r.tfs.tp, 'Custom.Level': r.tfs.level,
   } });
 }
 // An internal requirement with no Customer ID: one run note, not a result (DEC-048).
-items.push({ id: nextId, fields: { 'System.Id': nextId, 'System.WorkItemType': 'Requirement', 'System.Title': 'Internal: keep the build log for 30 days', 'Custom.VerificationMethod': 'Inspection', 'Custom.Level': 'System' } });
+items.push({ id: nextId, fields: { 'System.Id': nextId, ...revOf(nextId), 'System.WorkItemType': 'Requirement', 'System.Title': 'Internal: keep the build log for 30 days', 'Custom.VerificationMethod': 'Inspection', 'Custom.Level': 'System' } });
 
 const columns = ['System.Id', 'System.Title', 'Custom.CustomerID', 'System.Description', 'Custom.VerificationMethod', 'Custom.TestPhase', 'Custom.Level'].map((ref) => ({ referenceName: ref, name: FIELDS[ref].name }));
 writeFileSync(here('./ado/falcon.json'), JSON.stringify({
   project: 'Falcon',
   workItemType: 'Requirement',
-  query: { id: 'q-falcon', name: 'VCRM Falcon', path: 'Shared Queries/VCRM Falcon', queryType: 'flat', columns },
+  query: { id: 'b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b', name: 'VCRM Falcon', path: 'Shared Queries/VCRM Falcon', queryType: 'flat', columns },
   fields: FIELDS,
   allowedValues: ALLOWED,
   items,

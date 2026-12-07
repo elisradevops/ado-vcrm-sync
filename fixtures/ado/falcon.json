@@ -2,7 +2,7 @@
   "project": "Falcon",
   "workItemType": "Requirement",
   "query": {
-    "id": "q-falcon",
+    "id": "b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b",
     "name": "VCRM Falcon",
     "path": "Shared Queries/VCRM Falcon",
     "queryType": "flat",
@@ -58,6 +58,16 @@
       "name": "Description",
       "type": "html"
     },
+    "System.Rev": {
+      "referenceName": "System.Rev",
+      "name": "Rev",
+      "type": "integer"
+    },
+    "System.ChangedDate": {
+      "referenceName": "System.ChangedDate",
+      "name": "Changed Date",
+      "type": "dateTime"
+    },
     "Custom.CustomerID": {
       "referenceName": "Custom.CustomerID",
       "name": "Customer ID",
@@ -111,6 +121,8 @@
       "id": 51000,
       "fields": {
         "System.Id": 51000,
+        "System.Rev": 7,
+        "System.ChangedDate": "2026-11-13T14:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall record every fault with a time stamp",
         "System.Description": "<p>The system shall record every fault with a time stamp within 3 seconds.</p>",
@@ -124,6 +136,8 @@
       "id": 51001,
       "fields": {
         "System.Id": 51001,
+        "System.Rev": 8,
+        "System.ChangedDate": "2026-11-14T15:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall restart the data link after a power loss",
         "System.Description": "<p>The system shall restart the data link after a power loss within 4 seconds.</p>",
@@ -137,6 +151,8 @@
       "id": 51002,
       "fields": {
         "System.Id": 51002,
+        "System.Rev": 2,
+        "System.ChangedDate": "2026-11-15T16:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall show the current mode on the status display",
         "System.Description": "<p>The System Shall show the current mode on the status display within 5 seconds.</p>",
@@ -150,6 +166,8 @@
       "id": 51003,
       "fields": {
         "System.Id": 51003,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-11-16T08:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "המערכת תציג את מצב המערכת למפעיל",
         "System.Description": "<p>המערכת תציג את מצב המערכת למפעיל within 2 seconds.</p>",
@@ -163,6 +181,8 @@
       "id": 51004,
       "fields": {
         "System.Id": 51004,
+        "System.Rev": 4,
+        "System.ChangedDate": "2026-11-17T09:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall store the last 200 events in memory",
         "System.Description": "<div>The system shall store the last 200 events in memory  within 3 seconds.</div>",
@@ -176,6 +196,8 @@
       "id": 51005,
       "fields": {
         "System.Id": 51005,
+        "System.Rev": 5,
+        "System.ChangedDate": "2026-11-18T10:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall reject commands with an invalid checksum",
         "System.Description": "<p>The system shall reject commands with an invalid checksum within 4 seconds.</p>",
@@ -189,6 +211,8 @@
       "id": 51006,
       "fields": {
         "System.Id": 51006,
+        "System.Rev": 6,
+        "System.ChangedDate": "2026-11-19T11:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall switch to backup power without data loss",
         "System.Description": "<p>The system shall switch to backup power without data loss within 5 seconds.</p>",
@@ -202,6 +226,8 @@
       "id": 51007,
       "fields": {
         "System.Id": 51007,
+        "System.Rev": 7,
+        "System.ChangedDate": "2026-11-20T12:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall log every operator command",
         "System.Description": "<p>The system shall log every operator command within 2 seconds.</p>",
@@ -215,6 +241,8 @@
       "id": 51008,
       "fields": {
         "System.Id": 51008,
+        "System.Rev": 8,
+        "System.ChangedDate": "2026-11-21T13:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall raise an alarm when the temperature exceeds the limit",
         "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 3 seconds.</p>",
@@ -228,6 +256,8 @@
       "id": 51009,
       "fields": {
         "System.Id": 51009,
+        "System.Rev": 2,
+        "System.ChangedDate": "2026-11-22T14:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall report built-in test results to the operator",
         "System.Description": "<p>The system shall report built-in test results to the operator within 4 seconds.</p>",
@@ -241,6 +271,8 @@
       "id": 51010,
       "fields": {
         "System.Id": 51010,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-11-23T15:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall record every fault with a time stamp",
         "System.Description": "<p>The system shall record every fault with a time stamp within 5 seconds.</p>",
@@ -254,6 +286,8 @@
       "id": 51011,
       "fields": {
         "System.Id": 51011,
+        "System.Rev": 4,
+        "System.ChangedDate": "2026-11-24T16:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall restart the data link after a power loss",
         "System.Description": "<p>The system shall restart the data link after a power loss within 2 seconds.</p>",
@@ -267,6 +301,8 @@
       "id": 51012,
       "fields": {
         "System.Id": 51012,
+        "System.Rev": 5,
+        "System.ChangedDate": "2026-11-25T08:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "המערכת תשמור את יומן התקלות לאחר כיבוי",
         "System.Description": "<p>המערכת תשמור את יומן התקלות לאחר כיבוי within 3 seconds.</p>",
@@ -280,6 +316,8 @@
       "id": 51013,
       "fields": {
         "System.Id": 51013,
+        "System.Rev": 6,
+        "System.ChangedDate": "2026-11-26T09:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall limit the update rate of the position output",
         "System.Description": "<p>The system shall limit the update rate of the position output within 4 seconds.</p>",
@@ -293,6 +331,8 @@
       "id": 51014,
       "fields": {
         "System.Id": 51014,
+        "System.Rev": 7,
+        "System.ChangedDate": "2026-11-27T10:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall store the last 200 events in memory",
         "System.Description": "<p>The system shall store the last 200 events in memory within 9 seconds.</p>",
@@ -306,6 +346,8 @@
       "id": 51015,
       "fields": {
         "System.Id": 51015,
+        "System.Rev": 8,
+        "System.ChangedDate": "2026-11-28T11:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall reject commands with an invalid checksum",
         "System.Description": "<p>The system shall reject commands with an invalid checksum within 2 seconds.</p>",
@@ -319,6 +361,8 @@
       "id": 51016,
       "fields": {
         "System.Id": 51016,
+        "System.Rev": 2,
+        "System.ChangedDate": "2026-11-01T12:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall switch to backup power without data loss",
         "System.Description": "<p>The system shall switch to backup power without data loss within 3 seconds.</p>",
@@ -332,6 +376,8 @@
       "id": 51017,
       "fields": {
         "System.Id": 51017,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-11-02T13:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall log every operator command",
         "System.Description": "<p>The system shall log every operator command within 4 seconds.</p>",
@@ -345,6 +391,8 @@
       "id": 51018,
       "fields": {
         "System.Id": 51018,
+        "System.Rev": 4,
+        "System.ChangedDate": "2026-11-03T14:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall raise an alarm when the temperature exceeds the limit and the backup display",
         "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 5 seconds.</p>",
@@ -358,6 +406,8 @@
       "id": 51019,
       "fields": {
         "System.Id": 51019,
+        "System.Rev": 5,
+        "System.ChangedDate": "2026-11-04T15:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "המערכת תציג את מצב המערכת למפעיל",
         "System.Description": "<p>המערכת תציג את מצב המערכת למפעיל within 4 seconds.</p>",
@@ -371,6 +421,8 @@
       "id": 51020,
       "fields": {
         "System.Id": 51020,
+        "System.Rev": 6,
+        "System.ChangedDate": "2026-11-05T16:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall show the current mode on the status display",
         "System.Description": "<p>The system shall show the current mode on the status display within 5 seconds.</p>",
@@ -384,6 +436,8 @@
       "id": 51021,
       "fields": {
         "System.Id": 51021,
+        "System.Rev": 7,
+        "System.ChangedDate": "2026-11-06T08:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall limit the update rate of the position output",
         "System.Description": "<p>The system shall limit the update rate of the position output within 2 seconds.</p>",
@@ -397,6 +451,8 @@
       "id": 51022,
       "fields": {
         "System.Id": 51022,
+        "System.Rev": 8,
+        "System.ChangedDate": "2026-11-07T09:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "Deploy the antenna mast",
         "System.Description": "<p>The system shall store the last 200 events in memory within 3 seconds.</p>",
@@ -410,6 +466,8 @@
       "id": 51023,
       "fields": {
         "System.Id": 51023,
+        "System.Rev": 2,
+        "System.ChangedDate": "2026-11-08T10:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall reject commands with an invalid checksum",
         "System.Description": "<p>The system shall reject commands with an invalid checksum within 4 seconds.</p>",
@@ -423,6 +481,8 @@
       "id": 51024,
       "fields": {
         "System.Id": 51024,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-11-09T11:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall switch to backup power without data loss",
         "System.Description": "<p>The system shall switch to backup power without data loss within 5 seconds.</p>",
@@ -436,6 +496,8 @@
       "id": 51025,
       "fields": {
         "System.Id": 51025,
+        "System.Rev": 4,
+        "System.ChangedDate": "2026-11-10T12:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall log every operator command",
         "System.Description": "<p>The system shall log every operator command within 2 seconds.</p>",
@@ -449,6 +511,8 @@
       "id": 51026,
       "fields": {
         "System.Id": 51026,
+        "System.Rev": 5,
+        "System.ChangedDate": "2026-11-11T13:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "The system shall raise an alarm when the temperature exceeds the limit",
         "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 3 seconds.</p>",
@@ -462,6 +526,8 @@
       "id": 51027,
       "fields": {
         "System.Id": 51027,
+        "System.Rev": 6,
+        "System.ChangedDate": "2026-11-12T14:15:00Z",
         "System.WorkItemType": "Requirement",
         "System.Title": "Internal: keep the build log for 30 days",
         "Custom.VerificationMethod": "Inspection",

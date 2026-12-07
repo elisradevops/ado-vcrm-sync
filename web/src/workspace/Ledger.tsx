@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FieldMark, ValuePair } from './marks';
-import { applyFilter, countBy, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { applyFilter, countBy, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
@@ -252,7 +252,7 @@ function Inspector({ row }: { row: ViewRow }) {
   const field = (f: ViewRow['fields'][number], differs: boolean) => (
     <section className="fieldcmp" key={f.field} aria-label={f.label}>
       <h3>{f.mark !== 'none' && <FieldMark mark={f.mark} label={f.label} />}{f.label}</h3>
-      <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={differs} />
+      <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={differs} parts={f.parts} />
       {f.note && <p className="note">{f.note}</p>}
     </section>
   );
@@ -265,6 +265,7 @@ function Inspector({ row }: { row: ViewRow }) {
           <span><bdi className="mono">{row.customerId}</bdi></span>
           {row.row !== undefined && <span>Row {row.row} in the customer file{row.hidden ? ', hidden in Excel' : ''}</span>}
           {row.workItem !== undefined && <span>Work item <span className="mono">{row.workItem}</span></span>}
+          {row.rev !== undefined && <span title="The latest revision, read when you compared">{revisionText(row)}</span>}
         </div>
       </div>
       {row.provisional && <p className="callout warn"><b>!</b> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}

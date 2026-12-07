@@ -92,7 +92,9 @@ export type ExceptionKind =
   | 'items-not-read'
   | 'query-truncated'
   | 'column-not-compared'
-  | 'profile-out-of-date';
+  | 'profile-out-of-date'
+  /** A query column no customer column is paired with (reported by the workspace, not the core). */
+  | 'field-not-paired';
 
 export interface RunException {
   kind: ExceptionKind;

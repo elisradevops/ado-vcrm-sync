@@ -29,9 +29,9 @@ export function FieldMark({ mark, label }: { mark: Mark; label: string }) {
 }
 
 /** Customer value on the left, TFS value on the right; changed words marked when the field differs. */
-export function ValuePair({ customer, tfs, html, differs }: { customer: string | null; tfs: string | null; html: boolean; differs: boolean }) {
+export function ValuePair({ customer, tfs, html, differs, parts }: { customer: string | null; tfs: string | null; html: boolean; differs: boolean; parts?: { left: Part[]; right: Part[] } }) {
   const right = html ? plain(tfs) : tfs;
-  const d = differs && customer && right ? wordDiff(customer, right) : null;
+  const d = !differs ? null : parts ?? (customer && right ? wordDiff(customer, right) : null);
   const side = (text: string | null, parts: Part[] | undefined, kind: 'del' | 'add', name: 'Customer' | 'TFS') => (
     <div dir="auto" className={name === 'Customer' ? 'cust' : 'tfs'}>
       <span className="side">{name}</span>

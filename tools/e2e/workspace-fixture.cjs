@@ -34,8 +34,10 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900 } =
   return p;
 }
 
-async function fillSetup(p) {
-  await p.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+const QUERY_LINK = 'http://localhost:8090/DefaultCollection/Falcon/_queries/query/b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b/';
+
+async function fillSetup(p, ref = 'Shared Queries/VCRM Falcon') {
+  await p.fill('#query-ref', ref);
   await p.getByRole('button', { name: 'Read the query' }).click();
   await p.waitForSelector('#id-field');
   await p.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
@@ -62,7 +64,17 @@ const axe = async (p, label) => {
   const p = await setUp(browser);
   await axe(p, 'setup, empty');
   await p.screenshot({ path: `${OUT}/setup-empty.png` });
-  await fillSetup(p);
+  await p.fill('#query-ref', 'Shared Queries/No such query');
+  await p.getByRole('button', { name: 'Read the query' }).click();
+  const qerr = await p.locator('[role="alert"]').first().textContent();
+  ok('A query that does not exist gets a plain cause and fix', qerr.startsWith('The query was not found in this project.') && qerr.includes('(404 TF401243)'), qerr);
+  p.errors = p.errors.filter((e) => !e.includes('404')); // the browser logs the deliberate 404 above
+  await p.setInputFiles('#vcrm-file', { name: 'empty.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.alloc(0) });
+  const ferr = await p.locator('.step [role="alert"]').last().textContent();
+  ok('An empty file is refused with a plain message', ferr === "empty.xlsx is empty. Choose the customer's VCRM file.", ferr);
+  await fillSetup(p, QUERY_LINK);
+  ok('The query can be given as a link copied from the browser', (await p.locator('#query-status').textContent()).startsWith('VCRM Falcon'));
+  ok('Setup names query columns no customer column is paired with', (await p.locator('.step').filter({ has: p.locator('h2', { hasText: /^Columns$/ }) }).textContent()).includes('Not compared, no customer column paired: Description.'));
   ok('Query read: work items and the Customer ID field', (await p.locator('#id-field').inputValue()) === 'Custom.CustomerID', await p.locator('#query-status').textContent());
   ok('Header row suggested under the title banner', (await p.inputValue('#header-row')) === '3');
   ok('Customer ID column suggested', (await p.inputValue('#id-column')) === 'Req ID');
@@ -91,6 +103,7 @@ const axe = async (p, label) => {
   await p.locator('[data-key="FAL-2.1"]').click();
   await p.waitForTimeout(300);
   ok('Inspector shows the word diff for a changed description', (await p.locator('#insp mark.del').count()) > 0 && (await p.locator('#insp mark.add').count()) > 0);
+  ok('Inspector shows the revision the comparison read', /Revision \d+, 2026-11-\d{2} \d{2}:\d{2}/.test(await p.locator('#insp .meta').textContent()));
   ok('Inspector explains values equal through a value pair', (await p.locator('#insp').textContent()).includes('Equal through your value pairs: D = Demonstration.'));
   const layout = await p.evaluate(() => { const v = document.getElementById('view'); const i = document.getElementById('insp').getBoundingClientRect(); return { pageScroll: document.documentElement.scrollHeight - document.documentElement.clientHeight, ledgerScrolls: v.scrollHeight > v.clientHeight, inspFits: i.bottom <= innerHeight, firstRowTop: Math.round(v.getBoundingClientRect().top) }; });
   ok('The page stays put; the ledger scrolls inside its panel and the inspector fits the window', layout.pageScroll <= 0 && layout.ledgerScrolls && layout.inspFits, JSON.stringify(layout));
@@ -103,6 +116,10 @@ const axe = async (p, label) => {
   const cnt = (l) => sum.find((r) => r[0] === l)?.[1];
   ok('Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions' && cnt('≠ Differs') === 5 && cnt('Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
   await axe(p, 'ledger light');
+  await p.fill('#q', 'FAL-2.3');
+  await p.locator('[data-key="FAL-2.3"]').click();
+  const tpDel = await p.locator('#insp section[aria-label="Test Phase"] mark.del').allTextContents();
+  ok('Test Phase is diffed after the dictionary: only the lost value is marked', tpDel.length === 1 && tpDel[0].endsWith('(ATP)') && (await p.locator('#insp section[aria-label="Test Phase"]').textContent()).includes('Qualification (QT)'), tpDel.join(' | '));
   await p.fill('#q', 'FAL-5.1');
   await p.locator('[data-key="FAL-5.1"]').click();
   ok('Hidden row is compared and marked (DEC-049)', (await p.locator('[data-key="FAL-5.1"] .is-hidden').count()) === 1);
@@ -127,7 +144,7 @@ const axe = async (p, label) => {
   await p.locator('[data-filter="differs"]').click();
   ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pill')].every((s) => s.textContent === 'Differs')));
   await p.getByRole('button', { name: 'Change setup' }).click();
-  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === QUERY_LINK && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
   await p.context().close();
 

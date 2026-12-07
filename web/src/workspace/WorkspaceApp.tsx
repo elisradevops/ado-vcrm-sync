@@ -15,7 +15,7 @@ import type { AdoRest } from '../probe/adoRest';
 import { describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
-import { buildFieldSpecs, toView, valuesNeedingPairs, type RunView } from './model';
+import { buildFieldSpecs, columnsNotCompared, notComparedNote, toView, valuesNeedingPairs, type RunView } from './model';
 import { loadQuery, type QueryData } from './pipeline';
 
 interface FileState {
@@ -83,6 +83,11 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
   async function pickFile(f: File | undefined) {
     setFileError('');
     if (!f) return;
+    if (f.size === 0) {
+      setFile(null);
+      setFileError(`${f.name} is empty. Choose the customer's VCRM file.`);
+      return;
+    }
     try {
       const wb = readWorkbook(await f.arrayBuffer());
       const sheet = wb.sheets[0];
@@ -91,7 +96,7 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
       suggest(grid);
     } catch (err) {
       setFile(null);
-      setFileError(`The file could not be read as an Excel workbook: ${describeError(err)}`);
+      setFileError(`${f.name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
     }
   }
 
@@ -128,7 +133,9 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     const specs = buildFieldSpecs(columns, pairList.map((p) => p.field), dictionary);
     const tfs = toTfsItems(query.data.retrieval.items, idField);
     const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: query.data.retrieval.retrieval, availableFields: columns.map((c) => c.referenceName) });
-    setView(toView(out, mapped.customer, tfs, specs, labels));
+    const v = toView(out, mapped.customer, tfs, specs, labels);
+    const note = notComparedNote(columnsNotCompared(columns, pairList.map((p) => p.field), idField));
+    setView(note ? { ...v, runNotes: [...v.runNotes, note] } : v);
     setComparedAt(new Date());
     setShowSetup(false);
   }
@@ -154,8 +161,8 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
         <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'}>
           <div className="inline">
             <label className="field" htmlFor="query-ref" style={{ flex: '1 1 320px' }}>
-              Saved query: path or ID
-              <input id="query-ref" type="text" placeholder="Shared Queries/VCRM" value={queryRef} onChange={(e) => setQueryRef(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && queryRef.trim() && void readQuery()} />
+              Saved query: path, ID or link
+              <input id="query-ref" type="text" placeholder="Shared Queries/VCRM, or paste the query's link" value={queryRef} onChange={(e) => setQueryRef(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && queryRef.trim() && void readQuery()} />
             </label>
             <button className="btn" type="button" disabled={!queryRef.trim() || query.busy} onClick={() => void readQuery()}>
               {query.busy ? 'Reading the query…' : 'Read the query'}
@@ -180,11 +187,14 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
 
         <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}>
           <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
-            <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls" onChange={(e) => void pickFile(e.target.files?.[0])} />
+            <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             {file ? <b>{file.name}</b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
-            <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}. Choose another file to replace it.` : 'Excel workbook (.xlsx). It is read in this browser and not uploaded anywhere.'}</span>
+            <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}. Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           {fileError && <p className="error" role="alert">{fileError}</p>}
+          {file && !file.grid.rows.some((r) => r.some((c) => c.trim())) && (
+            <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet.' : ' Choose another file.'}</p>
+          )}
           {file && file.wb.sheets.length > 0 && (
             <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
               Sheet
@@ -236,6 +246,10 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
                   </tbody>
                 </table>
               )}
+              {query.data && (() => {
+                const left = columnsNotCompared(columns, pairList.map((p) => p.field), idField);
+                return left.length > 0 && <p className="muted" role="status">Not compared, no customer column paired: <b>{left.map((c) => c.name).join(', ')}</b>.</p>;
+              })()}
               {mapped && mapped.problems.length > 0 && (
                 <ul className="problems">{mapped.problems.map((p, i) => <li key={i}>{problemText(p.kind, p.header)}</li>)}</ul>
               )}
