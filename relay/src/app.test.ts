@@ -179,6 +179,13 @@ describe('SharePoint', () => {
 });
 
 describe('Open WebUI relay', () => {
+  it('says whether AI is set up, without a key and without the address', async () => {
+    const on = await request(setup().app).get('/llm/status');
+    expect([on.status, on.body]).toEqual([200, { configured: true }]);
+    const off = await request(setup({ OPENWEBUI_BASE_URL: '' }).app).get('/llm/status');
+    expect(off.body).toEqual({ configured: false });
+  });
+
   it('requires the user key and never needs a relay session', async () => {
     const res = await request(setup().app).get('/llm/models');
     expect(res.status).toBe(401);

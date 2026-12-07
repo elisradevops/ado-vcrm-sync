@@ -40,6 +40,12 @@ export function createLlmRouter(deps: { config: RelayConfig; fetchFn?: FetchFn }
     res.send(text);
   }
 
+  // Whether AI is set up here, without a key, so the web app can say so instead of asking for one.
+  // It reveals only that an address is configured, never the address.
+  router.get('/status', (_req, res) => {
+    res.json({ configured: Boolean(base) });
+  });
+
   router.get('/models', async (req, res) => {
     const key = userKey(req, res);
     if (!key) return;
