@@ -139,8 +139,33 @@ http
         docs.set(doc.id, saved);
         return send(res, 200, saved);
       }
+      if (p === `${C}/_apis/projects`) return send(res, 200, { count: 2, value: [{ id: 'proj-1', name: 'Falcon' }, { id: 'proj-2', name: 'Empty example' }] });
       if (p === `${C}/_apis/projects/Falcon`) return send(res, 200, { id: 'proj-1', name: 'Falcon' });
       if (p.startsWith(`${C}/_apis/projects/`)) return send(res, 404, { message: 'TF200016: The project does not exist.' });
+      // The project's query tree, as ADO returns it with $depth=2: deeper folders come without children.
+      if (p === `${C}/Falcon/_apis/wit/queries`) {
+        const shared = [
+          ...fixtures.map((fx) => ({ id: fx.query.id, name: fx.query.name, path: fx.query.path, isFolder: false, queryType: fx.query.queryType })),
+          { id: 'f-probe', name: 'Probe', path: 'Shared Queries/Probe', isFolder: true, hasChildren: true, children: [
+            { id: 'f-probe-deep', name: 'Deep', path: 'Shared Queries/Probe/Deep', isFolder: true, hasChildren: true },
+          ] },
+        ];
+        return send(res, 200, { count: 2, value: [
+          { id: 'f-my', name: 'My Queries', path: 'My Queries', isFolder: true, hasChildren: false },
+          { id: 'f-shared', name: 'Shared Queries', path: 'Shared Queries', isFolder: true, hasChildren: true, children: shared },
+        ] });
+      }
+      if (p === `${C}/Falcon/_apis/wit/queries/f-probe-deep`) {
+        return send(res, 200, { id: 'f-probe-deep', name: 'Deep', path: 'Shared Queries/Probe/Deep', isFolder: true, hasChildren: true, children: [
+          { id: 'q-1', name: 'VCRM', path: 'Shared Queries/Probe/Deep/VCRM (probe)', isFolder: false, queryType: 'tree' },
+        ] });
+      }
+      if (p === `${C}/Falcon/_apis/wit/fields`) {
+        // Reference names are unique regardless of case in ADO: the fixture's field wins over a base one differing only in case.
+        const fx = new Set(fixtures.flatMap((f) => Object.keys(f.fields)));
+        const list = Object.values(fields).filter((f) => fx.has(f.referenceName) || ![...fx].some((r) => r.toLowerCase() === f.referenceName.toLowerCase()));
+        return send(res, 200, { count: list.length, value: list });
+      }
       if (p.startsWith(`${C}/Falcon/_apis/wit/queries/`)) {
         const path = p.slice(`${C}/Falcon/_apis/wit/queries/`.length);
         if (path === 'Shared Queries/VCRM') return send(res, 200, { id: 'q-1', name: 'VCRM', path: 'Shared Queries/VCRM', queryType: 'tree', columns });
