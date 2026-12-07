@@ -25,6 +25,18 @@ docker build -f relay/Dockerfile -t vcrm-relay .
 docker build -f web/Dockerfile -t vcrm-web .      # standalone variant
 ```
 
+**End to end** (a real browser over the whole flow on the fixtures, with axe): start the stub ADO, a relay that allows it, and the web dev server, then run the test. Screenshots and `click-through.txt` go to `<tmp>/vcrm-sync-e2e` unless you pass a folder.
+
+```bash
+npx playwright install chromium   # once
+node tools/stub-ado/server.mjs &  # :8090
+RELAY_PUBLIC_URL=http://localhost:8787 RELAY_ALLOWED_OPENERS=http://localhost:5175 \
+  ADO_ALLOWED_ORG_URLS=http://localhost:8090/DefaultCollection OPENWEBUI_BASE_URL=http://localhost:8090 \
+  node relay/dist/server.js &     # :8787 (after npm run build)
+npm run dev -w web &              # :5175
+npm run e2e [-- <out-dir>]        # E2E_RELAY=<url> if the relay is elsewhere
+```
+
 ## Standalone variant (DEP-2)
 
 The same app runs outside Azure DevOps, as DocGen does: open the web image, sign in with a collection URL, project and personal access token (kept in memory only), and use it as in the extension. ADO Server blocks cross-origin browser calls, so the relay forwards them (`/ado`, with the `X-Ado-Org-Url` and `X-Ado-PAT` headers DocGen uses).

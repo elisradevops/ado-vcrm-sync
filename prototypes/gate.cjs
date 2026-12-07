@@ -4,9 +4,9 @@
 // pinned columns, kept state, the stack below 1,024 px, and two measurements:
 // first rows on screen and scroll smoothness over 2,000 rows.
 // Usage: node gate.cjs <a|b|m03> <out-dir> [?d=<direction>]   (the build must be served on :5190)
-const { chromium } = require('/Users/EdenZviSchwartz/Repos/Projects/elisradevops/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
-const AXE = fs.readFileSync('/private/tmp/claude-503/-Users-EdenZviSchwartz-Repos-Projects-elisradevops/b547b21d-2a26-49bd-9c45-2e12a254226b/scratchpad/bench/node_modules/axe-core/axe.min.js', 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const [which, OUT, query = ''] = process.argv.slice(2);
 const URL_ = `http://localhost:5190/${which}/index.html${query}`;
 fs.mkdirSync(OUT, { recursive: true });

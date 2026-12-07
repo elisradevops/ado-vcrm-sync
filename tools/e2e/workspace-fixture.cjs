@@ -3,15 +3,15 @@
 // the fixture workbook, pair the remaining column and the values, compare,
 // and check the ledger against the intended statuses. Also takes the gate's
 // screenshots, runs axe, and checks the keyboard model and narrow widths.
-// Needs: stub ADO on :8090, relay on :8787, web on :5175 (see README).
-// Usage: node tools/e2e/workspace-fixture.cjs <out-dir> <axe.min.js>
-const { chromium } = require('/Users/EdenZviSchwartz/Repos/Projects/elisradevops/node_modules/playwright');
+// Needs: stub ADO on :8090, relay on :8787 (or E2E_RELAY), web on :5175 (see README).
+// Usage: npm run e2e [-- <out-dir>]   (default out-dir: <tmp>/vcrm-sync-e2e)
+const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const XLSX = require('xlsx');
 
-const [OUT, AXE_PATH] = process.argv.slice(2);
-const AXE = fs.readFileSync(AXE_PATH, 'utf8');
+const OUT = process.argv[2] || path.join(require('os').tmpdir(), 'vcrm-sync-e2e');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const FIX = path.join(__dirname, '../../fixtures');
 const expected = JSON.parse(fs.readFileSync(path.join(FIX, 'expected/falcon-rev-c.json'), 'utf8'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -60,9 +60,15 @@ const DOCS = 'http://localhost:8090/DefaultCollection/_apis/ExtensionManagement/
 const STUB_AUTH = { Authorization: `Basic ${Buffer.from(':stub-pat').toString('base64')}`, 'Content-Type': 'application/json' };
 const SETUP_DOC = `${DOCS}/setup-proj-1`;
 
+// Entrances fade in: axe measures contrast on the settled page, not mid-fade (endless loaders excepted).
+const settle = async (p) => {
+  await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), null, { timeout: 5000 }).catch(() => undefined);
+  await p.waitForTimeout(150);
+};
 const axe = async (p, label) => {
+  await settle(p);
   await p.addScriptTag({ content: AXE });
-  const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} (${x.nodes.length}): ${x.help}`));
+  const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} (${x.nodes.length}): ${x.help} [${x.nodes[0]?.target}]`));
   ok(`R-39/R-25 axe ${label}`, v.length === 0, v.length ? v.join(' | ') : '0 violations');
 };
 

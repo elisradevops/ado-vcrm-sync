@@ -1,8 +1,8 @@
 // Delivery Gate evidence for mockup M06 (G-025): marks, header, motion items.
 // Usage: node m06-gate.cjs <out-dir>  (build served on :5190)
-const { chromium } = require('/Users/EdenZviSchwartz/Repos/Projects/elisradevops/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
-const AXE = fs.readFileSync('/private/tmp/claude-503/-Users-EdenZviSchwartz-Repos-Projects-elisradevops/b547b21d-2a26-49bd-9c45-2e12a254226b/scratchpad/bench/node_modules/axe-core/axe.min.js', 'utf8');
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const OUT = process.argv[2];
 fs.mkdirSync(OUT, { recursive: true });
 const log = [];
