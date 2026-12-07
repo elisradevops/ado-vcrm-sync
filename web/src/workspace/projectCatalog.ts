@@ -26,6 +26,8 @@ interface QueryNode {
 
 /** Folders opened beyond the first two levels, at most; a project with more is cut and says so. */
 export const MAX_FOLDER_READS = 200;
+/** Folder reads in flight at once: faster on large projects, without flooding the server. */
+const PARALLEL_FOLDER_READS = 6;
 
 /**
  * Every saved query in the project, My Queries and Shared Queries, sorted by
@@ -37,6 +39,19 @@ export async function listQueries(ado: AdoRest): Promise<{ queries: QueryEntry[]
   const queries: QueryEntry[] = [];
   let reads = 0;
   let cut = false;
+  // Folders deeper than two levels are read in parallel, a few at a time (Q1).
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  async function limited<T>(read: () => Promise<T>): Promise<T> {
+    while (active >= PARALLEL_FOLDER_READS) await new Promise<void>((resolve) => waiting.push(resolve));
+    active++;
+    try {
+      return await read();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  }
   async function walk(node: QueryNode): Promise<void> {
     if (!node.isFolder) {
       const parts = node.path.split('/');
@@ -50,11 +65,11 @@ export async function listQueries(ado: AdoRest): Promise<{ queries: QueryEntry[]
         return;
       }
       reads++;
-      children = (await ado.get<QueryNode>(`{project}/_apis/wit/queries/${encodeURIComponent(node.id)}?$depth=2&api-version=${API}`)).children ?? [];
+      children = (await limited(() => ado.get<QueryNode>(`{project}/_apis/wit/queries/${encodeURIComponent(node.id)}?$depth=2&api-version=${API}`))).children ?? [];
     }
-    for (const c of children ?? []) await walk(c);
+    await Promise.all((children ?? []).map(walk));
   }
-  for (const n of root.value ?? []) await walk(n);
+  await Promise.all((root.value ?? []).map(walk));
   queries.sort((a, b) => a.path.localeCompare(b.path));
   return { queries, cut };
 }

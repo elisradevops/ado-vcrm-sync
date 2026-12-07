@@ -42,6 +42,45 @@ describe('listQueries', () => {
     expect(filterQueries(qs, 'vcrm or').map((q) => q.id)).toEqual(['1']);
     expect(filterQueries(qs, '  ')).toHaveLength(2);
   });
+  it('reads deep folders in parallel, at most 6 at a time (Q1)', async () => {
+    let active = 0;
+    let peak = 0;
+    const folders = Array.from({ length: 10 }, (_, i) => ({ id: `f${i}`, name: `F${i}`, path: `Shared Queries/F${i}`, isFolder: true, hasChildren: true }));
+    const slow: AdoRest = {
+      collectionUri: 'https://tfs/', project: 'Falcon',
+      async get<T>(path: string) {
+        if (path.includes('queries?')) return { value: [{ id: 'shared', name: 'Shared Queries', path: 'Shared Queries', isFolder: true, children: folders }] } as T;
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 10));
+        active--;
+        const id = /queries\/([^?]+)/.exec(path)![1];
+        return { id, children: [{ id: `q-${id}`, name: `Q ${id}`, path: `Shared Queries/${id}/Q`, queryType: 'flat' }] } as T;
+      },
+      async send<T>() { return undefined as T; },
+    };
+    const r = await listQueries(slow);
+    expect(r.queries).toHaveLength(10);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(6);
+  });
+  it('stops after 200 folder reads and says the list was cut, also when reading in parallel', async () => {
+    const folders = Array.from({ length: 205 }, (_, i) => ({ id: `f${i}`, name: `F${i}`, path: `Shared Queries/F${i}`, isFolder: true, hasChildren: true }));
+    let deepReads = 0;
+    const r = await listQueries({
+      collectionUri: 'https://tfs/', project: 'Falcon',
+      async get<T>(path: string) {
+        if (path.includes('queries?')) return { value: [{ id: 'shared', name: 'Shared Queries', path: 'Shared Queries', isFolder: true, children: folders }] } as T;
+        deepReads++;
+        const id = /queries\/([^?]+)/.exec(path)![1];
+        return { id, children: [{ id: `q-${id}`, name: `Q ${id}`, path: `Shared Queries/${id}/Q`, queryType: 'flat' }] } as T;
+      },
+      async send<T>() { return undefined as T; },
+    });
+    expect(deepReads).toBe(200);
+    expect(r.queries).toHaveLength(200);
+    expect(r.cut).toBe(true);
+  });
 });
 
 describe('projectFields', () => {
