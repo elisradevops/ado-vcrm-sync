@@ -18,7 +18,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const log = [];
 const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
 
-async function setUp(browser, { scheme = 'light', width = 1440, height = 900 } = {}) {
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
   const p = await ctx.newPage();
   p.errors = [];
@@ -35,7 +35,14 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900 } =
   await p.getByRole('option', { name: 'Falcon' }).click();
   await p.getByRole('button', { name: 'Open project' }).click();
   await p.waitForSelector('#query-ref');
+  if (ai === 'later') await aiLater(p);
   return p;
+}
+
+// The relay has AI, so the first sign-in asks to set it up (DEC-090); most sections answer "Not now".
+async function aiLater(p) {
+  const setup = p.locator('dialog.ai-dialog[open]');
+  if (await setup.waitFor({ timeout: 4000 }).then(() => true, () => false)) await setup.getByRole('button', { name: 'Not now' }).click();
 }
 
 const QUERY_LINK = 'http://localhost:8090/DefaultCollection/Falcon/_queries/query/b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b/';
@@ -269,6 +276,7 @@ const axe = async (p, label) => {
   await sp.getByRole('option', { name: 'Falcon' }).click();
   await sp.getByRole('button', { name: 'Open project' }).click();
   await sp.waitForSelector('#query-ref');
+  await aiLater(sp);
   // As in DocGen: the project's fields are checked and its queries offered in a searchable list.
   await sp.waitForFunction(() => /Customer ID field in Falcon/.test(document.getElementById('project-fields')?.textContent ?? ''));
   ok('The project\'s Customer ID field is found before any query is read', (await sp.locator('#project-fields').textContent()).includes('Customer ID field in Falcon: Customer ID (Custom.CustomerID).'));
@@ -300,6 +308,7 @@ const axe = async (p, label) => {
   await sp.getByRole('option', { name: 'Falcon' }).click();
   await sp.getByRole('button', { name: 'Open project' }).click();
   await sp.waitForSelector('#query-ref');
+  await aiLater(sp);
   await sp.fill('#query-ref', 'typed in Falcon');
   await sp.selectOption('#project-choice', 'Empty example');
   await sp.waitForFunction(() => document.querySelector('#query-ref')?.value === '');
@@ -333,6 +342,7 @@ const axe = async (p, label) => {
   await rm.getByRole('option', { name: 'Falcon' }).click();
   await rm.getByRole('button', { name: 'Open project' }).click();
   await rm.waitForSelector('#query-ref');
+  await aiLater(rm);
   ok('With Remember me off, the header says so and nothing is stored', (await rm.locator('.brandbar .signed').textContent()) === 'Signed in for this tab' && (await rm.evaluate(() => localStorage.getItem('vcrm-sync:session'))) === null);
   await rm.reload();
   await rm.getByLabel('Personal access token').waitFor({ timeout: 10000 }).catch(() => undefined);
@@ -434,34 +444,62 @@ const axe = async (p, label) => {
   ok('After a reload the saved dictionary is back', (await dp2.inputValue(vmT)) === 'Analysis' && (await dp2.locator('.dict-field').filter({ hasText: 'Verification Method' }).textContent()).includes('Insp.'));
   await dp2.context().close();
 
-  // AI structure detection (task 5, DEC-083) against the stub's fake Open WebUI, on a clean saved setup.
+  // AI (task 5, DEC-083; set up on the first sign-in, stored and used automatically since DEC-090) against the stub's
+  // fake Open WebUI, on a clean saved setup.
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
-  const ai = await setUp(browser);
-  await fillSetup(ai);
-  await ai.fill('#owui-key', 'wrong-key');
-  await ai.getByRole('button', { name: 'Load models' }).click();
-  await ai.waitForSelector('.ai-box [role="alert"]');
-  ok('A rejected Open WebUI key gets a plain message', (await ai.locator('.ai-box [role="alert"]').textContent()).includes('did not accept the key'));
-  await ai.fill('#owui-key', 'stub-owui-key');
-  await ai.getByRole('button', { name: 'Load models' }).click();
+  const ai = await setUp(browser, { ai: 'keep' });
+  const setupDialog = ai.locator('dialog.ai-dialog[open]');
+  await setupDialog.waitFor({ timeout: 5000 }).catch(() => undefined);
+  ok('The first sign-in asks to set up AI', (await setupDialog.count()) === 1 && (await setupDialog.locator('h2').textContent()) === 'Set up AI');
+  await axe(ai, 'Set up AI');
+  await ai.fill('#ai-key', 'wrong-key');
+  await ai.getByRole('button', { name: 'Check the key and load models' }).click();
+  await setupDialog.locator('[role="alert"]').waitFor();
+  ok('A rejected Open WebUI key gets a plain message', (await setupDialog.locator('[role="alert"]').textContent()).includes('did not accept the key'));
+  await ai.fill('#ai-key', 'stub-owui-key');
+  await ai.getByRole('button', { name: 'Check the key and load models' }).click();
   await ai.waitForSelector('#ai-model');
   await ai.selectOption('#ai-model', 'fixture-bad');
-  await ai.getByRole('button', { name: 'Ask AI' }).click();
-  await ai.waitForSelector('#ai-result');
+  await setupDialog.getByRole('button', { name: 'Save' }).click();
+  await ai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+  ok('The key is stored encrypted in this browser, never as text', await ai.evaluate(() => { const all = Object.entries(localStorage).filter(([k]) => k.startsWith('vcrm-sync:ai:')); return all.length === 1 && !all[0][1].includes('stub-owui-key') && !all[0][1].includes('fixture-bad'); }));
+  await fillSetup(ai);
+  await ai.waitForSelector('#ai-result', { timeout: 20000 });
   const bad = await ai.locator('#ai-result').textContent();
-  ok('A bad answer is caught: wrong ID column, invented field and a field used twice are not used, nothing is applied', bad.includes('repeats too many values') && bad.includes('not a field in this query') && bad.includes('another column already has') && (await ai.inputValue('[id="pair-Requirement"]')) === '', bad.slice(0, 160));
-  await ai.getByRole('button', { name: 'Dismiss' }).click();
+  ok('A new layout is read by AI on its own; what fails the checks is listed and not used (wrong ID column, invented field, a field used twice)', bad.includes('repeats too many values') && bad.includes('not a field in this query') && bad.includes('another column already has') && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Test Phase"]')) !== 'System.Description', bad.slice(0, 160));
+  await ai.getByRole('button', { name: /account menu/ }).click();
+  await ai.getByRole('button', { name: 'AI settings' }).click();
+  ok('AI settings say the key works and name the model', (await ai.locator('dialog.ai-dialog .ai-state').textContent()).includes('Working. Default model: fixture-bad'));
   await ai.selectOption('#ai-model', 'fixture-good');
-  await ai.getByRole('button', { name: 'Ask AI' }).click();
-  await ai.waitForSelector('#ai-result');
+  await ai.locator('dialog.ai-dialog').getByRole('button', { name: 'Save' }).click();
+  await ai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+  // Make the starting point differ from what AI will suggest, so Undo has something to put back.
+  await ai.selectOption('[id="pair-Requirement"]', '');
+  await ai.getByRole('button', { name: 'Read the layout again' }).click();
+  await ai.locator('#ai-result', { hasText: 'AI read the layout with fixture-good' }).waitFor({ timeout: 20000 });
   await axe(ai, 'setup with AI suggestions');
-  await ai.getByRole('button', { name: 'Apply these suggestions' }).click();
-  ok('Good suggestions apply: header row, ID column and the Requirement pair', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('A good answer is applied as the starting point: header row, ID column and the Requirement pair', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  await ai.getByRole('button', { name: 'Undo' }).click();
+  ok('Undo puts the earlier choices back', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-result').textContent()).includes('Undone'));
   const sent = await (await fetch('http://localhost:8090/api/_last', { headers: { Authorization: 'Bearer stub-owui-key' } })).json();
   const user = JSON.parse(sent.messages.find((m) => m.role === 'user').content);
   ok('Only the header rows and 10 sample rows are sent, never the whole file (DEC-083)', user.topRows.length === 13 && user.topRows.at(-1).row === 13 && !JSON.stringify(sent).includes('FAL-5.3.'), `${user.topRows.length} rows, last row ${user.topRows.at(-1).row}`);
   // Expected: 404 for "no setup saved yet" (the DELETE above) and 401 for the wrong key sent on purpose.
   ok('No console or page errors (AI)', ai.errors.filter((e) => !/status of (401|404)/.test(e)).length === 0, ai.errors.slice(0, 3).join(' | ') || 'none');
+  // Next time: no setup question, the stored key is used by itself.
+  await ai.reload();
+  await ai.waitForSelector('#query-ref');
+  await ai.waitForTimeout(1500);
+  ok('After a reload the stored key is used: no setup question', (await ai.locator('dialog.ai-dialog[open]').count()) === 0 && (await ai.locator('.ai-problem').count()) === 0);
+  // A key Open WebUI no longer accepts (rotated): the app says so and asks for a new one.
+  await fetch('http://localhost:8090/_stub/owui-key', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ key: 'rotated-key' }) });
+  await ai.reload();
+  await ai.locator('.ai-problem').waitFor({ timeout: 8000 }).catch(() => undefined);
+  ok('A rotated key is caught when the workspace opens, with a way to paste a new one', (await ai.locator('.ai-problem').count()) === 1 && (await ai.locator('.ai-problem').textContent()).includes('no longer accepts your key'));
+  await fetch('http://localhost:8090/_stub/owui-key', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ key: 'stub-owui-key' }) });
+  await ai.locator('.ai-problem').getByRole('button', { name: 'AI settings' }).click();
+  await ai.getByRole('button', { name: 'Remove the key' }).click();
+  ok('Remove the key clears it from this browser', await ai.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('vcrm-sync:ai:'))));
   await ai.context().close();
 
   // Dark, and the minimum width, on the fixture as generated (the update above changed some items).

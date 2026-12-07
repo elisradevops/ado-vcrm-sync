@@ -33,6 +33,11 @@ import { ToastProvider } from '../fx/fx';
 import { BrandMark } from '../brand/BrandMark';
 import { useToast } from '../fx/toast';
 import { AiStudyPanel } from '../study/AiStudyPanel';
+import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
+import { AiContext } from '../study/aiContext';
+import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
+import { relayHasAi } from '../study/aiStudy';
+import { canRemember } from '../session/sessionStore';
 import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { UpdateRun } from './Ledger';
 import type { StudyResult } from '../study/aiStudy';
@@ -129,6 +134,52 @@ export function WorkspaceApp(props: WorkspaceProps) {
 
 function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const toast = useToast();
+
+  // AI settings (DEC-090): the Open WebUI key and default model, stored encrypted in this browser, checked when the
+  // workspace opens. None stored: "Set up AI" opens once per sign-in. A key Open WebUI no longer accepts asks for a new one.
+  const aiStore = useMemo(() => (canRemember() ? createAiSettingsStore() : null), []);
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiStatus, setAiStatus] = useState<AiStatus>({ state: 'checking' });
+  const [aiSession, setAiSession] = useState<AiSettings | null>(null); // where the browser cannot store it: this page only
+  const [aiDialog, setAiDialog] = useState<'' | 'first' | 'settings'>('');
+  useEffect(() => {
+    if (!relayUrl) return;
+    let live = true;
+    void (async () => {
+      if ((await relayHasAi(relayUrl)) === false) return;
+      if (!live) return;
+      setAiAvailable(true);
+      const stored = aiStore ? await aiStore.load(relayUrl) : aiSession ? { settings: aiSession } : { none: 'none' as const };
+      if (!live) return;
+      if (!('settings' in stored)) {
+        setAiStatus({ state: 'none' });
+        if (!aiStore?.askedLater()) setAiDialog('first');
+        return;
+      }
+      const check = await checkAiSettings(relayUrl, stored.settings);
+      if (!live) return;
+      setAiStatus(check.ok ? { state: 'ok', settings: stored.settings, models: check.models } : { state: 'problem', settings: stored.settings, models: check.models, message: check.message });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [relayUrl, aiStore]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function saveAi(s: AiSettings, models: string[]) {
+    if (!relayUrl) return;
+    if (aiStore) await aiStore.save(relayUrl, s);
+    else setAiSession(s);
+    setAiStatus({ state: 'ok', settings: s, models });
+    setAiDialog('');
+    toast(`AI is set up with ${s.model}`);
+  }
+  function removeAi() {
+    if (relayUrl) aiStore?.clear(relayUrl);
+    setAiSession(null);
+    setAiStatus({ state: 'none' });
+    setAiDialog('');
+    toast('The Open WebUI key was removed from this browser');
+  }
+  const aiControls = useMemo(() => ({ available: aiAvailable, openSettings: () => setAiDialog('settings') }), [aiAvailable]);
   const [queryRef, setQueryRef] = useState('');
   const [query, setQuery] = useState<{ busy: boolean; data?: QueryData; error?: string }>({ busy: false });
   const [readProgress, setReadProgress] = useState<{ read: number; total: number } | null>(null);
@@ -191,6 +242,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   function suggest(grid: SheetGrid, cols = columns, idf = idField) {
     const s = saved.current?.setup;
     const layout = s ? matchLayout(s.layouts, (r) => headersOf(grid, r)) : null;
+    setLayoutKnown(!!layout); // a saved layout: no need to ask AI
     const hr = layout?.headerRow ?? suggestHeaderRow(grid) ?? 1;
     const hs = headersOf(grid, hr);
     setHeaderRow(hr);
@@ -449,13 +501,18 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     }
   }
 
-  const [studyNote, setStudyNote] = useState('');
-  /** AI layout suggestions (task 5), already checked against the sheet: applied over the current choices. */
-  function applyStudy(r: StudyResult) {
+  const [layoutKnown, setLayoutKnown] = useState(false);
+  /** AI layout suggestions (task 5, DEC-090), already checked against the sheet: applied over the current choices; returns the undo. */
+  function applyStudy(r: StudyResult): () => void {
+    const before = { headerRow, idColumn, pairs };
     if (r.headerRow !== undefined) setHeaderRow(r.headerRow);
     if (r.idColumn) setIdColumn(r.idColumn);
     setPairs((p) => ({ ...p, ...Object.fromEntries(r.pairs.map((x) => [x.header, x.field])) }));
-    setStudyNote(`Applied the suggestions from ${r.model}. Check the pairs below before you compare.`);
+    return () => {
+      setHeaderRow(before.headerRow);
+      setIdColumn(before.idColumn);
+      setPairs(before.pairs);
+    };
   }
 
   /** From the inspector (task 9): pair a customer value, then compare again with the pair in place. */
@@ -588,9 +645,9 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                 </label>
               </div>
               {query.data && relayUrl && (
-                <AiStudyPanel relayUrl={relayUrl} grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} />
+                <AiStudyPanel key={`${file.name}|${file.sheet}`} relayUrl={relayUrl} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
+                  grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
               )}
-              {studyNote && <p className="muted" role="status" id="study-note">{studyNote}</p>}
               {!query.data ? (
                 <p className="muted">Read the query to pair the other columns with its fields.</p>
               ) : (
@@ -720,10 +777,21 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
 
   return (
     // `fx` scopes the interaction styles (hover, press, motion) in workspace.css.
+    <AiContext.Provider value={aiControls}>
     <div className="vcrm fx">
       {standaloneBar ?? (
         // Inside ADO, under ADO's own header (DEC-074): a slim title row, not a product bar.
-        <div className="titlerow"><BrandMark size={20} /><b>VCRM Sync</b><span className="muted">Compare a customer VCRM with a TFS query</span></div>
+        <div className="titlerow">
+          <BrandMark size={20} /><b>VCRM Sync</b><span className="muted">Compare a customer VCRM with a TFS query</span>
+          {aiAvailable && <><span className="spacer" /><button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></>}
+        </div>
+      )}
+      {aiStatus.state === 'problem' && (
+        <p className="callout warn ai-problem" role="alert"><b aria-hidden="true">!</b> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
+      )}
+      {aiDialog && relayUrl && (
+        <AiSettingsDialog mode={aiDialog} relayUrl={relayUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
+          onLater={() => { aiStore?.later(); setAiDialog(''); }} onClose={() => setAiDialog('')} />
       )}
       <div className="scroll">
         {/* The new page fades in at once; it never waits for the old one to leave. */}
@@ -732,5 +800,6 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         </m.div>
       </div>
     </div>
+    </AiContext.Provider>
   );
 }

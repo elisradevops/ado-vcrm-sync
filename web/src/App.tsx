@@ -3,6 +3,7 @@
 // the default view; the platform probe stays reachable at #probe.
 import { useEffect, useMemo, useState } from 'react';
 import { BrandMark } from './brand/BrandMark';
+import { useAiControls } from './study/aiContext';
 import { ShellSkeleton } from './fx/busy';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
 import { StandaloneSignIn } from './StandaloneSignIn';
@@ -149,10 +150,22 @@ export default function App() {
             <option value="dark">Dark</option>
           </select>
         </label>
+        <AiSettingsItem />
         <button type="button" className="btn small" onClick={() => signOut('Signed out. The saved sign-in was removed from this browser.')}>Sign out</button>
       </div>
     </header>
   );
   // A new project starts a fresh workspace: its own saved setup, query and results.
   return <WorkspaceApp key={session.s.project} ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} />;
+}
+
+/** "AI settings" in the account menu (DEC-090), when the relay has AI. The menu is rendered inside the workspace, which opens the dialog. */
+function AiSettingsItem() {
+  const ai = useAiControls();
+  if (!ai.available) return null;
+  return (
+    <button type="button" className="btn small" onClick={() => { document.getElementById('account-menu')?.hidePopover(); ai.openSettings(); }}>
+      AI settings
+    </button>
+  );
 }

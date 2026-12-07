@@ -35,7 +35,7 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 | ADO token (extension) | Held by the ADO SDK | Never stored by us |
 | PAT (standalone) | Encrypted at rest in the browser for 30 days, until sign-out (DEC-086, `web/src/session/sessionStore.ts`) | AES-GCM; the key is non-extractable in IndexedDB; a 401 signs out. **Open, R-1:** this is weaker than keeping it in memory only. Script running in the page (XSS) could use the key without reading it. The owner chose it for convenience, as DocGen does; the CSP below is the main guard |
 | PAT in transit (standalone) | Browser → relay → TFS, in the `X-Ado-PAT` header | The relay never logs it (pino redaction, `relay/src/logger.ts`). Needs TLS on the relay ingress (`deploy/helm/vcrm-relay/values.yaml`: `tlsSecretName`) |
-| Open WebUI key | Browser memory for the session only; forwarded per request in `X-OpenWebUI-Key` | Never stored; redacted in logs |
+| Open WebUI key and default model (DEC-090) | Encrypted at rest in the browser (AES-GCM, a non-extractable key in IndexedDB under its own name), one entry per relay; forwarded per request in `X-OpenWebUI-Key` | Kept until Open WebUI refuses it (checked when the workspace opens) or the user removes it; sign-out keeps it. Redacted in relay logs. **Open, R-8:** at rest, as the PAT (R-1); the CSP is the main guard. Where the browser cannot store it safely (not https, no IndexedDB), it lasts for the page only |
 | Entra client secret (SharePoint sign-in) | Relay environment / Kubernetes Secret | Only once the Entra app is registered |
 | Graph Explorer token (SharePoint, DEC-089) | Pasted by the user; browser memory for the tab only; sent per request in `X-Graph-Token` | The relay checks its shape and uses it as the Graph bearer for `/sp` only, never stores it, and redacts the header in logs. **Open, R-7:** it is a broad delegated token (Files.Read.All, about an hour) issued to Graph Explorer, not to our app |
 
@@ -90,6 +90,7 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 | R-4 | `RELAY_ALLOW_NULL_OPENER=true` answers CORS with `*` for `Origin: null` (the ADO Server iframe may send it; Phase 0 item 1 decides) | Off by default; turn on only if the real server needs it. The route still requires the PAT or key |
 | R-5 | `GET /probe/echo` (Phase 0 diagnostic: echoes the Origin and Sec-Fetch headers) | Harmless, but remove it once Phase 0 closes |
 | R-6 | AI sample rows leave the browser for Open WebUI | Approved route (as req2ado); the AI step is optional and off when the relay has no Open WebUI address |
+| R-8 | The Open WebUI key stored in the browser (DEC-090) | Accept with the CSP, as R-1; the user can remove it in AI settings; a refused key is not kept in use |
 | R-7 | Graph Explorer tokens pasted into the page (DEC-089) | Kept to memory and per-request use; once the Entra app is registered, prefer its sign-in, and consider turning the token path off by configuration |
 
 ## Not yet built

@@ -67,6 +67,8 @@ const docs = new Map();
 // a wrong ID column, an invented field and a field used twice, which the
 // checks must catch. The last chat request is kept for the test to inspect.
 const OWUI_KEY = 'stub-owui-key';
+// The key the fake Open WebUI accepts; POST /_stub/owui-key changes it, as a rotation would (DEC-090).
+let owuiKey = OWUI_KEY;
 let lastChat = null;
 const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
   { header: 'Title', field: 'System.Title', confidence: 'high', reason: 'Same name as the field.' },
@@ -81,7 +83,7 @@ const BAD = { headerRow: 3, idColumn: 'Verification Method', pairs: [
   { header: 'Test Phase', field: 'System.Description', confidence: 'low', reason: 'Guess.' },
 ] };
 function openWebUi(req, res, auth) {
-  if (auth !== `Bearer ${OWUI_KEY}`) return send(res, 401, { detail: 'Invalid API key' });
+  if (auth !== `Bearer ${owuiKey}`) return send(res, 401, { detail: 'Invalid API key' });
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
@@ -113,6 +115,11 @@ http
       if (p === '/_stub/reset' && req.method === 'POST') {
         for (const i of readable) if (pristine.has(i.id)) i.fields = structuredClone(pristine.get(i.id));
         history.clear();
+        owuiKey = OWUI_KEY;
+        return send(res, 204, '');
+      }
+      if (p === '/_stub/owui-key' && req.method === 'POST') {
+        owuiKey = JSON.parse(body || '{}').key || OWUI_KEY;
         return send(res, 204, '');
       }
       if (p.startsWith('/_stub/bump/') && req.method === 'POST') {

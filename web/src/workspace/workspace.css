@@ -295,6 +295,20 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .sp-file { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
 .vcrm .sp-file b { color: var(--ink); }
 
+/* AI settings (DEC-090): the first-sign-in setup and the settings dialog. */
+.vcrm .ai-dialog { width: min(560px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--canvas); color: var(--ink); box-shadow: 0 16px 48px rgb(16 24 40 / .24); }
+.vcrm .ai-dialog[open] { display: grid; gap: 12px; }
+.vcrm .ai-dialog::backdrop { background: rgb(16 24 40 / .35); }
+.vcrm .ai-dialog h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.vcrm .ai-dialog p { margin: 0; }
+.vcrm .ai-dialog input, .vcrm .ai-dialog select { width: 100%; }
+.vcrm .ai-state.ok { color: var(--add-ink); font-weight: 600; }
+.vcrm .ai-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px; }
+.vcrm .ai-actions .spacer { flex: 1; }
+.vcrm.fx .ai-dialog[open] { animation: fx-rise var(--fx-t4) var(--fx-in); }
+.vcrm .titlerow .spacer { flex: 1; }
+.vcrm .ai-problem { margin: 12px auto 0; max-width: 980px; width: calc(100% - 2 * var(--gap)); }
+
 /* The dictionary drawer (task 6, DEC-087, M07 option A): every saved value pair of the project. */
 .vcrm .step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .vcrm .dict-drawer { position: fixed; inset: 0 0 0 auto; width: min(760px, 100vw); max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0 20px; border: 0; border-left: 1px solid var(--rule); background: var(--canvas); color: var(--ink); box-shadow: -12px 0 32px rgb(16 24 40 / .18); overflow: auto; display: none; flex-direction: column; }

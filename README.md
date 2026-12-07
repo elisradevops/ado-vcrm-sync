@@ -64,6 +64,16 @@ The PAT needs **Work Items (Read)** and **Project and Team (Read)**.
 
 **On the cluster:** set `standaloneWeb.enabled=true` and `config.ADO_ALLOWED_ORG_URLS` in the Helm chart.
 
+## AI (DEC-083, DEC-090)
+
+When the relay has an Open WebUI address (`OPENWEBUI_BASE_URL`), the first sign-in asks to **Set up AI**:
+
+1. Paste your Open WebUI key (in Open WebUI: your name › Settings › Account › API keys).
+2. Check it.
+3. Pick the default model.
+
+The key and model are stored encrypted in that browser until Open WebUI stops accepting the key, or you remove it in **AI settings**: the account menu, or the title row inside ADO. From then on, a customer file with a new layout is read by AI automatically. You confirm the result, or Undo it. Only the header rows and 10 sample rows are sent.
+
 ## The customer file from SharePoint or OneDrive (DEC-089)
 
 In the Customer file step, choose **SharePoint / OneDrive**, paste the file's link, and give access in one of two ways:

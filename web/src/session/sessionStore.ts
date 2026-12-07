@@ -17,7 +17,6 @@ const SESSION_KEY = 'vcrm-sync:session';
 const PROJECT_KEY = (org: string) => `vcrm-sync:project:${orgSlug(org)}`;
 const DB_NAME = 'vcrm-sync-auth';
 const STORE = 'keys';
-const KEY_ID = 'session-key';
 
 export interface StoredSession {
   relayUrl: string;
@@ -62,24 +61,47 @@ function idb<T>(run: (store: IDBObjectStore) => IDBRequest<T>, mode: IDBTransact
   });
 }
 
-/** The key as a structured-clone CryptoKey in IndexedDB: never readable as a string. */
-export const indexedDbKeyStore: KeyStore = {
-  get: () => idb<{ key?: CryptoKey } | undefined>((s) => s.get(KEY_ID) as IDBRequest<{ key?: CryptoKey } | undefined>, 'readonly').then((r) => r?.key ?? null),
-  put: (key) => idb((s) => s.put({ key }, KEY_ID), 'readwrite').then(() => undefined),
-  clear: () => idb((s) => s.delete(KEY_ID), 'readwrite').then(() => undefined),
-};
+/** A named key as a structured-clone CryptoKey in IndexedDB: never readable as a string. Each secret has its own, so clearing one leaves the others. */
+export function indexedDbKeyStoreFor(id: string): KeyStore {
+  return {
+    get: () => idb<{ key?: CryptoKey } | undefined>((s) => s.get(id) as IDBRequest<{ key?: CryptoKey } | undefined>, 'readonly').then((r) => r?.key ?? null),
+    put: (key) => idb((s) => s.put({ key }, id), 'readwrite').then(() => undefined),
+    clear: () => idb((s) => s.delete(id), 'readwrite').then(() => undefined),
+  };
+}
+
+/** The sign-in's key (DEC-086). */
+export const indexedDbKeyStore: KeyStore = indexedDbKeyStoreFor('session-key');
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
+/** Text sealed with AES-GCM under the store's key, which is made on first use. */
+export interface Sealed {
+  iv: string;
+  data: string;
+}
+
+async function keyOf(keys: KeyStore): Promise<CryptoKey> {
+  const existing = await keys.get();
+  if (existing) return existing;
+  const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await keys.put(k);
+  return k;
+}
+
+export async function seal(keys: KeyStore, text: string): Promise<Sealed> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(keys), new TextEncoder().encode(text)));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+/** Throws when the text cannot be opened: another browser profile, a cleared key, a damaged entry. */
+export async function unseal(keys: KeyStore, sealed: Sealed): Promise<string> {
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(sealed.iv) }, await keyOf(keys), unb64(sealed.data)));
+}
+
 export function createSessionStore(keys: KeyStore = indexedDbKeyStore, storage: Storage = window.localStorage, now: () => number = Date.now) {
-  async function key(): Promise<CryptoKey> {
-    const existing = await keys.get();
-    if (existing) return existing;
-    const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    await keys.put(k);
-    return k;
-  }
   const read = (k: string) => {
     try {
       return storage.getItem(k);
@@ -98,9 +120,8 @@ export function createSessionStore(keys: KeyStore = indexedDbKeyStore, storage: 
   return {
     /** Encrypts and keeps the sign-in for SESSION_DAYS. */
     async save(s: StoredSession): Promise<void> {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(), new TextEncoder().encode(s.pat)));
-      write(SESSION_KEY, JSON.stringify({ relayUrl: s.relayUrl, collectionUri: s.collectionUri, userName: s.userName, iv: b64(iv), data: b64(data), expiresAt: now() + SESSION_DAYS * 86_400_000 }));
+      const { iv, data } = await seal(keys, s.pat);
+      write(SESSION_KEY, JSON.stringify({ relayUrl: s.relayUrl, collectionUri: s.collectionUri, userName: s.userName, iv, data, expiresAt: now() + SESSION_DAYS * 86_400_000 }));
     },
     /**
      * The remembered sign-in, or why there is none: 'expired' after
@@ -116,8 +137,8 @@ export function createSessionStore(keys: KeyStore = indexedDbKeyStore, storage: 
           await this.clear();
           return { none: 'expired' };
         }
-        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, await key(), unb64(e.data));
-        return { session: { relayUrl: e.relayUrl, collectionUri: e.collectionUri, userName: e.userName, pat: new TextDecoder().decode(plain) } };
+        const pat = await unseal(keys, { iv: e.iv, data: e.data });
+        return { session: { relayUrl: e.relayUrl, collectionUri: e.collectionUri, userName: e.userName, pat } };
       } catch {
         await this.clear();
         return { none: 'unreadable' };
