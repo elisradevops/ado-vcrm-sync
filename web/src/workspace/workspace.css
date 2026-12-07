@@ -285,6 +285,36 @@ html, body, #root { height: 100%; margin: 0; }
   .vcrm .results { flex: none; }
   .vcrm [role="separator"] { display: none; }
 }
+/* The dictionary drawer (task 6, DEC-087, M07 option A): every saved value pair of the project. */
+.vcrm .step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vcrm .dict-drawer { position: fixed; inset: 0 0 0 auto; width: min(760px, 100vw); max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0 20px; border: 0; border-left: 1px solid var(--rule); background: var(--canvas); color: var(--ink); box-shadow: -12px 0 32px rgb(16 24 40 / .18); overflow: auto; display: none; flex-direction: column; }
+.vcrm .dict-drawer[open] { display: flex; }
+.vcrm .dict-drawer::backdrop { background: rgb(16 24 40 / .35); }
+.vcrm .dict-drawer > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 12px; background: var(--canvas); border-bottom: 1px solid var(--rule); margin-bottom: 14px; }
+.vcrm .dict-drawer h2 { margin: 0; font-size: 18px; font-weight: 800; }
+.vcrm .dict { display: grid; gap: 18px; flex: 1; align-content: start; }
+.vcrm .dict-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12.5px; }
+.vcrm .dict-tools .search { margin-left: 0; }
+.vcrm .dict-tools .search input { width: 280px; }
+.vcrm .dict-field { display: grid; gap: 6px; }
+.vcrm .dict-fh { margin: 0; font-size: 14px; font-weight: 800; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.vcrm .dict-fh .muted { font-size: 12px; font-weight: 600; }
+.vcrm table.dict-table td:first-child { width: 22%; }
+.vcrm table.dict-table td.dict-use { width: 22%; font-size: 12.5px; }
+.vcrm .dict-act { width: 1%; white-space: nowrap; text-align: right; }
+.vcrm tr.dict-gone td { color: var(--ink-2); }
+.vcrm tr.dict-gone .value-code b, .vcrm tr.dict-gone select { text-decoration: line-through; }
+.vcrm .dict-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px; }
+.vcrm .dict-add input { width: 160px; height: 30px; }
+.vcrm .dict-add select { height: 30px; max-width: 220px; }
+.vcrm .dict-add .arrow { color: var(--ink-2); }
+.vcrm .dict-add .error { flex-basis: 100%; margin: 0; }
+.vcrm .dict-empty { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink-2); }
+.vcrm .dict-save { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; margin-top: 18px; border-top: 1px solid var(--rule); background: var(--canvas); font-size: 13px; }
+.vcrm .dict-save .spacer { flex: 1; }
+.vcrm.fx .dict-drawer[open] { animation: dict-slide var(--fx-t4) var(--fx-in); }
+@keyframes dict-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
 /* ---- Interaction layer (G-026 to G-028): hover, press and fluid feedback. Reduced motion turns it off (below). ---- */
 /* Timing tokens (fx/motion.ts mirrors them): press 100 ms, hover 180 ms, entrances and size changes 340 ms with a soft deceleration; exits quicker than entrances. */
 .vcrm.fx {

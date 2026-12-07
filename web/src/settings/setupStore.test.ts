@@ -2,7 +2,7 @@
 // extension data REST API, versioned by __etag, never silently overwritten.
 import { describe, expect, it } from 'vitest';
 import { AdoHttpError, type AdoRest } from '../probe/adoRest';
-import { matchLayout, MAX_LAYOUTS, mergeSetup, restSetupStore, SetupConflictError, type SavedSetup } from './setupStore';
+import { matchLayout, MAX_LAYOUTS, mergeSetup, restSetupStore, SetupConflictError, withValuePairs, type SavedSetup } from './setupStore';
 
 /** ADO's document semantics: POST creates (conflict if it exists), PATCH needs the current __etag. */
 function fakeAdo(): AdoRest & { docs: Map<string, Record<string, unknown>>; paths: string[] } {
@@ -92,5 +92,13 @@ describe('matchLayout', () => {
   it('does not match when the ID column is missing or the headers moved', () => {
     expect(matchLayout(layouts, () => ['ID', 'Title', 'Method', 'Phase', 'Level'])).toBeNull();
     expect(matchLayout(layouts, (r) => (r === 1 ? ['Req ID', 'Title', 'Method', 'Phase', 'Level'] : []))).toBeNull();
+  });
+});
+
+describe('withValuePairs', () => {
+  it('replaces the value pairs as a whole (the dictionary screen saves every pair) and keeps the rest', () => {
+    const prev: SavedSetup = { version: 1, queryRef: 'Shared Queries/VCRM', idField: 'Custom.CustomerId', valuePairs: { R: { F: 'Functional', I: 'Interface' } }, columnPairs: { Type: 'R' }, layouts: [], savedAt: '2026-12-01T00:00:00.000Z' };
+    const next = withValuePairs(prev, { R: { F: 'Feature' }, T: {} }, new Date('2026-12-07T10:00:00Z'));
+    expect(next).toEqual({ ...prev, valuePairs: { R: { F: 'Feature' }, T: {} }, savedAt: '2026-12-07T10:00:00.000Z' });
   });
 });

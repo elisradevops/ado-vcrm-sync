@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, fieldsToAddToQuery, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -140,5 +140,31 @@ describe('toView', () => {
   });
   it('run notes carry the run-level exceptions, such as the item without a Customer ID', () => {
     expect(view.runNotes.map((e) => e.kind)).toContain('items-without-customer-id');
+  });
+});
+
+describe('dictionary screen (task 6, DEC-087)', () => {
+  const row = (n: number, v: Record<string, string>) => ({ row: n, id: `SYS-${n}`, values: v });
+  it('counts the rows that use each value, splitting multi-values and ignoring case as the comparison does', () => {
+    const customer = [row(1, { T: 'QT; AT' }), row(2, { T: 'qt' }), row(3, { T: '' }), row(4, { R: 'F' })];
+    const tags = valueUsage(customer, { field: 'T', kind: 'multi' });
+    expect(tags.get('qt')).toBe(2);
+    expect(tags.get('at')).toBe(1);
+    expect(tags.size).toBe(2);
+    expect(valueUsage(customer, { field: 'R', kind: 'single' }).get('f')).toBe(1);
+  });
+  it('drops removed pairs and keeps a field it empties, so the save removes them (setups merge by field)', () => {
+    const draft = { R: { F: 'Functional', I: 'Interface' }, T: { QT: 'Qualification' } };
+    expect(finalizeDictionary(draft, { R: ['I'], T: ['QT'] })).toEqual({ R: { F: 'Functional' }, T: {} });
+    expect(finalizeDictionary(draft, {})).toEqual(draft);
+  });
+  it('counts changed, added and removed pairs against what is applied', () => {
+    const applied = { R: { F: 'Functional', I: 'Interface' } };
+    expect(countDictChanges(applied, { draft: applied, removed: {} })).toBe(0);
+    expect(countDictChanges(applied, { draft: { R: { F: 'Feature', I: 'Interface', 'Perf.': 'Performance' } }, removed: { R: ['I'] } })).toBe(3);
+  });
+  it('a kept draft takes in pairs made elsewhere since, and keeps its own edits', () => {
+    const kept = { draft: { R: { F: 'Feature' } }, removed: { R: ['I'] } };
+    expect(rebaseDraft({ R: { F: 'Functional', I: 'Interface', O: 'Operational' } }, kept)).toEqual({ draft: { R: { F: 'Feature', I: 'Interface', O: 'Operational' } }, removed: { R: ['I'] } });
   });
 });

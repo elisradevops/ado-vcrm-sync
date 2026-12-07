@@ -76,6 +76,60 @@ export function valuesNeedingPairs(customer: CustomerRow[], specs: FieldSpec[]):
   return out;
 }
 
+/** The form a dictionary code is matched by: its comparison form, regardless of case (as mapValue matches pairs). */
+export const pairForm = (code: string) => comparisonForm(code).toLowerCase();
+
+/**
+ * The dictionary screen (task 6, DEC-087): how many rows of the file use each
+ * value of a field, keyed by pairForm, so a pair shows its use in the current
+ * file however the code is cased or spaced.
+ */
+export function valueUsage(customer: CustomerRow[], spec: Pick<FieldSpec, 'field' | 'kind'>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const row of customer) {
+    const raw = row.values[spec.field] ?? '';
+    const values = spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : [];
+    for (const key of new Set(values.map(pairForm))) out.set(key, (out.get(key) ?? 0) + 1);
+  }
+  return out;
+}
+
+/**
+ * The dictionary to save from the screen: the draft without the removed
+ * codes. A field the edits empty stays, as {}, because saved setups merge
+ * value pairs field by field: leaving it out would bring its old pairs back.
+ */
+export function finalizeDictionary(draft: Record<string, Record<string, string>>, removed: Record<string, string[]>): Record<string, Record<string, string>> {
+  return Object.fromEntries(Object.entries(draft).map(([field, pairs]) => [field, Object.fromEntries(Object.entries(pairs).filter(([code]) => !(removed[field] ?? []).includes(code)))]));
+}
+
+export type Dict = Record<string, Record<string, string>>;
+
+/** The dictionary screen's unsaved edits: the pairs as edited, and the codes marked for removal. */
+export interface DictDraft {
+  draft: Dict;
+  removed: Record<string, string[]>;
+}
+
+/** Pairs that differ between what is applied and the draft (changed, added or removed). */
+export function countDictChanges(applied: Dict, { draft, removed }: DictDraft): number {
+  const next = finalizeDictionary(draft, removed);
+  let n = 0;
+  for (const field of new Set([...Object.keys(applied), ...Object.keys(next)])) {
+    const a = applied[field] ?? {};
+    const b = next[field] ?? {};
+    for (const code of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[code] !== b[code]) n++;
+  }
+  return n;
+}
+
+/** A kept draft, reopened: pairs made elsewhere since (Values step, inspector) join it; the draft's own edits win. */
+export function rebaseDraft(applied: Dict, { draft, removed }: DictDraft): DictDraft {
+  const next: Dict = { ...draft };
+  for (const [field, pairs] of Object.entries(applied)) next[field] = { ...pairs, ...(draft[field] ?? {}) };
+  return { draft: next, removed };
+}
+
 export type ViewStatus = 'matches' | 'differs' | 'customer' | 'tfs' | 'exception';
 export type Mark = 'equal' | 'differs' | 'not-compared' | 'unpaired' | 'none';
 

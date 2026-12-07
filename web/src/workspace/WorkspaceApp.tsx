@@ -1,8 +1,9 @@
 // The VCRM Sync workspace, look "Clean" (DEC-080). Setup is one column of
 // steps that can be filled in any order (PF-01: not a wizard) with a sticky
 // Compare bar; Compare runs the real pipeline (sheet reading, column pairing,
-// TFS retrieval, the comparison) and shows the results. Nothing is saved:
-// pairs and dictionary entries last for the session (saving comes with DIC-2).
+// TFS retrieval, the comparison) and shows the results. The project's setup
+// (pairs and the dictionary) is saved on Compare (DEC-081); the dictionary
+// drawer saves the dictionary at once (DEC-087).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import '@fontsource/manrope/latin-400.css';
@@ -15,11 +16,12 @@ import type { AdoRest } from '../probe/adoRest';
 import { AdoHttpError, describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
-import { buildFieldSpecs, columnsNotCompared, fieldsToAddToQuery, notComparedNote, toView, valuesNeedingPairs, type RunView } from './model';
+import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView } from './model';
+import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { loadQuery, type QueryData } from './pipeline';
 import { QueryPicker } from './QueryPicker';
 import { listQueries, projectFields, type FieldRef, type QueryEntry } from './projectCatalog';
-import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, type StoredSetup } from '../settings/setupStore';
+import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, withValuePairs, type StoredSetup } from '../settings/setupStore';
 import { formatDateTime } from './model';
 import { m } from 'motion/react';
 import { ENTER, nextPaint, SPRING } from '../fx/motion';
@@ -45,7 +47,7 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const ENCODING_NOTE: Record<string, string> = { 'utf-8': '', 'windows-1255': ' Read as Hebrew text (Windows-1255).', 'windows-1252': ' Read as Western text (Windows-1252).' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-function Step({ n, state, title, children }: { n: number; state: 'done' | 'attention' | 'todo'; title: string; children: React.ReactNode }) {
+function Step({ n, state, title, action, children }: { n: number; state: 'done' | 'attention' | 'todo'; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   const mark = state === 'done' ? '✓' : state === 'attention' ? '!' : String(n);
   const clip = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -56,7 +58,7 @@ function Step({ n, state, title, children }: { n: number; state: 'done' | 'atten
       <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
       <div className="step-clip" ref={clip}>
         <div className="step-body" ref={body}>
-          <h2>{title}</h2>
+          {action ? <div className="step-head"><h2>{title}</h2>{action}</div> : <h2>{title}</h2>}
           {children}
         </div>
       </div>
@@ -142,7 +144,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [comparedAt, setComparedAt] = useState(() => new Date());
   const [showSetup, setShowSetup] = useState(true);
 
-  const columns = query.data?.columns ?? [];
+  const columns = useMemo(() => query.data?.columns ?? [], [query.data]);
   const pairable = columns.filter((c) => c.referenceName !== idField && c.referenceName !== 'System.Id' && c.referenceName !== 'System.WorkItemType');
   const headers = useMemo(() => (file ? headersOf(file.grid, headerRow) : []), [file, headerRow]);
 
@@ -302,6 +304,52 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => !dictionary[f]?.[v.value]).length, 0);
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
+
+  // The dictionary drawer (task 6, DEC-087): every field with saved pairs or codes in the file that need one.
+  const [dictOpen, setDictOpen] = useState(false);
+  const [dictDraft, setDictDraft] = useState<DictDraft | null>(null);
+  const dictFields = useMemo<DictField[]>(() => {
+    const refs = [...new Set([...Object.keys(dictionary).filter((f) => Object.keys(dictionary[f]).length), ...Object.keys(pending)])];
+    const specs = buildFieldSpecs(columns, refs, {});
+    return refs.map((field) => {
+      const spec = specs.find((x) => x.field === field);
+      return {
+        field,
+        label: columns.find((c) => c.referenceName === field)?.name ?? field,
+        allowed: spec?.allowedValues ?? [],
+        open: !!spec?.openValues,
+        usage: mapped && spec ? valueUsage(mapped.customer, spec) : undefined,
+        unpaired: (pending[field] ?? []).map((v) => v.value),
+      };
+    }).sort((a, b) => a.label.localeCompare(b.label));
+  }, [dictionary, pending, columns, mapped]);
+  const dictPairs = Object.values(dictionary).reduce((n, m) => n + Object.keys(m).length, 0);
+  function openDictionary() {
+    setDictDraft((d) => (d && countDictChanges(dictionary, d) ? rebaseDraft(dictionary, d) : { draft: dictionary, removed: {} }));
+    setDictOpen(true);
+  }
+  /** Saves the whole dictionary into the project's setup at once (DEC-087), with the setup's version check. */
+  async function saveDictionary(dict: Dict, force = false): Promise<DictSaveResult> {
+    setDictionary(dict);
+    setDictDraft({ draft: dict, removed: {} });
+    if (storeOff) return { ok: true, text: 'Pairs applied for this session.' };
+    try {
+      if (force) saved.current = await store.load();
+      const base = saved.current?.setup ?? { version: 1 as const, queryRef: queryRef.trim(), idField, valuePairs: {}, columnPairs: {}, layouts: [], savedAt: '' };
+      const next = withValuePairs(base, dict, new Date());
+      const etag = await store.save(next, saved.current?.etag || null);
+      saved.current = { setup: next, etag };
+      toast(`Dictionary saved for ${ado.project}`);
+      return { ok: true, text: `Dictionary saved for ${ado.project}.` };
+    } catch (err) {
+      if (err instanceof SetupConflictError) return { ok: false, conflict: true, text: `${err.message} Your pairs apply to this session; they were not saved.` };
+      if (err instanceof AdoHttpError && err.status === 404) {
+        setStoreOff(true);
+        return { ok: true, text: `Pairs applied for this session. ${STORE_OFF_TEXT}.` };
+      }
+      return { ok: false, text: `The dictionary could not be saved; your pairs apply to this session. (${describeError(err).slice(0, 120)})` };
+    }
+  }
 
   /**
    * Compare from the button. The comparison runs on this thread, so a large
@@ -554,12 +602,13 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={4} title="Values" state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}>
+        <Step n={4} title="Values" state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
+          action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}>Dictionary · {plural(dictPairs, 'pair')}</button>}>
           {!mapped || !Object.keys(pending).length ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
           ) : (
             <>
-              <p className="muted">Customer codes and the TFS values they mean. Pairs last for this session.</p>
+              <p className="muted">Customer codes and the TFS values they mean. {storeOff ? 'Pairs last for this session.' : `Pairs are saved with ${ado.project}'s setup when you compare; the Dictionary lists them all.`}</p>
               {Object.entries(pending).map(([field, values]) => {
                 const allowed = columns.find((c) => c.referenceName === field)?.allowed ?? [];
                 return (
@@ -586,6 +635,9 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
       </ol>
+      {dictOpen && dictDraft && (
+        <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
+      )}
       <div className="actionbar">
         <span className="ready" role="status">
           {!query.data ? 'Read the TFS query first.' : !file ? 'Choose the customer file.' : !idColumn ? 'Choose the Customer ID column.' : !mapped?.customer.length ? 'The sheet has no rows under the header row.'

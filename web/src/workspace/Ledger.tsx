@@ -505,7 +505,14 @@ function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: 
 function ConfirmUpdate({ items, rows, fileName, onCancel, onConfirm }: { items: UpdateItem[]; rows: ViewRow[]; fileName: string; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    ref.current?.showModal();
+    const dialog = ref.current;
+    const opener = document.activeElement as HTMLElement | null;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      // Close it first (the page behind a modal dialog is inert), then give focus back to the button that opened it.
+      if (dialog?.open) dialog.close();
+      requestAnimationFrame(() => opener?.focus());
+    };
   }, []);
   const fields = items.reduce((n, i) => n + i.writes.length, 0);
   const many = items.length === 1 ? 'work item' : 'work items';

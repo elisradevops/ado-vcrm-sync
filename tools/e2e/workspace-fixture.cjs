@@ -201,6 +201,10 @@ const axe = async (p, label) => {
   await p.fill('#q', '');
   await fetch('http://localhost:8090/_stub/bump/51017', { method: 'POST', headers: STUB_AUTH }); // someone edits FAL-2.4's work item
   await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
+  await p.getByRole('button', { name: 'Cancel' }).click();
+  await p.waitForTimeout(100);
+  ok('Cancelling the update confirmation returns focus to the button that opened it', /^Update all 5 Differs in TFS/.test(await p.evaluate(() => document.activeElement?.textContent ?? '')));
+  await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
   await p.getByRole('button', { name: 'Update 5 work items', exact: true }).click();
   await p.waitForSelector('#update-results');
   const upd = await p.locator('#update-results').textContent();
@@ -312,6 +316,45 @@ const axe = async (p, label) => {
   await sp.getByLabel('Personal access token').waitFor({ timeout: 10000 }).catch(() => undefined);
   ok('After sign out, a reload asks to sign in', (await sp.getByLabel('Personal access token').count()) === 1);
   await sp.context().close();
+
+  // The dictionary drawer (task 6, DEC-087): every saved pair, edited and saved at once.
+  const dp = await setUp(browser);
+  await fillSetup(dp);
+  await dp.locator('#open-dictionary').click();
+  await dp.waitForSelector('dialog.dict-drawer[open]');
+  await axe(dp, 'dictionary drawer');
+  const vmT = '[aria-label="TFS value for T in Verification Method"]';
+  ok('The dictionary lists the saved pairs by field, with their use in the file', (await dp.locator('.dict-field').filter({ hasText: 'Verification Method' }).count()) === 1 && /\d+ rows?/.test(await dp.locator('.dict-field').filter({ hasText: 'Verification Method' }).textContent()));
+  await dp.selectOption(vmT, 'Analysis');
+  await dp.getByLabel('New customer code for Verification Method').fill('Insp.');
+  await dp.getByLabel('TFS value for the new code in Verification Method').selectOption('Inspection');
+  await dp.locator('.dict-field').filter({ hasText: 'Verification Method' }).getByRole('button', { name: 'Add pair' }).click();
+  await dp.getByLabel('New customer code for Verification Method').fill('t');
+  await dp.locator('.dict-field').filter({ hasText: 'Verification Method' }).getByRole('button', { name: 'Add pair' }).click();
+  ok('A code already paired is refused, whatever its case', (await dp.locator('.dict-add [role="alert"]').first().textContent()).startsWith('T is already paired with Analysis'));
+  const qtRemove = dp.getByRole('button', { name: /^Remove QT → / });
+  await qtRemove.click();
+  ok('The drawer counts the unsaved changes', (await dp.locator('.dict-save').textContent()).includes('3 changes not saved'));
+  await dp.getByRole('button', { name: 'Close (changes kept)' }).click();
+  await dp.waitForTimeout(100);
+  ok('Closing the drawer returns focus to its button', (await dp.evaluate(() => document.activeElement?.id)) === 'open-dictionary');
+  await dp.locator('#open-dictionary').click();
+  ok('Reopened, the drawer still has the unsaved changes', (await dp.locator('.dict-save').textContent()).includes('3 changes not saved'));
+  await dp.getByRole('button', { name: 'Save the dictionary' }).click();
+  await dp.locator('.dict-save').filter({ hasText: 'Dictionary saved for Falcon.' }).waitFor({ timeout: 10000 }).catch(() => undefined);
+  const savedDoc = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+  ok('Save writes the dictionary into the project\'s setup at once', savedDoc.valuePairs?.['Custom.VerificationMethod']?.T === 'Analysis' && savedDoc.valuePairs['Custom.VerificationMethod']['Insp.'] === 'Inspection' && !('QT' in (savedDoc.valuePairs['Custom.TestPhase'] ?? {})), JSON.stringify(savedDoc.valuePairs));
+  await dp.keyboard.press('Escape');
+  await dp.waitForTimeout(100);
+  ok('Escape closes the drawer and focus returns to its button', (await dp.locator('dialog.dict-drawer').count()) === 0 && (await dp.evaluate(() => document.activeElement?.id)) === 'open-dictionary');
+  ok('The Values step says where pairs are saved', (await dp.locator('.step').filter({ has: dp.locator('h2', { hasText: /^Values$/ }) }).textContent()).includes("Pairs are saved with Falcon's setup when you compare"));
+  ok('No console or page errors (dictionary)', dp.errors.length === 0, dp.errors.join(' | '));
+  await dp.context().close();
+  const dp2 = await setUp(browser);
+  await fillSetup(dp2);
+  await dp2.locator('#open-dictionary').click();
+  ok('After a reload the saved dictionary is back', (await dp2.inputValue(vmT)) === 'Analysis' && (await dp2.locator('.dict-field').filter({ hasText: 'Verification Method' }).textContent()).includes('Insp.'));
+  await dp2.context().close();
 
   // AI structure detection (task 5, DEC-083) against the stub's fake Open WebUI, on a clean saved setup.
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });

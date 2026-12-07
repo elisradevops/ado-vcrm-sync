@@ -108,6 +108,11 @@ export function matchLayout(layouts: SavedLayout[], headersAt: (row: number) => 
 }
 
 /** Merges this run's choices into the saved setup: this run wins; pairs for columns not in this file are kept. */
+/** The dictionary screen saves every pair at once (DEC-087): the value pairs are replaced as a whole; the rest is kept. */
+export function withValuePairs(prev: SavedSetup, valuePairs: SavedSetup['valuePairs'], at: Date): SavedSetup {
+  return { ...prev, valuePairs, savedAt: at.toISOString() };
+}
+
 export function mergeSetup(prev: SavedSetup | null, run: Omit<SavedSetup, 'version' | 'savedAt' | 'layouts'> & { layout: SavedLayout }, at: Date): SavedSetup {
   const layouts = [run.layout, ...(prev?.layouts ?? []).filter((l) => !(l.headerRow === run.layout.headerRow && l.idColumn === run.layout.idColumn && l.headers.join('\u0001') === run.layout.headers.join('\u0001')))].slice(0, MAX_LAYOUTS);
   return {
