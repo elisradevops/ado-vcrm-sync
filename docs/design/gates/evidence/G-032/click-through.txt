@@ -1,0 +1,18 @@
+PASS R-39/R-25 axe start, light: 0 violations
+PASS R-39/R-25 axe after the query and file, light: 0 violations
+PASS R-39/R-25 axe start, dark: 0 violations
+PASS R-39/R-25 axe after the query and file, dark: 0 violations
+PASS Start: two inputs side by side and one next step: {"controls":5,"words":81,"height":810,"screens":1}
+PASS After the query and file: less than half of today's controls, words and height (26, 413, 2.2 screens): {"controls":10,"words":177,"height":892,"screens":1.1}
+PASS Finished inputs collapse to a summary with a named Change
+PASS What the app worked out is one sentence; only the unpaired column is asked
+PASS The next step names the one thing to do
+PASS Likely value pairs are offered, not applied
+PASS Then only the code with no likely value is left, and the bar says what it means
+PASS Every column stays one click away
+PASS Change reopens that input and keeps the other done
+PASS A returning user sees the last comparison first
+PASS R-39/R-25 axe returning, light: 0 violations
+PASS Compare again goes straight to the one remaining question
+PASS R-03 1,024 px: no horizontal overflow: 0 px
+PASS No console or page errors

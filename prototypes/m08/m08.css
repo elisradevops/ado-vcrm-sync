@@ -1,0 +1,42 @@
+/* M08 only. Everything else is the product's workspace.css and palette.css. */
+.m8 .mock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 16px; background: var(--surface-2); border-bottom: 1px dashed var(--edge); font-size: 12px; color: var(--ink-2); }
+.m8 .mock strong { color: var(--ink); }
+.m8 .mock select { height: 26px; }
+
+.m8 .m8-steps { gap: 14px; }
+.m8 .m8-head h1 { font-size: 28px; }
+.m8 .m8-head p { max-width: 640px; }
+
+/* A returning user: the last comparison first */
+.m8 .m8-again { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r); background: var(--select); border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--rule)); }
+.m8 .m8-again h2 { margin: 0 0 2px; font-size: 16px; font-weight: 800; }
+.m8 .m8-again p { margin: 0; }
+
+/* The two inputs: side by side while both are open, stacked once one is done */
+.m8 .m8-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.m8 .m8-inputs.m8-stack { grid-template-columns: 1fr; gap: 8px; }
+@media (max-width: 900px) { .m8 .m8-inputs { grid-template-columns: 1fr; } }
+.m8 .m8-card { display: grid; gap: 10px; align-content: start; padding: 18px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); }
+.m8 .m8-card h2 { margin: 0; font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.m8 .m8-card p { margin: 0; }
+.m8 .m8-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--select); color: var(--accent-ink); font-size: 12.5px; font-weight: 800; }
+.m8 .m8-card input[type="search"] { width: 100%; }
+.m8 .m8-drop { width: 100%; text-align: left; font: inherit; color: inherit; min-height: 96px; align-content: center; }
+.m8 .m8-link { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-ink); font-weight: 700; text-decoration: underline; }
+
+/* A finished part: one line with Change (GOV.UK check answers) */
+.m8 .m8-summary { display: grid; grid-template-columns: 24px 120px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); }
+.m8 .m8-tick { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 800; }
+.m8 .m8-sum-label { font-weight: 800; padding-top: 1px; }
+.m8 .m8-sum-value { min-width: 0; padding-top: 1px; }
+@media (max-width: 700px) { .m8 .m8-summary { grid-template-columns: 24px minmax(0, 1fr) auto; } .m8 .m8-sum-label { display: none; } }
+
+/* What needs a person, and what is one click away */
+.m8 .m8-ask { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-bg); border: 1px solid var(--warn-edge); }
+.m8 .m8-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m8 .m8-details > summary { color: var(--accent-ink); font-weight: 700; font-size: 13px; }
+.m8 .m8-details[open] > summary { margin-bottom: 8px; }
+.m8 .m8-details.m8-inline { display: inline-block; margin-left: 6px; }
+.m8 .m8-suggest { display: grid; gap: 8px; }
+.m8 .m8-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.m8 .m8-gfield { display: inline-block; min-width: 150px; color: var(--ink-2); font-weight: 700; }

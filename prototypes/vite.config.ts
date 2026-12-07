@@ -25,6 +25,7 @@ export default defineConfig({
         m05: fileURLToPath(new URL('./m05/index.html', import.meta.url)),
         m06: fileURLToPath(new URL('./m06/index.html', import.meta.url)),
         m07: fileURLToPath(new URL('./m07/index.html', import.meta.url)),
+        m08: fileURLToPath(new URL('./m08/index.html', import.meta.url)),
       },
     },
   },
