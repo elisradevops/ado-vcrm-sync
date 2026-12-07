@@ -1,8 +1,8 @@
 # VCRM Sync: project status
 
-**Last updated:** 2026-12-06, after checkpoint 10 (retrieval wiring, test-first).
-**Current phase:** P0, platform probe. The code is ready as an extension and standalone; no check has run on a real server.
-**Next checkpoint:** owner review of the retrieval wiring (`web/src/compare/retrieve.ts`) and DEC-048–DEC-050 in the comparison core. The stakeholder items were answered on 2026-12-06 (DEC-055–DEC-062): AI is an optional helper, the status labels and comparison rules are signed off, EXC-4 is confirmed. Still pending: the runtime checklist on a real server.
+**Last updated:** 2026-12-07, after the owner's task-list check and the hardening wave.
+**Current phase:** P1 and P2 built and checked locally (stub ADO, Docker standalone build, e2e 70/70); updating TFS (DEC-084) built. Nothing has run on a real ADO Server yet.
+**Next checkpoint:** the remaining code gaps of the owner's task list (dictionary screen, saving on Azure DevOps Services, Windows-1255 CSV, exception wording, parallel query reads), then SharePoint/OneDrive (task 13, the relay's own Entra route), then the run on a real server with the owner. Security brief: [security-review.md](security-review.md).
 
 This file is the source of truth for status. Decisions, questions, risks, the runtime checklist and the V1 scope baseline live in [design/](design/README.md). The tracking dashboard, [VCRM Sync Tracker](https://claude.ai/artifact/CNbCpZQpbdMmzyCXoyEpyH), mirrors it at every checkpoint: `python3 docs/status_to_tracker.py <dir>` turns this file into the tracker's documents. Edits people make on the tracker are copied back here at the next checkpoint. Requirements are in [requirements.md](requirements.md).
 
@@ -20,16 +20,16 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 
 | ID | Requirement | Built | Tested | Verified | Evidence / notes |
 |---|---|---|---|---|---|
-| ADO-1 | Choose a saved query as the TFS side | Partial | Yes | — | Retrieval: `web/src/compare/retrieve.ts`, tested against a fake and over HTTP against the stub ADO. No query picker yet. Check 9 is the probe |
+| ADO-1 | Choose a saved query as the TFS side | Partial | Yes | — | Searchable picker over the project's query tree, or a pasted path, ID or link (G-022); plain errors for not found, no permission, sign-in and network (G-014). Retrieval: `web/src/compare/retrieve.ts`, with read progress. Check 9 is the probe |
 | ADO-1a | Any query type, reduced to distinct items | Partial | Yes | — | `shared/src/query.ts` `distinctWorkItemIds`: flat, tree and one-hop tests |
 | ADO-2 | Compare the query's columns | Partial | Yes | — | Retrieval reads the query's columns for every item. Checks 9 and 11; `comparisonClass` maps field types to comparison rules |
-| ADO-3 | Current revision | — | — | — | Default ADO behaviour; nothing to build |
-| CUS-1 | Excel upload and sheet choice | Partial | Yes | — | `shared/src/vcrm/readSheet.ts` (displayed text, hidden rows, formulas without a value, sheet offsets) and `mapping.ts` (sheet to customer rows). No upload screen yet |
-| CUS-2 | AI identifies the structure | Probe | Probe | — | Check 4 (relay → Open WebUI with json_schema). The study itself is P2 |
-| DIC-1 | Column ↔ field pairs | Partial | Yes | — | `shared/src/vcrm/mapping.ts`: header-row, Customer ID column and pair suggestions; applying a confirmed pairing by header text (moved columns still pair; missing or doubled headers reported). No pairing screen yet. AI-proposed pairs are P2 |
+| ADO-3 | Current revision | Yes | Yes | — | The latest revision is read at compare time; the inspector shows "Revision N, date" and the report has Revision and Changed columns (G-014) |
+| CUS-1 | Excel upload and sheet choice | Partial | Yes | — | `shared/src/vcrm/readSheet.ts` (displayed text, hidden rows, formulas without a value, sheet offsets) and `mapping.ts` (sheet to customer rows). Upload or drop .xlsx, .xls or .csv, sheet choice, plain errors for empty or damaged files (G-014). Gap: CSV in Windows-1255 is not detected (UTF-8 works) |
+| CUS-2 | AI identifies the structure | Yes | Yes | — | Header row, ID column and column pairs, checked against the whole sheet, confirmed by the user (DEC-083, G-018). Panel hidden when the relay has no Open WebUI. Accuracy on production models not yet measured (V-004) |
+| DIC-1 | Column ↔ field pairs | Partial | Yes | — | `shared/src/vcrm/mapping.ts`: header-row, Customer ID column and pair suggestions; applying a confirmed pairing by header text (moved columns still pair; missing or doubled headers reported). Pairing screen in setup; query columns left unpaired are listed and noted (G-014) |
 | DIC-1a | Value equivalences | Partial | Yes | — | Allowed values and cascades: `shared/src/fieldDomain.ts`, `cascade.ts`. Value pairs applied in the comparison: `shared/src/compare/multiValue.ts` |
 | DIC-1b | AI proposes, user confirms | Partial | Yes | — | AI reads the layout (header row, ID column, column pairs), checked against the whole sheet, applied by the user (DEC-083, G-018). Not yet run against a production model |
-| DIC-2 | Dictionary per customer project | Partial | Yes | — | One saved setup per ADO project in the extension's data storage (DEC-081, G-016). Not yet run in a real ADO (check 5) |
+| DIC-2 | Dictionary per customer project | Partial | Yes | — | One saved setup per ADO project in the extension's data storage (DEC-081, G-016); pairs made in setup or from the inspector. Gaps: no screen listing every saved pair to edit or delete; saving does not work on Azure DevOps Services. Not yet run in a real ADO (check 5) |
 | DIC-3 | Tool admin sets up the collection once | — | — | — | Relay config and the Helm chart exist; the admin settings screen does not |
 | DIC-4 | Dictionaries saved for reuse | Partial | Yes | — | Loaded on open, saved on Compare, conflicts refused (G-016). Not yet run in a real ADO (check 5) |
 | EXC-1 | Missing Customer ID | Partial | Yes | — | Comparison core (`shared/src/compare/run.ts`), shown in the ledger and the report. Customer ID field detection: check 8, `shared/src/customerId.ts` |
@@ -44,9 +44,9 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 | OUT-2 | Excel report | Partial | Yes | — | Four sheets in the diff colors (DEC-039), downloaded in the browser (DEC-068); own writer over fflate (G-013). Not yet opened in Excel by the owner or run inside a real ADO |
 | OUT-3 | Comparison settings saved | Partial | Yes | — | Query, Customer ID field, column pairs and file layouts (DEC-082, G-016). Not yet run in a real ADO (check 5) |
 | DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | Release pipeline written (DEC-064): CI and release workflows, three images, a VSIX builder that production runs on its own web files. Checked locally (images built, VSIX produced with the relay URL). Workflows not yet run on GitHub: no remote; not installed on a server |
-| DEP-2 | Standalone variant (DocGen style) | Yes | Yes | — | `web/Dockerfile`, sign-in screen, relay `/ado` with allowlist (`relay/src/routes/ado.ts`). E2E in a browser against the stub ADO |
+| DEP-2 | Standalone variant (DocGen style) | Yes | Yes | — | `web/Dockerfile`, sign-in with project choice and an encrypted 30-day session (DEC-086), relay `/ado` with allowlist (`relay/src/routes/ado.ts`), Content-Security-Policy. E2E in a browser against the stub ADO; full flow on the Docker build |
 
-**Future (not version 1):** FUT-1 SharePoint/OneDrive; its probe checks (2, 3, 7) exist and are marked "Future" on the probe page. **FUT-2/3 (updating TFS) moved into version 1 (DEC-084)** and are built: option A (DEC-085, G-020), not yet run against a real ADO Server.
+**Future (not version 1):** FUT-1 SharePoint/OneDrive; its probe checks (2, 3, 7) exist and are marked "Future" on the probe page. **FUT-2/3 (updating TFS) moved into version 1 (DEC-084)** and are built: option A (DEC-085, G-020), not yet run against a real ADO Server. FUT-1 is planned next, with the relay's own Entra registration (owner, 2026-12-07).
 
 ## Phase 0 checks
 
@@ -71,9 +71,11 @@ All checks are built and covered by unit tests. None has run on a real server ye
 | Phase | Scope | Status |
 |---|---|---|
 | P0 | Platform probe (production is ADO Server **2022.2**) | Mostly answered: production UI checks plus DocGen/req2ado precedents (phase0-adr.md). The in-extension checks (Part B) wait for the first release |
-| P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | In progress: sheet reading, column pairing, TFS retrieval and the comparison are built and tested end to end (no UI). Not started: the workspace UI, the Excel report, saved settings |
-| P2 | AI structure study, AI-proposed dictionary | Not started |
-| — | Write-back, SharePoint, past revisions | Future |
+| P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | Built and checked locally (workspace, Two-sided ledger, Excel report, saved settings; gates G-009 to G-028). Open: the dictionary screen and the other task-list gaps above |
+| P2 | AI structure study, AI-proposed dictionary | Built (DEC-083, G-018); production-model accuracy not yet measured |
+| — | Updating TFS | Built (DEC-084, G-020) |
+| — | SharePoint/OneDrive (FUT-1) | Next, after the task-list gaps |
+| — | Past revisions | Future |
 
 ## Verification so far
 
@@ -165,18 +167,16 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 | R-012 The ADO frame may block report downloads | High | V-010, then Q-006 |
 | R-013 Dictionaries can't reach standalone mode | High | Q-012, V-013 |
 | R-015 Prod Open WebUI per model family | High (AI stays as an optional helper, DEC-055) | V-004 |
-| R-011 The relay allows PATCH beyond read-only V1 | Medium | DEC-P03 proposed |
-| R-014 No dark theme or bidi support yet | Medium | DEC-P04, DEC-P05 proposed |
+| R-011 The relay allows PATCH beyond read-only V1 | Medium | Superseded: V1 updates TFS (DEC-084); PATCH is used only by that flow, with the revision test |
+| R-014 No dark theme or bidi support yet | Medium | Dark theme follows the system or the user's choice; cells use `dir="auto"` and `<bdi>`. Not yet checked inside ADO's own dark theme |
 | R-016 The public VCRM corpus isn't built | Medium | Open |
-| R-022 No CI, nothing committed | Medium | DEC-P09 proposed; waiting for a work-item ID |
+| R-022 No CI, nothing committed | Medium | Committed (through `6adb778`, 2026-12-07); CI written, runs once the repo is on GitHub |
 | Q-001 AI strategy (PF-06) | — | Answered: optional helper (DEC-055) |
 
 ## Next
 
-1. **Direction is set** (DEC-026–DEC-031, `docs/design/DESIGN.md`); status labels confirmed (DEC-056). Next are the concrete design proposals (step 4).
-2. **AI strategy settled** (DEC-055): P2 may start after P1, as an optional helper.
-3. **Run the V1 runtime checklist** ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018) when server access is available, including V-002 for the minimum width (Q-017).
-4. **Design proposals** for the workspace layout and navigation (Q-002) and the matrix and inspector interaction (Q-005). Each proposal ends with a Delivery Gate report; then prototypes choose the UI library (PF-07, DEC-P08), and each prototype must pass the Hard Gate in both themes.
-5. **Logic chain complete (no UI):** sheet reading, column pairing (checkpoint 11), TFS retrieval and the comparison connect end to end, proven by a test that runs a real .xlsx through all of them. Still open: feeding field domains into the comparison settings, and saved settings.
-6. **First commit done** (`eb6d8f0`, 2026-12-06). The CI and release pipeline is written and checked locally (checkpoint 12); it runs once the repo is on GitHub with the three secrets. The automated UI-gate checks join CI with the first product screen.
-7. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.
+1. **Task-list gaps** (owner's list, 2026-12-07): a screen listing every saved value pair to edit or delete (mockup first); saving setups on Azure DevOps Services; Windows-1255 CSV; field names (not reference names) in exception text and the work items without a Customer ID listed on screen; parallel reads of the query tree.
+2. **SharePoint/OneDrive (FUT-1, task 13):** the relay's own Entra registration (delegated `Files.Read`, admin consent); a spike for the sign-in popup inside the ADO frame first.
+3. **Dev-tool advisories:** vitest 5 (critical via tinypool) and tfx-cli (packaging only); see [security-review.md](security-review.md) R-2.
+4. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).
+5. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.
