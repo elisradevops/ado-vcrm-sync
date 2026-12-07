@@ -3,7 +3,7 @@
 // Compare bar; Compare runs the real pipeline (sheet reading, column pairing,
 // TFS retrieval, the comparison) and shows the results. Nothing is saved:
 // pairs and dictionary entries last for the session (saving comes with DIC-2).
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
@@ -17,6 +17,8 @@ import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { buildFieldSpecs, columnsNotCompared, notComparedNote, toView, valuesNeedingPairs, type RunView } from './model';
 import { loadQuery, type QueryData } from './pipeline';
+import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, type StoredSetup } from '../settings/setupStore';
+import { formatDateTime } from './model';
 
 interface FileState {
   name: string;
@@ -59,13 +61,59 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
   const pairable = columns.filter((c) => c.referenceName !== idField && c.referenceName !== 'System.Id' && c.referenceName !== 'System.WorkItemType');
   const headers = useMemo(() => (file ? headersOf(file.grid, headerRow) : []), [file, headerRow]);
 
+  // The saved setup for this ADO project (DEC-081, DEC-082): loaded once, applied over the suggestions.
+  const store = useMemo(() => restSetupStore(ado), [ado]);
+  const saved = useRef<StoredSetup | null>(null);
+  const [savedInfo, setSavedInfo] = useState<{ kind: 'loading' | 'none' | 'loaded' | 'error'; text?: string }>({ kind: 'loading' });
+  const [saveNote, setSaveNote] = useState<{ kind: 'ok' | 'conflict' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    store.load().then(
+      (s) => {
+        if (!live) return;
+        saved.current = s;
+        if (!s) return setSavedInfo({ kind: 'none' });
+        setQueryRef((q) => q || s.setup.queryRef);
+        setDictionary((d) => ({ ...s.setup.valuePairs, ...d }));
+        setSavedInfo({ kind: 'loaded', text: `Loaded the saved setup for ${ado.project}, saved ${formatDateTime(s.setup.savedAt)}.` });
+      },
+      (err) => live && setSavedInfo({ kind: 'error', text: `The saved setup could not be loaded, so nothing was filled in. (${describeError(err).slice(0, 120)})` }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, ado.project]);
+
   function suggest(grid: SheetGrid, cols = columns, idf = idField) {
-    const hr = suggestHeaderRow(grid) ?? 1;
+    const s = saved.current?.setup;
+    const layout = s ? matchLayout(s.layouts, (r) => headersOf(grid, r)) : null;
+    const hr = layout?.headerRow ?? suggestHeaderRow(grid) ?? 1;
     const hs = headersOf(grid, hr);
     setHeaderRow(hr);
-    setIdColumn(suggestIdColumn(hs) ?? '');
+    setIdColumn(layout?.idColumn ?? suggestIdColumn(hs) ?? '');
     const usable = cols.filter((c) => c.referenceName !== idf && c.referenceName !== 'System.Id');
-    setPairs(Object.fromEntries(suggestPairs(hs, usable).map((p) => [p.header, p.field])));
+    const next: Record<string, string> = Object.fromEntries(suggestPairs(hs, usable).map((p) => [p.header, p.field]));
+    // Saved column pairs win over name suggestions, for the headers this file has and fields this query has.
+    for (const h of hs) {
+      const f = s?.columnPairs[h];
+      if (f !== undefined && (f === '' || usable.some((c) => c.referenceName === f))) next[h] = f;
+    }
+    setPairs(next);
+  }
+
+  async function saveSetup(force = false) {
+    const layout = { headers: headers.filter(Boolean), headerRow, idColumn };
+    const run = { queryRef: queryRef.trim(), idField, valuePairs: dictionary, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout };
+    try {
+      if (force) saved.current = await store.load(); // take the newer version's etag, then save over it knowingly
+      const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
+      const etag = await store.save(merged, saved.current?.etag || null);
+      saved.current = { setup: merged, etag };
+      setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}: value pairs, column pairs, the query and this file's layout.` });
+    } catch (err) {
+      if (err instanceof SetupConflictError) setSaveNote({ kind: 'conflict', text: `${err.message} Your comparison ran; your setup was not saved.` });
+      else setSaveNote({ kind: 'error', text: `The setup could not be saved; the comparison is not affected. (${describeError(err).slice(0, 120)})` });
+    }
   }
 
   async function readQuery() {
@@ -73,8 +121,10 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     try {
       const data = await loadQuery(ado, queryRef.trim());
       setQuery({ busy: false, data });
-      setIdField(data.idFields[0]);
-      if (file) suggest(file.grid, data.columns, data.idFields[0]);
+      const savedId = saved.current?.setup.idField;
+      const idf = savedId && data.idFields.includes(savedId) ? savedId : data.idFields[0];
+      setIdField(idf);
+      if (file) suggest(file.grid, data.columns, idf);
     } catch (err) {
       setQuery({ busy: false, error: describeError(err) });
     }
@@ -138,6 +188,8 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     setView(note ? { ...v, runNotes: [...v.runNotes, note] } : v);
     setComparedAt(new Date());
     setShowSetup(false);
+    setSaveNote(null);
+    void saveSetup();
   }
 
   const setPair = (header: string, field: string) => setPairs((p) => ({ ...p, [header]: field }));
@@ -156,6 +208,7 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
       <header className="steps-head">
         <h1>Set up the comparison</h1>
         <p>Pick the TFS query and the customer file, check how columns and values pair, then compare.</p>
+        {(savedInfo.kind === 'loaded' || savedInfo.kind === 'error') && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
       </header>
       <ol className="step-list">
         <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'}>
@@ -317,6 +370,14 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
               comparedAt,
             }}
             onChangeSetup={() => setShowSetup(true)}
+            notice={
+              saveNote && (
+                <p className={`callout ${saveNote.kind === 'ok' ? 'info' : 'warn'}`} role={saveNote.kind === 'ok' ? 'status' : 'alert'} id="save-note">
+                  <b aria-hidden="true">{saveNote.kind === 'ok' ? 'i' : '!'}</b> <span>{saveNote.text}</span>
+                  {saveNote.kind === 'conflict' && <button type="button" className="btn small" onClick={() => void saveSetup(true)}>Save mine anyway</button>}
+                </p>
+              )
+            }
           />}
       </div>
     </div>

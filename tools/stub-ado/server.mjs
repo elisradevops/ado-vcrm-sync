@@ -54,6 +54,10 @@ function send(res, status, body, type = 'application/json') {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
+// Extension data documents (the saved setup, DEC-081), in memory, versioned by __etag as ADO does.
+const DOCS = `${C}/_apis/ExtensionManagement/InstalledExtensions/elisradevops/ado-vcrm-sync/Data/Scopes/Default/Current/Collections/setups/Documents`;
+const docs = new Map();
+
 http
   .createServer((req, res) => {
     const auth = req.headers.authorization ?? '';
@@ -66,6 +70,23 @@ http
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       if (p === `${C}/_apis/connectionData`) return send(res, 200, { authenticatedUser: { providerDisplayName: 'Stub User' } });
+      if (p === DOCS && req.method === 'DELETE') {
+        docs.clear(); // test reset
+        return send(res, 204, '');
+      }
+      if (p.startsWith(`${DOCS}/`) && req.method === 'GET') {
+        const d = docs.get(p.slice(DOCS.length + 1));
+        return d ? send(res, 200, d) : send(res, 404, { message: 'DocumentDoesNotExistException' });
+      }
+      if (p === DOCS && (req.method === 'POST' || req.method === 'PATCH')) {
+        const doc = JSON.parse(body || '{}');
+        const cur = docs.get(doc.id);
+        if (req.method === 'POST' && cur) return send(res, 409, { message: 'DocumentExistsException' });
+        if (req.method === 'PATCH' && (!cur || String(cur.__etag) !== String(doc.__etag))) return send(res, 409, { message: 'InvalidDocumentVersionException' });
+        const saved = { ...doc, __etag: (cur?.__etag ?? 0) + 1 };
+        docs.set(doc.id, saved);
+        return send(res, 200, saved);
+      }
       if (p === `${C}/_apis/projects/Falcon`) return send(res, 200, { id: 'proj-1', name: 'Falcon' });
       if (p.startsWith(`${C}/_apis/projects/`)) return send(res, 404, { message: 'TF200016: The project does not exist.' });
       if (p.startsWith(`${C}/Falcon/_apis/wit/queries/`)) {

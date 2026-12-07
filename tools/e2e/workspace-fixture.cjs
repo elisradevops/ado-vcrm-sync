@@ -51,6 +51,11 @@ async function compare(p) {
   await p.waitForSelector('[data-key]');
 }
 
+// The stub's saved-setup documents (DEC-081): reset before the run; "someone else" saves through it.
+const DOCS = 'http://localhost:8090/DefaultCollection/_apis/ExtensionManagement/InstalledExtensions/elisradevops/ado-vcrm-sync/Data/Scopes/Default/Current/Collections/setups/Documents';
+const STUB_AUTH = { Authorization: `Basic ${Buffer.from(':stub-pat').toString('base64')}`, 'Content-Type': 'application/json' };
+const SETUP_DOC = `${DOCS}/setup-proj-1`;
+
 const axe = async (p, label) => {
   await p.addScriptTag({ content: AXE });
   const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} (${x.nodes.length}): ${x.help}`));
@@ -59,6 +64,7 @@ const axe = async (p, label) => {
 
 (async () => {
   const browser = await chromium.launch();
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
 
   // The flow, with the suggestions checked on the way
   const p = await setUp(browser);
@@ -152,10 +158,34 @@ const axe = async (p, label) => {
   const fdiff = XLSX.utils.sheet_to_json(fwb.Sheets.Differences, { header: 1 }).slice(1).map((r) => r[0]);
   ok('Filter by changed field; the export holds only the rows shown and names the filter', fkeys.join() === 'FAL-2.3' && fdiff.join() === 'FAL-2.3' && fsum.some((r) => r[0] === 'Filter' && r[1] === 'changed field Test Phase'), `${fkeys.join()} / ${fdiff.join()}`);
   await p.selectOption('#field-filter', '');
+  await p.waitForSelector('#save-note');
+  ok('Compare saves the setup for the ADO project (DEC-081, DEC-082)', (await p.locator('#save-note').textContent()).includes('Setup saved for Falcon'));
   await p.getByRole('button', { name: 'Change setup' }).click();
   ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === QUERY_LINK && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
+
+  // Someone else saves; this session's next save is refused, then saved knowingly.
+  const theirs = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+  await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...theirs, queryRef: 'Shared Queries/Theirs' }) });
+  await p.getByRole('button', { name: /^Compare/ }).click();
+  await p.waitForSelector('#save-note');
+  ok('A save over someone else\'s newer save is refused, not overwritten', (await p.locator('#save-note').textContent()).includes('changed by someone else'));
+  await p.getByRole('button', { name: 'Save mine anyway' }).click();
+  await p.waitForFunction(() => document.getElementById('save-note')?.textContent.includes('Setup saved'));
+  ok('"Save mine anyway" saves over it knowingly', (await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json()).queryRef === QUERY_LINK);
   await p.context().close();
+
+  // A new session loads the saved setup: query, column pairs and value pairs come back without choosing them again.
+  const n2 = await setUp(browser);
+  await n2.waitForSelector('#saved-status');
+  ok('A new session loads the saved setup', (await n2.locator('#saved-status').textContent()).startsWith('Loaded the saved setup for Falcon') && (await n2.inputValue('#query-ref')) === QUERY_LINK);
+  await n2.getByRole('button', { name: 'Read the query' }).click();
+  await n2.waitForSelector('#id-field');
+  await n2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await n2.waitForSelector('#header-row');
+  const restored = { req: await n2.inputValue('[id="pair-Requirement"]'), t: await n2.inputValue('[id="val-Custom.VerificationMethod-T"]'), qt: await n2.inputValue('[id="val-Custom.TestPhase-QT"]') };
+  ok('Saved column pairs and value pairs are applied to the file', restored.req === 'System.Description' && restored.t === expected.dictionary['Custom.VerificationMethod'].T && restored.qt === expected.dictionary['Custom.TestPhase'].QT, JSON.stringify(restored));
+  await n2.context().close();
 
   // Dark, and the minimum width
   for (const [scheme, width] of [['dark', 1440], ['light', 1024], ['dark', 1024]]) {

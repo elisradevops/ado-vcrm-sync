@@ -1,7 +1,7 @@
 // Chooses the mode: inside Azure DevOps (SDK token, direct calls) or
 // standalone (sign-in screen, calls forwarded by the relay). The workspace is
 // the default view; the platform probe stays reachable at #probe.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, CircularProgress } from '@mui/material';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
 import { StandaloneSignIn } from './StandaloneSignIn';
@@ -18,6 +18,8 @@ export default function App() {
   const [probe, setProbe] = useState(wantsProbe());
   const [theme, setTheme] = useState<ThemeChoice>('');
   useTheme(host?.isAdo ?? false, theme);
+  // One client per host or session, so a re-render (a theme change) does not reload what depends on it.
+  const ado = useMemo(() => (host?.isAdo ? adoRestInAdo(host) : session ? adoRestStandalone(session.s) : null), [host, session]);
 
   useEffect(() => {
     void detectHost().then(setHost);
@@ -33,14 +35,12 @@ export default function App() {
       </Box>
     );
   }
-  if (host.isAdo) {
-    const ado = adoRestInAdo(host);
+  if (host.isAdo && ado) {
     return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} />;
   }
-  if (!session) {
+  if (!session || !ado) {
     return <StandaloneSignIn onConnected={(s, userName) => setSession({ s, userName })} />;
   }
-  const ado = adoRestStandalone(session.s);
   if (probe) {
     return (
       <ProbePage

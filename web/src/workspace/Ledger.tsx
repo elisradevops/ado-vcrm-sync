@@ -22,7 +22,7 @@ const ORDER: ViewStatus[] = ['differs', 'customer', 'tfs', 'exception', 'matches
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-export function Results({ view, report, onChangeSetup }: { view: RunView; report: ReportMeta; onChangeSetup: () => void }) {
+export function Results({ view, report, onChangeSetup, notice }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode }) {
   const { fileName, queryPath } = report;
   const [exportError, setExportError] = useState('');
   function exportReport() {
@@ -128,6 +128,7 @@ export function Results({ view, report, onChangeSetup }: { view: RunView; report
         </div>
       </section>
       {exportError && <p className="callout warn" role="alert"><b>!</b> <span>{exportError}</span></p>}
+      {notice}
 
       {!view.complete && (
         <p className="callout warn" role="alert">
