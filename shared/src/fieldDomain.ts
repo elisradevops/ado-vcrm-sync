@@ -75,6 +75,14 @@ export function resolveFieldDomain(input: ResolveInput): FieldDomain {
     allowedValues = picklistItems;
     serverEnforced = !field.isPicklistSuggested;
     sources.push('picklist');
+  } else if (!field.isPicklist && kind === 'text' && picklistItems?.length) {
+    // Allowed values from the work item type's rules, not a picklist: standard
+    // fields such as CMMI's Requirement Type, and XML-process fields. The
+    // server enforces them, so they are a fixed list like a picklist.
+    kind = 'single';
+    allowedValues = picklistItems;
+    serverEnforced = true;
+    sources.push('picklist');
   }
 
   if (control?.multiValueControl) {

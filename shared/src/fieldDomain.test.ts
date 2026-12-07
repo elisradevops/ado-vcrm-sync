@@ -27,6 +27,15 @@ describe('resolveFieldDomain', () => {
     expect(sugg).toMatchObject({ kind: 'single', serverEnforced: false });
   });
 
+  it('allowed values from the work item type rules (not a picklist) make a fixed, enforced list', () => {
+    // CMMI Requirement Type: isPicklist false in the field definition; its values come from the type's rules.
+    const rt = resolveFieldDomain({ field: { referenceName: 'Microsoft.VSTS.CMMI.RequirementType', name: 'Requirement Type', type: 'string' }, picklistItems: ['Functional', 'Interface'] });
+    expect(rt).toMatchObject({ kind: 'single', allowedValues: ['Functional', 'Interface'], serverEnforced: true });
+    // Without allowed values it stays free text; an HTML field never becomes a list.
+    expect(resolveFieldDomain({ field: { referenceName: 'X.A', name: 'A', type: 'string' }, picklistItems: [] }).kind).toBe('text');
+    expect(resolveFieldDomain({ field: { referenceName: 'X.H', name: 'H', type: 'html' }, picklistItems: ['a'] }).kind).toBe('html');
+  });
+
   it('multivalue control on the form makes any field multi, using its Values input', () => {
     const d = resolveFieldDomain({
       field: suggested,
