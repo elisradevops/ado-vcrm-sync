@@ -1,0 +1,42 @@
+// The AI study client (task 5, DEC-083): what goes to the relay, and plain
+// messages when Open WebUI or the relay refuses.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { explainLlmError, runStudy } from './aiStudy';
+import { readWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const grid: SheetGrid = readWorkbook(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../fixtures/vcrm/falcon-rev-c.xlsx'))).grid('VCRM');
+const fields = [{ referenceName: 'System.Title', name: 'Title' }, { referenceName: 'System.Description', name: 'Description' }, { referenceName: 'Custom.CustomerID', name: 'Customer ID' }];
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('runStudy', () => {
+  it('sends the study with the key in a header and the model family’s parameters, then checks the answer', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      const content = 'Sure:\n```json\n{"headerRow":3,"idColumn":"Req ID","pairs":[{"header":"Title","field":"System.Title","confidence":"high","reason":"Same name."},{"header":"Title","field":"System.Description","confidence":"low","reason":"x"}]}\n```';
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+    });
+    const r = await runStudy({ relayUrl: 'https://relay/', key: 'k-1' }, 'claude-sonnet-5-5', grid, fields, 'Custom.CustomerID');
+    expect(calls[0].url).toBe('https://relay/llm/chat');
+    expect((calls[0].init.headers as Record<string, string>)['X-OpenWebUI-Key']).toBe('k-1');
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 4000, temperature: 1 });
+    expect(body.response_format).toBeUndefined(); // plain JSON in text: works on every production family
+    expect(r).toMatchObject({ headerRow: 3, idColumn: 'Req ID', model: 'claude-sonnet-5-5' });
+    expect(r.pairs.map((p) => p.field)).toEqual(['System.Title']);
+  });
+});
+
+describe('explainLlmError', () => {
+  it('names the cause and the fix', () => {
+    expect(explainLlmError(401, '{"detail":"Invalid API key"}')).toMatch(/did not accept the key/);
+    expect(explainLlmError(503, '{"error":"llm_not_configured"}')).toMatch(/not set up on the relay/);
+    expect(explainLlmError(400, '{"error":"model_not_allowed","model":"x"}')).toMatch(/not allowed here/);
+    expect(explainLlmError(504, '{"error":"openwebui_timeout"}')).toMatch(/took too long/);
+    expect(explainLlmError(429, '')).toMatch(/limiting requests/);
+  });
+});

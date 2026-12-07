@@ -36,7 +36,7 @@ export default function App() {
     );
   }
   if (host.isAdo && ado) {
-    return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} />;
+    return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} relayUrl={runtimeConfig.relayUrl} />;
   }
   if (!session || !ado) {
     return <StandaloneSignIn onConnected={(s, userName) => setSession({ s, userName })} />;
@@ -67,5 +67,5 @@ export default function App() {
       <button type="button" className="btn small" onClick={() => setSession(null)}>Sign out</button>
     </div>
   );
-  return <WorkspaceApp ado={ado} project={session.s.project} standaloneBar={bar} />;
+  return <WorkspaceApp ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} />;
 }

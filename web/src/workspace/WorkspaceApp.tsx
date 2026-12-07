@@ -19,6 +19,8 @@ import { buildFieldSpecs, columnsNotCompared, notComparedNote, toView, valuesNee
 import { loadQuery, type QueryData } from './pipeline';
 import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, type StoredSetup } from '../settings/setupStore';
 import { formatDateTime } from './model';
+import { AiStudyPanel } from '../study/AiStudyPanel';
+import type { StudyResult } from '../study/aiStudy';
 
 interface FileState {
   name: string;
@@ -42,7 +44,7 @@ function Step({ n, state, title, children }: { n: number; state: 'done' | 'atten
   );
 }
 
-export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: string; standaloneBar?: React.ReactNode }) {
+export function WorkspaceApp({ ado, standaloneBar, relayUrl }: { ado: AdoRest; project: string; standaloneBar?: React.ReactNode; relayUrl?: string }) {
   const [queryRef, setQueryRef] = useState('');
   const [query, setQuery] = useState<{ busy: boolean; data?: QueryData; error?: string }>({ busy: false });
   const [idField, setIdField] = useState('');
@@ -192,6 +194,15 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     void saveSetup(false, dict);
   }
 
+  const [studyNote, setStudyNote] = useState('');
+  /** AI layout suggestions (task 5), already checked against the sheet: applied over the current choices. */
+  function applyStudy(r: StudyResult) {
+    if (r.headerRow !== undefined) setHeaderRow(r.headerRow);
+    if (r.idColumn) setIdColumn(r.idColumn);
+    setPairs((p) => ({ ...p, ...Object.fromEntries(r.pairs.map((x) => [x.header, x.field])) }));
+    setStudyNote(`Applied the suggestions from ${r.model}. Check the pairs below before you compare.`);
+  }
+
   /** From the inspector (task 9): pair a customer value, then compare again with the pair in place. */
   function addPair(field: string, value: string, to: string) {
     const dict = { ...dictionary, [field]: { ...(dictionary[field] ?? {}), [value]: to } };
@@ -283,6 +294,10 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
                   </select>
                 </label>
               </div>
+              {query.data && relayUrl && (
+                <AiStudyPanel relayUrl={relayUrl} grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} />
+              )}
+              {studyNote && <p className="muted" role="status" id="study-note">{studyNote}</p>}
               {!query.data ? (
                 <p className="muted">Read the query to pair the other columns with its fields.</p>
               ) : (

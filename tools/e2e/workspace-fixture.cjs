@@ -194,6 +194,36 @@ const axe = async (p, label) => {
   ok('Saved column pairs and value pairs are applied to the file', restored.req === 'System.Description' && restored.t === expected.dictionary['Custom.VerificationMethod'].T && restored.qt === expected.dictionary['Custom.TestPhase'].QT, JSON.stringify(restored));
   await n2.context().close();
 
+  // AI structure detection (task 5, DEC-083) against the stub's fake Open WebUI, on a clean saved setup.
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  const ai = await setUp(browser);
+  await fillSetup(ai);
+  await ai.fill('#owui-key', 'wrong-key');
+  await ai.getByRole('button', { name: 'Load models' }).click();
+  await ai.waitForSelector('.ai-box [role="alert"]');
+  ok('A rejected Open WebUI key gets a plain message', (await ai.locator('.ai-box [role="alert"]').textContent()).includes('did not accept the key'));
+  await ai.fill('#owui-key', 'stub-owui-key');
+  await ai.getByRole('button', { name: 'Load models' }).click();
+  await ai.waitForSelector('#ai-model');
+  await ai.selectOption('#ai-model', 'fixture-bad');
+  await ai.getByRole('button', { name: 'Ask AI' }).click();
+  await ai.waitForSelector('#ai-result');
+  const bad = await ai.locator('#ai-result').textContent();
+  ok('A bad answer is caught: wrong ID column, invented field and a field used twice are not used, nothing is applied', bad.includes('repeats too many values') && bad.includes('not a field in this query') && bad.includes('another column already has') && (await ai.inputValue('[id="pair-Requirement"]')) === '', bad.slice(0, 160));
+  await ai.getByRole('button', { name: 'Dismiss' }).click();
+  await ai.selectOption('#ai-model', 'fixture-good');
+  await ai.getByRole('button', { name: 'Ask AI' }).click();
+  await ai.waitForSelector('#ai-result');
+  await axe(ai, 'setup with AI suggestions');
+  await ai.getByRole('button', { name: 'Apply these suggestions' }).click();
+  ok('Good suggestions apply: header row, ID column and the Requirement pair', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  const sent = await (await fetch('http://localhost:8090/api/_last', { headers: { Authorization: 'Bearer stub-owui-key' } })).json();
+  const user = JSON.parse(sent.messages.find((m) => m.role === 'user').content);
+  ok('Only the header rows and 10 sample rows are sent, never the whole file (DEC-083)', user.topRows.length === 13 && user.topRows.at(-1).row === 13 && !JSON.stringify(sent).includes('FAL-5.3.'), `${user.topRows.length} rows, last row ${user.topRows.at(-1).row}`);
+  // Expected: 404 for "no setup saved yet" (the DELETE above) and 401 for the wrong key sent on purpose.
+  ok('No console or page errors (AI)', ai.errors.filter((e) => !/status of (401|404)/.test(e)).length === 0, ai.errors.slice(0, 3).join(' | ') || 'none');
+  await ai.context().close();
+
   // Dark, and the minimum width
   for (const [scheme, width] of [['dark', 1440], ['light', 1024], ['dark', 1024]]) {
     const d = await setUp(browser, { scheme, width });

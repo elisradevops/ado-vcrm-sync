@@ -58,9 +58,44 @@ function send(res, status, body, type = 'application/json') {
 const DOCS = `${C}/_apis/ExtensionManagement/InstalledExtensions/elisradevops/ado-vcrm-sync/Data/Scopes/Default/Current/Collections/setups/Documents`;
 const docs = new Map();
 
+// A fake Open WebUI for AI structure detection (DEC-083): two scripted models.
+// fixture-good reads the fixture's layout correctly; fixture-bad answers with
+// a wrong ID column, an invented field and a field used twice, which the
+// checks must catch. The last chat request is kept for the test to inspect.
+const OWUI_KEY = 'stub-owui-key';
+let lastChat = null;
+const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
+  { header: 'Title', field: 'System.Title', confidence: 'high', reason: 'Same name as the field.' },
+  { header: 'Requirement', field: 'System.Description', confidence: 'medium', reason: 'Long requirement text, like the Description.' },
+  { header: 'Verification Method', field: 'Custom.VerificationMethod', confidence: 'high', reason: 'Codes A, I, D and T.' },
+  { header: 'Test Phase', field: 'Custom.TestPhase', confidence: 'high', reason: 'Same name as the field.' },
+  { header: 'Verification Level', field: 'Custom.Level', confidence: 'high', reason: 'Values System, Subsystem and Unit.' },
+] };
+const BAD = { headerRow: 3, idColumn: 'Verification Method', pairs: [
+  { header: 'Title', field: 'Custom.Invented', confidence: 'high', reason: 'Guess.' },
+  { header: 'Requirement', field: 'System.Description', confidence: 'high', reason: 'Long text.' },
+  { header: 'Test Phase', field: 'System.Description', confidence: 'low', reason: 'Guess.' },
+] };
+function openWebUi(req, res, auth) {
+  if (auth !== `Bearer ${OWUI_KEY}`) return send(res, 401, { detail: 'Invalid API key' });
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    if (req.url === '/api/models') return send(res, 200, { data: [{ id: 'fixture-good' }, { id: 'fixture-bad' }] });
+    if (req.url === '/api/_last') return send(res, 200, lastChat ?? {});
+    if (req.url === '/api/chat/completions' && req.method === 'POST') {
+      lastChat = JSON.parse(body || '{}');
+      const answer = lastChat.model === 'fixture-bad' ? BAD : GOOD;
+      return send(res, 200, { choices: [{ message: { role: 'assistant', content: '```json\n' + JSON.stringify(answer) + '\n```' } }] });
+    }
+    return send(res, 404, { detail: 'Not found' });
+  });
+}
+
 http
   .createServer((req, res) => {
     const auth = req.headers.authorization ?? '';
+    if (req.url.startsWith('/api/')) return openWebUi(req, res, auth);
     const pat = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':').slice(1).join(':') : '';
     if (pat !== PAT) return send(res, 203, '<html><body>Sign in</body></html>', 'text/html');
 

@@ -191,6 +191,12 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
 .vcrm .fieldcmp { display: grid; gap: 6px; }
 .vcrm .fieldcmp h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
+.vcrm .ai-box { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--rule); }
+.vcrm .ai-box h3 { margin: 0; font-size: 14px; font-weight: 800; }
+.vcrm .ai-box p { margin: 0; }
+.vcrm .ai-result { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.vcrm .conf { font-weight: 700; text-transform: capitalize; }
+.vcrm .conf.low { color: var(--warn); }
 .vcrm .exc-block { display: grid; gap: 8px; }
 .vcrm .pair-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; padding: 0 2px; }
 .vcrm .pair-value select { height: 30px; max-width: 200px; }
