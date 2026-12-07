@@ -7,6 +7,11 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FieldMark, ValuePair } from './marks';
 import { applyFilter, countBy, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { downloadFile } from '../report/download';
+import { buildReport, reportFileName, type ReportMeta } from '../report/report';
+import { writeXlsx } from '../report/xlsx';
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const ROW = 56;
 const HEAD = 40;
@@ -17,7 +22,17 @@ const ORDER: ViewStatus[] = ['differs', 'customer', 'tfs', 'exception', 'matches
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-export function Results({ view, fileName, queryPath, onChangeSetup }: { view: RunView; fileName: string; queryPath: string; onChangeSetup: () => void }) {
+export function Results({ view, report, onChangeSetup }: { view: RunView; report: ReportMeta; onChangeSetup: () => void }) {
+  const { fileName, queryPath } = report;
+  const [exportError, setExportError] = useState('');
+  function exportReport() {
+    setExportError('');
+    try {
+      downloadFile(writeXlsx(buildReport(view, report)), reportFileName(fileName, report.comparedAt), XLSX_TYPE);
+    } catch (err) {
+      setExportError(`The report could not be created: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   const counts = useMemo(() => countBy(view.rows), [view]);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -99,8 +114,12 @@ export function Results({ view, fileName, queryPath, onChangeSetup }: { view: Ru
         <div className="src"><span className="k">Customer file</span><span className="v">{fmt(view.customerRows)}</span><span className="s" title={fileName}>rows · {fileName}</span></div>
         <div className="src tfs"><span className="k">TFS query</span><span className="v">{fmt(view.tfsItems)}</span><span className="s" title={queryPath}>items · {queryPath}</span></div>
         <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match</span></div>
-        <button type="button" className="btn change" onClick={onChangeSetup}>Change setup</button>
+        <div className="sum-actions">
+          <button type="button" className="btn primary" onClick={exportReport}>Export to Excel</button>
+          <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
+        </div>
       </section>
+      {exportError && <p className="callout warn" role="alert"><b>!</b> <span>{exportError}</span></p>}
 
       {!view.complete && (
         <p className="callout warn" role="alert">

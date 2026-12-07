@@ -52,6 +52,7 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
   const [pairs, setPairs] = useState<Record<string, string>>({});
   const [dictionary, setDictionary] = useState<Record<string, Record<string, string>>>({});
   const [view, setView] = useState<RunView | null>(null);
+  const [comparedAt, setComparedAt] = useState(() => new Date());
   const [showSetup, setShowSetup] = useState(true);
 
   const columns = query.data?.columns ?? [];
@@ -128,6 +129,7 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     const tfs = toTfsItems(query.data.retrieval.items, idField);
     const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: query.data.retrieval.retrieval, availableFields: columns.map((c) => c.referenceName) });
     setView(toView(out, mapped.customer, tfs, specs, labels));
+    setComparedAt(new Date());
     setShowSetup(false);
   }
 
@@ -290,7 +292,18 @@ export function WorkspaceApp({ ado, standaloneBar }: { ado: AdoRest; project: st
     <div className="vcrm">
       {standaloneBar}
       <div className="scroll">
-        {showSetup || !view ? setup : <Results view={view} fileName={file?.name ?? ''} queryPath={query.data?.retrieval.query.path ?? ''} onChangeSetup={() => setShowSetup(true)} />}
+        {showSetup || !view ? setup : <Results
+            view={view}
+            report={{
+              fileName: file?.name ?? '',
+              sheetName: file?.sheet ?? '',
+              queryPath: query.data?.retrieval.query.path ?? '',
+              idField: labels[idField] ?? idField,
+              valuePairs: Object.values(dictionary).reduce((n, m) => n + Object.keys(m).length, 0),
+              comparedAt,
+            }}
+            onChangeSetup={() => setShowSetup(true)}
+          />}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@
 const { chromium } = require('/Users/EdenZviSchwartz/Repos/Projects/elisradevops/node_modules/playwright');
 const fs = require('fs');
 const path = require('path');
+const XLSX = require('xlsx');
 
 const [OUT, AXE_PATH] = process.argv.slice(2);
 const AXE = fs.readFileSync(AXE_PATH, 'utf8');
@@ -94,6 +95,13 @@ const axe = async (p, label) => {
   const layout = await p.evaluate(() => { const v = document.getElementById('view'); const i = document.getElementById('insp').getBoundingClientRect(); return { pageScroll: document.documentElement.scrollHeight - document.documentElement.clientHeight, ledgerScrolls: v.scrollHeight > v.clientHeight, inspFits: i.bottom <= innerHeight, firstRowTop: Math.round(v.getBoundingClientRect().top) }; });
   ok('The page stays put; the ledger scrolls inside its panel and the inspector fits the window', layout.pageScroll <= 0 && layout.ledgerScrolls && layout.inspFits, JSON.stringify(layout));
   await p.screenshot({ path: `${OUT}/ledger-light-1440.png` });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export to Excel' }).click()]);
+  const file = `${OUT}/${dl.suggestedFilename()}`;
+  await dl.saveAs(file);
+  const wb = XLSX.read(fs.readFileSync(file));
+  const sum = XLSX.utils.sheet_to_json(wb.Sheets.Summary, { header: 1 });
+  const cnt = (l) => sum.find((r) => r[0] === l)?.[1];
+  ok('Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions' && cnt('≠ Differs') === 5 && cnt('Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
   await axe(p, 'ledger light');
   await p.fill('#q', 'FAL-5.1');
   await p.locator('[data-key="FAL-5.1"]').click();
