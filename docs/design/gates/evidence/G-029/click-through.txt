@@ -1,0 +1,22 @@
+PASS R-39/R-25 axe option A light: 0 violations
+PASS R-39/R-25 axe option A dark: 0 violations
+PASS R-03 option A at 1,024 px: no horizontal overflow: 0 px
+PASS R-39/R-25 axe option B light: 0 violations
+PASS R-39/R-25 axe option B dark: 0 violations
+PASS R-03 option B at 1,024 px: no horizontal overflow: 0 px
+PASS R-39/R-25 axe option C light: 0 violations
+PASS R-39/R-25 axe option C dark: 0 violations
+PASS R-03 option C at 1,024 px: no horizontal overflow: 0 px
+PASS Every saved pair is listed, also those the current file does not use
+PASS A code the file uses without a pair stands out first
+PASS Changing a pair counts as an unsaved change
+PASS Remove marks the pair and offers Undo
+PASS Undo brings it back
+PASS A code already paired is refused with where to change it
+PASS A new pair is added to the list
+PASS Search finds TFS values too
+PASS No match has a way back
+PASS Save confirms and clears the changes
+PASS Option A: the drawer is a modal dialog
+PASS Option A: Escape closes it and focus returns to the button
+PASS No console or page errors
