@@ -36,7 +36,8 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 | PAT (standalone) | Encrypted at rest in the browser for 30 days, until sign-out (DEC-086, `web/src/session/sessionStore.ts`) | AES-GCM; the key is non-extractable in IndexedDB; a 401 signs out. **Open, R-1:** this is weaker than keeping it in memory only. Script running in the page (XSS) could use the key without reading it. The owner chose it for convenience, as DocGen does; the CSP below is the main guard |
 | PAT in transit (standalone) | Browser → relay → TFS, in the `X-Ado-PAT` header | The relay never logs it (pino redaction, `relay/src/logger.ts`). Needs TLS on the relay ingress (`deploy/helm/vcrm-relay/values.yaml`: `tlsSecretName`) |
 | Open WebUI key | Browser memory for the session only; forwarded per request in `X-OpenWebUI-Key` | Never stored; redacted in logs |
-| Entra client secret (SharePoint, future) | Relay environment / Kubernetes Secret | SharePoint is not built yet; see "Not yet built" |
+| Entra client secret (SharePoint sign-in) | Relay environment / Kubernetes Secret | Only once the Entra app is registered |
+| Graph Explorer token (SharePoint, DEC-089) | Pasted by the user; browser memory for the tab only; sent per request in `X-Graph-Token` | The relay checks its shape and uses it as the Graph bearer for `/sp` only, never stores it, and redacts the header in logs. **Open, R-7:** it is a broad delegated token (Files.Read.All, about an hour) issued to Graph Explorer, not to our app |
 
 ## Controls
 
@@ -51,7 +52,7 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 - **`/llm`:** only models on `LLM_ALLOWED_MODELS`; the model list is filtered to them.
   - The relay passes Open WebUI's response body through unchanged, errors included (`relay/src/routes/llm.ts`).
   - The page shows only fixed messages chosen by status and error code (`explainLlmError`, `web/src/study/aiStudy.ts`), never the upstream text.
-- **`/sp`:** download URLs must be SharePoint or OneDrive content hosts (`relay/src/graphUrlGuard.ts`).
+- **`/sp`:** download URLs must be SharePoint or OneDrive content hosts (`relay/src/graphUrlGuard.ts`); a pasted Graph Explorer token must look like a token (printable, no spaces, bounded) or the request is refused before Graph is called.
 - **Headers:** helmet (CSP off, since the relay serves an API, not pages), no `x-powered-by`.
 
 **Standalone web** (`web/deploy/nginx.conf`, `web/deploy/env-uri-init.sh`):
@@ -89,13 +90,9 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 | R-4 | `RELAY_ALLOW_NULL_OPENER=true` answers CORS with `*` for `Origin: null` (the ADO Server iframe may send it; Phase 0 item 1 decides) | Off by default; turn on only if the real server needs it. The route still requires the PAT or key |
 | R-5 | `GET /probe/echo` (Phase 0 diagnostic: echoes the Origin and Sec-Fetch headers) | Harmless, but remove it once Phase 0 closes |
 | R-6 | AI sample rows leave the browser for Open WebUI | Approved route (as req2ado); the AI step is optional and off when the relay has no Open WebUI address |
+| R-7 | Graph Explorer tokens pasted into the page (DEC-089) | Kept to memory and per-request use; once the Entra app is registered, prefer its sign-in, and consider turning the token path off by configuration |
 
 ## Not yet built
 
-- **SharePoint / OneDrive input (task 13).** The relay already has `/auth` (authorization code with PKCE, `@azure/msal-node`) and `/sp`. Not yet built:
-  - a new Entra app registration (delegated `Files.Read`) and admin consent;
-  - the workspace UI;
-  - a check that the sign-in popup works from inside the ADO frame.
-
-  The token cache is in memory only, so restarting the relay means signing in again.
+- **SharePoint sign-in through our own Entra app.** The relay's `/auth` (authorization code with PKCE, `@azure/msal-node`) and the page's popup are built (DEC-089); they need the app registration (delegated `Files.Read.All`), admin consent and a check that the popup works from inside the ADO frame. The token cache is in memory only, so restarting the relay means signing in again. Until then, the Graph Explorer token path works.
 - **Verification on a real ADO Server 2022.1.** All checks so far ran against the stub ADO and the Docker build.

@@ -64,6 +64,20 @@ The PAT needs **Work Items (Read)** and **Project and Team (Read)**.
 
 **On the cluster:** set `standaloneWeb.enabled=true` and `config.ADO_ALLOWED_ORG_URLS` in the Helm chart.
 
+## The customer file from SharePoint or OneDrive (DEC-089)
+
+In the Customer file step, choose **SharePoint / OneDrive**, paste the file's link, and give access in one of two ways:
+
+- **Sign in with Microsoft**, once the relay has its Entra app: set `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`. The app needs the delegated `Files.Read.All` permission with admin consent, and the redirect URI `<RELAY_PUBLIC_URL>/auth/callback`.
+- **A Graph Explorer token**, which needs no app registration:
+  1. Open [Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer) (the page links to it) and sign in.
+  2. Under "Modify permissions", consent to `Files.Read.All`.
+  3. Copy the token from "Access token" and paste it into the page.
+
+  It lasts about an hour and is kept only in that browser tab.
+
+The relay reads the latest version of the file with that token; the link is saved with the project's setup, the token never is.
+
 ## Release and production install (DEC-064, as DocGen)
 
 **CI.** Every pull request to `main` runs the tests, lint and build (`.github/workflows/ci.yml`). It then pushes test images tagged `<version>-main-<sha>`.

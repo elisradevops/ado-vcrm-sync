@@ -74,6 +74,11 @@ describe('mergeSetup', () => {
     expect(m.columnPairs).toEqual({ Requirement: 'System.Description', Title: 'System.Title' });
     expect(m.layouts.map((l) => l.idColumn)).toEqual(['ID', 'Req ID']);
   });
+  it('remembers the SharePoint link of the last run that used one (DEC-089); an upload keeps it', () => {
+    const withLink = mergeSetup(setup(), { ...run, sourceLink: 'https://contoso.sharepoint.com/:x:/s/P/Ea1' }, new Date());
+    expect(withLink.sourceLink).toBe('https://contoso.sharepoint.com/:x:/s/P/Ea1');
+    expect(mergeSetup(withLink, run, new Date()).sourceLink).toBe('https://contoso.sharepoint.com/:x:/s/P/Ea1');
+  });
   it('keeps at most MAX_LAYOUTS layouts, newest first, without duplicates', () => {
     let s: SavedSetup | null = null;
     for (let i = 0; i < MAX_LAYOUTS + 3; i++) s = mergeSetup(s, { ...run, layout: { headers: [`H${i}`], headerRow: 1, idColumn: `H${i}` } }, new Date());

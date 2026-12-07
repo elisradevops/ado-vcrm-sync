@@ -18,6 +18,8 @@ import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView } from './model';
 import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
+import { SharePointSource, type SpAccess } from './SharePointSource';
+import type { SpFile } from '../source/sharepoint';
 import { loadQuery, type QueryData } from './pipeline';
 import { QueryPicker } from './QueryPicker';
 import { listQueries, projectFields, type FieldRef, type QueryEntry } from './projectCatalog';
@@ -40,6 +42,8 @@ interface FileState {
   wb: CustomerWorkbook;
   sheet: string;
   grid: SheetGrid;
+  /** Read from SharePoint or OneDrive (DEC-089): where, and its latest version's date. */
+  sp?: SpFile;
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -134,6 +138,10 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [comparingNow, setComparingNow] = useState(false);
   const [idField, setIdField] = useState('');
   const [file, setFile] = useState<FileState | null>(null);
+  // The customer file comes from an upload or a SharePoint/OneDrive link (DEC-089); the link is kept in the saved setup.
+  const [source, setSource] = useState<'upload' | 'sharepoint'>('upload');
+  const [spLink, setSpLink] = useState('');
+  const [spAccess, setSpAccess] = useState<SpAccess>({ token: '', session: null });
   const [fileError, setFileError] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [headerRow, setHeaderRow] = useState(1);
@@ -167,6 +175,10 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         if (!s) return setSavedInfo({ kind: 'none' });
         setQueryRef((q) => q || s.setup.queryRef);
         setDictionary((d) => ({ ...s.setup.valuePairs, ...d }));
+        if (s.setup.sourceLink && relayUrl) {
+          setSpLink((l) => l || s.setup.sourceLink!);
+          setSource('sharepoint');
+        }
         setSavedInfo({ kind: 'loaded', text: `Loaded the saved setup for ${ado.project}, saved ${formatDateTime(s.setup.savedAt)}.` });
       },
       (err) => live && setSavedInfo({ kind: 'error', text: `The saved setup could not be loaded, so nothing was filled in. (${describeError(err).slice(0, 120)})` }),
@@ -174,7 +186,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     return () => {
       live = false;
     };
-  }, [store, ado.project]);
+  }, [store, ado.project, relayUrl]);
 
   function suggest(grid: SheetGrid, cols = columns, idf = idField) {
     const s = saved.current?.setup;
@@ -199,7 +211,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       return;
     }
     const layout = { headers: headers.filter(Boolean), headerRow, idColumn };
-    const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout };
+    const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout, sourceLink: file?.sp ? spLink.trim() : undefined };
     try {
       if (force) saved.current = await store.load(); // take the newer version's etag, then save over it knowingly
       const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
@@ -255,24 +267,34 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   async function pickFile(f: File | undefined) {
     setFileError('');
     if (!f) return;
-    if (f.size === 0) {
+    await loadFile(f.name, f.size, () => f.arrayBuffer());
+  }
+
+  /** From SharePoint or OneDrive: the latest version, read like an upload. */
+  async function pickSharePointFile(sp: SpFile, bytes: ArrayBuffer) {
+    setFileError('');
+    await loadFile(sp.name, bytes.byteLength, async () => bytes, sp);
+  }
+
+  async function loadFile(name: string, size: number, bytes: () => Promise<ArrayBuffer>, sp?: SpFile) {
+    if (size === 0) {
       setFile(null);
-      setFileError(`${f.name} is empty. Choose the customer's VCRM file.`);
+      setFileError(`${name} is empty. Choose the customer's VCRM file.`);
       return;
     }
     // A large workbook is parsed on this thread: say so first, and let that paint before the parse starts.
-    const big = f.size > 512 * 1024;
-    setFileReading({ name: f.name, now: big });
+    const big = size > 512 * 1024;
+    setFileReading({ name, now: big });
     if (big) await nextPaint();
     try {
-      const wb = readWorkbook(await f.arrayBuffer());
+      const wb = readWorkbook(await bytes());
       const sheet = wb.sheets[0];
       const grid = wb.grid(sheet);
-      setFile({ name: f.name, wb, sheet, grid });
+      setFile({ name, wb, sheet, grid, sp });
       suggest(grid);
     } catch (err) {
       setFile(null);
-      setFileError(`${f.name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
+      setFileError(`${name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
     }
     setFileReading(null);
   }
@@ -509,12 +531,30 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}>
+        <Step n={2} title="Customer file" state={file ? 'done' : 'todo'}
+          action={relayUrl ? (
+            <div className="seg" role="group" aria-label="Where the customer file comes from">
+              <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<span>Upload</span></button>
+              <button type="button" aria-pressed={source === 'sharepoint'} onClick={() => setSource('sharepoint')}>{source === 'sharepoint' && <span className="fx-seg-bg" aria-hidden="true" />}<span>SharePoint / OneDrive</span></button>
+            </div>
+          ) : undefined}>
+          {source === 'sharepoint' && relayUrl ? (
+            <>
+              <SharePointSource relayUrl={relayUrl} link={spLink} setLink={setSpLink} access={spAccess} setAccess={setSpAccess} onFile={pickSharePointFile} />
+              {file?.sp && (
+                <p className="sp-file" role="status">
+                  <b>{file.name}</b> · {fmt(file.grid.rows.length)} rows on this sheet{file.sp.lastModified ? ` · latest version, ${formatDateTime(file.sp.lastModified)}` : ''}{file.sp.modifiedBy ? ` by ${file.sp.modifiedBy}` : ''}.{ENCODING_NOTE[file.wb.encoding ?? 'utf-8']}
+                  {file.sp.webUrl?.startsWith('https://') && <> <a href={file.sp.webUrl} target="_blank" rel="noopener noreferrer">Open in SharePoint ↗</a></>}
+                </p>
+              )}
+            </>
+          ) : (
           <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
             <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
+          )}
           {fileError && <p className="error" role="alert">{fileError}</p>}
           {file && !file.grid.rows.some((r) => r.some((c) => c.trim())) && (
             <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet.' : ' Choose another file.'}</p>

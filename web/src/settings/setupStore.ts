@@ -30,6 +30,8 @@ export interface SavedSetup {
   /** Customer column header -> TFS field ('' = not compared). */
   columnPairs: Record<string, string>;
   layouts: SavedLayout[];
+  /** The customer file's SharePoint/OneDrive link, from the last run that used one (DEC-089). Never a token. */
+  sourceLink?: string;
   savedAt: string;
 }
 
@@ -122,6 +124,7 @@ export function mergeSetup(prev: SavedSetup | null, run: Omit<SavedSetup, 'versi
     valuePairs: { ...(prev?.valuePairs ?? {}), ...run.valuePairs },
     columnPairs: { ...(prev?.columnPairs ?? {}), ...run.columnPairs },
     layouts,
+    ...((run.sourceLink ?? prev?.sourceLink) ? { sourceLink: run.sourceLink ?? prev?.sourceLink } : {}),
     savedAt: at.toISOString(),
   };
 }

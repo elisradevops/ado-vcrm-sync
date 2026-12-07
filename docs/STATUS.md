@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-07, after the hardening wave and the task-list gaps (Wave A).
 **Current phase:** P1 and P2 built and checked locally (stub ADO, Docker standalone build, e2e 70/70); updating TFS (DEC-084) built. Nothing has run on a real ADO Server yet.
-**Next checkpoint:** SharePoint/OneDrive (task 13, the relay's own Entra route), then the run on a real server with the owner. The task list's other gaps are closed (Wave A, G-029 and G-030). Security brief: [security-review.md](security-review.md).
+**Next checkpoint:** the run on a real server with the owner, and the Entra app registration for SharePoint sign-in. Every task in the owner's list is built (SharePoint/OneDrive with a Graph Explorer token today, DEC-089, G-031). Security brief: [security-review.md](security-review.md).
 
 This file is the source of truth for status. Decisions, questions, risks, the runtime checklist and the V1 scope baseline live in [design/](design/README.md). The tracking dashboard, [VCRM Sync Tracker](https://claude.ai/artifact/CNbCpZQpbdMmzyCXoyEpyH), mirrors it at every checkpoint: `python3 docs/status_to_tracker.py <dir>` turns this file into the tracker's documents. Edits people make on the tracker are copied back here at the next checkpoint. Requirements are in [requirements.md](requirements.md).
 
@@ -46,7 +46,7 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 | DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | Release pipeline written (DEC-064): CI and release workflows, three images, a VSIX builder that production runs on its own web files. Checked locally (images built, VSIX produced with the relay URL). Workflows not yet run on GitHub: no remote; not installed on a server |
 | DEP-2 | Standalone variant (DocGen style) | Yes | Yes | — | `web/Dockerfile`, sign-in with project choice and an encrypted 30-day session (DEC-086), relay `/ado` with allowlist (`relay/src/routes/ado.ts`), Content-Security-Policy. E2E in a browser against the stub ADO; full flow on the Docker build |
 
-**Future (not version 1):** FUT-1 SharePoint/OneDrive; its probe checks (2, 3, 7) exist and are marked "Future" on the probe page. **FUT-2/3 (updating TFS) moved into version 1 (DEC-084)** and are built: option A (DEC-085, G-020), not yet run against a real ADO Server. FUT-1 is planned next, with the relay's own Entra registration (owner, 2026-12-07).
+**Future (not version 1):** FUT-1 SharePoint/OneDrive; its probe checks (2, 3, 7) exist and are marked "Future" on the probe page. **FUT-2/3 (updating TFS) moved into version 1 (DEC-084)** and are built: option A (DEC-085, G-020), not yet run against a real ADO Server. **FUT-1 (SharePoint/OneDrive) is in version 1 (DEC-089, G-031):** a link read through the relay with a Graph Explorer token works today; sign-in through the relay's own Entra app is built and waits for the app registration and a check inside the ADO frame.
 
 ## Phase 0 checks
 
@@ -74,7 +74,7 @@ All checks are built and covered by unit tests. None has run on a real server ye
 | P1 | Upload, parse, manual dictionary, compare, exceptions, review, Excel report | Built and checked locally (workspace, Two-sided ledger, Excel report, saved settings, dictionary drawer; gates G-009 to G-030) |
 | P2 | AI structure study, AI-proposed dictionary | Built (DEC-083, G-018); production-model accuracy not yet measured |
 | — | Updating TFS | Built (DEC-084, G-020) |
-| — | SharePoint/OneDrive (FUT-1) | Next, after the task-list gaps |
+| — | SharePoint/OneDrive (FUT-1) | Built (DEC-089, G-031); Entra sign-in waits for the app registration |
 | — | Past revisions | Future |
 
 ## Verification so far
@@ -175,7 +175,7 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 
 ## Next
 
-1. **SharePoint/OneDrive (FUT-1, task 13):** the relay's own Entra registration (delegated `Files.Read`, admin consent); a spike for the sign-in popup inside the ADO frame first.
+1. **Entra app for SharePoint sign-in (DEC-089):** register it (delegated `Files.Read.All`, admin consent, redirect `<relay>/auth/callback`), set the relay's three Entra settings, and check the sign-in popup inside the ADO frame. Until then the Graph Explorer token path is used.
 2. **Dev-tool advisories:** vitest is on 5; the tfx-cli advisories (VSIX packaging only) are an accepted risk, [security-review.md](security-review.md) R-2.
 3. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).
 4. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.

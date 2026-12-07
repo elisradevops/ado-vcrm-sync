@@ -317,9 +317,64 @@ const axe = async (p, label) => {
   ok('After sign out, a reload asks to sign in', (await sp.getByLabel('Personal access token').count()) === 1);
   await sp.context().close();
 
+  // The customer file from SharePoint or OneDrive (task 13, DEC-089), with a Graph Explorer token. The relay's
+  // /spp routes are answered here in the browser (Microsoft Graph is not reachable from the test); the relay's own
+  // handling of the token is covered by its unit tests.
+  const RELAY = process.env.E2E_RELAY ?? 'http://localhost:8787';
+  const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const graphToken = `${b64url({ typ: 'JWT' })}.${b64url({ upn: 'dana@contoso.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
+  const expiredToken = `${b64url({ typ: 'JWT' })}.${b64url({ upn: 'dana@contoso.com', exp: Math.floor(Date.now() / 1000) - 60 })}.sig`;
+  const spLink = 'https://contoso.sharepoint.com/:x:/s/Programs/EaFalconRevC?e=x1';
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  const spp = await setUp(browser);
+  const spSent = [];
+  let expire = false;
+  await spp.route(`${RELAY}/sp/**`, async (route) => {
+    const req = route.request();
+    spSent.push({ path: new URL(req.url()).pathname, token: req.headers()['x-graph-token'] });
+    if (expire) return route.fulfill({ status: 401, json: { error: 'InvalidAuthenticationToken', upstreamStatus: 401 } });
+    if (req.url().includes('/sp/resolve')) return route.fulfill({ json: { id: 'i-falcon', driveId: 'd-programs', name: 'falcon-rev-c.xlsx', size: 20000, file: {}, lastModifiedDateTime: '2026-12-01T10:05:00Z', lastModifiedBy: { user: { displayName: 'Dana Levi' } }, webUrl: 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx' } });
+    return route.fulfill({ body: fs.readFileSync(path.join(FIX, 'vcrm/falcon-rev-c.xlsx')), contentType: 'application/octet-stream' });
+  });
+  await spp.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+  await spp.getByRole('button', { name: 'Read the query' }).click();
+  await spp.waitForSelector('#id-field');
+  await spp.getByRole('button', { name: 'SharePoint / OneDrive' }).click();
+  ok('Graph Explorer is one click away, in a new tab', (await spp.getByRole('link', { name: /Open Graph Explorer/ }).getAttribute('href')) === 'https://developer.microsoft.com/en-us/graph/graph-explorer' && (await spp.getByRole('link', { name: /Open Graph Explorer/ }).getAttribute('target')) === '_blank');
+  await spp.fill('#sp-link', spLink);
+  await spp.fill('#sp-token', expiredToken);
+  ok('An expired token is caught before it is used', (await spp.locator('#sp-token-status').textContent()).includes('expired') && (await spp.getByRole('button', { name: 'Read the file' }).isDisabled()));
+  await spp.fill('#sp-token', `Bearer ${graphToken}`);
+  ok('A pasted token shows who it is for and until when', /Token for dana@contoso\.com, valid until \d\d:\d\d\./.test(await spp.locator('#sp-token-status').textContent()));
+  await axe(spp, 'SharePoint source');
+  await spp.getByRole('button', { name: 'Read the file' }).click();
+  await spp.waitForSelector('.sp-file');
+  const spInfo = await spp.locator('.sp-file').textContent();
+  ok('The latest version is read from the link and named with who changed it', spInfo.includes('falcon-rev-c.xlsx') && spInfo.includes('latest version') && spInfo.includes('by Dana Levi') && (await spp.inputValue('#header-row')) === '3', spInfo);
+  ok('The file can be opened in SharePoint', (await spp.getByRole('link', { name: /Open in SharePoint/ }).getAttribute('href')) === 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx');
+  ok('The token goes only in X-Graph-Token, cleaned of "Bearer"', spSent.length === 2 && spSent.every((x) => x.token === graphToken), JSON.stringify(spSent.map((x) => x.path)));
+  await compare(spp);
+  ok('A SharePoint file compares like an upload', (await spp.locator('[data-key]').count()) > 0);
+  const linkDoc = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+  ok('The link (never the token) is saved with the setup', linkDoc.sourceLink === spLink && !JSON.stringify(linkDoc).includes(graphToken.slice(-20)));
+  await spp.getByRole('button', { name: 'Change setup' }).click();
+  ok('Back in setup, the token is still there for this tab', (await spp.inputValue('#sp-token')) === graphToken);
+  expire = true;
+  await spp.getByRole('button', { name: 'Read the file' }).click();
+  ok('A token refused by Microsoft says to copy a new one', (await spp.locator('.sp-source [role="alert"]').textContent()).includes('Copy a new token from Graph Explorer'));
+  spp.errors = spp.errors.filter((e) => !e.includes('401') && !e.includes('404')); // the deliberate 401 above; 404 is "no saved setup yet" after the reset
+  ok('No console or page errors (SharePoint)', spp.errors.length === 0, spp.errors.join(' | '));
+  await spp.context().close();
+  const spq = await setUp(browser);
+  await spq.locator('#sp-link').waitFor({ timeout: 10000 }).catch(() => undefined);
+  ok('Next time the saved link is filled in, and the token is not', (await spq.inputValue('#sp-link')) === spLink && (await spq.inputValue('#sp-token')) === '');
+  await spq.context().close();
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH }); // the next sections start from an upload
+
   // The dictionary drawer (task 6, DEC-087): every saved pair, edited and saved at once.
   const dp = await setUp(browser);
   await fillSetup(dp);
+  await dp.selectOption('[id="val-Custom.TestPhase-QT"]', 'Qualification'); // its own pair, whatever earlier sections saved
   await dp.locator('#open-dictionary').click();
   await dp.waitForSelector('dialog.dict-drawer[open]');
   await axe(dp, 'dictionary drawer');
@@ -348,6 +403,7 @@ const axe = async (p, label) => {
   await dp.waitForTimeout(100);
   ok('Escape closes the drawer and focus returns to its button', (await dp.locator('dialog.dict-drawer').count()) === 0 && (await dp.evaluate(() => document.activeElement?.id)) === 'open-dictionary');
   ok('The Values step says where pairs are saved', (await dp.locator('.step').filter({ has: dp.locator('h2', { hasText: /^Values$/ }) }).textContent()).includes("Pairs are saved with Falcon's setup when you compare"));
+  dp.errors = dp.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
   ok('No console or page errors (dictionary)', dp.errors.length === 0, dp.errors.join(' | '));
   await dp.context().close();
   const dp2 = await setUp(browser);

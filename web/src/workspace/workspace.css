@@ -30,7 +30,7 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .btn.primary { background: var(--brand); color: var(--on-brand); border-color: transparent; padding: 0 18px; }
 .vcrm .btn.primary:hover:not(:disabled) { background: var(--brand-strong); }
 .vcrm .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
-.vcrm select, .vcrm input[type="text"], .vcrm input[type="search"], .vcrm input[type="number"], .vcrm input[type="password"] { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); transition: border-color 110ms ease; }
+.vcrm select, .vcrm input:not([type]), .vcrm input[type="text"], .vcrm input[type="search"], .vcrm input[type="number"], .vcrm input[type="password"], .vcrm input[type="url"] { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); transition: border-color 110ms ease; }
 .vcrm select:hover, .vcrm input:hover { border-color: var(--edge); }
 .vcrm label.field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 
@@ -285,6 +285,16 @@ html, body, #root { height: 100%; margin: 0; }
   .vcrm .results { flex: none; }
   .vcrm [role="separator"] { display: none; }
 }
+/* The customer file from SharePoint or OneDrive (task 13, DEC-089). */
+.vcrm .sp-source { display: grid; gap: 8px; max-width: 720px; }
+.vcrm .sp-source input { height: 34px; width: 100%; }
+.vcrm .sp-access { display: grid; gap: 8px; padding: 10px 0 4px; }
+.vcrm .sp-access > .btn { justify-self: start; }
+.vcrm .sp-token { display: grid; gap: 6px; }
+.vcrm .sp-token .note a, .vcrm .sp-file a { font-weight: 700; color: var(--accent-ink); }
+.vcrm .sp-file { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.vcrm .sp-file b { color: var(--ink); }
+
 /* The dictionary drawer (task 6, DEC-087, M07 option A): every saved value pair of the project. */
 .vcrm .step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .vcrm .dict-drawer { position: fixed; inset: 0 0 0 auto; width: min(760px, 100vw); max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0 20px; border: 0; border-left: 1px solid var(--rule); background: var(--canvas); color: var(--ink); box-shadow: -12px 0 32px rgb(16 24 40 / .18); overflow: auto; display: none; flex-direction: column; }
