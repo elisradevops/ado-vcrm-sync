@@ -29,6 +29,7 @@
     "@radix-ui/colors": "3.0.0",
     "@testing-library/jest-dom": "^6",
     "@testing-library/react": "^16",
+    "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
@@ -41,6 +42,6 @@
     "typescript": "^5.9",
     "typescript-eslint": "^8",
     "vite": "^7",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }

@@ -77,18 +77,14 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
 - **Production:** `npm audit --omit=dev` reports **0 vulnerabilities** after the 2026-12-07 upgrades:
   - zod 4.6.7, which closes GHSA-mrhx-c7xc-m3w5 (high);
   - @azure/msal-node 7.2.4, which removes the flagged uuid.
-- **Development and packaging only:** **Open, R-2:**
-  - vitest 3.2 (critical, through tinypool and @vitest/mocker; fixed in vitest 5);
-  - tfx-cli, the VSIX packager. Every version is flagged through archiver, tmp and cross-spawn.
-
-  These run on developer machines and in CI, not in the product.
+- **Development and packaging:** vitest is on 5.1.2, which closes the critical tinypool and @vitest/mocker advisories. **Accepted, R-2:** every remaining advisory in the full `npm audit` comes through tfx-cli, the VSIX packager. Every version is flagged, through archiver, tmp, cross-spawn, glob and uuid. It runs only when the VSIX is packaged (in CI and on developer machines), never in the product.
 
 ## Open points for the reviewer
 
 | # | Point | Proposed handling |
 |---|---|---|
 | R-1 | PAT encrypted at rest in the standalone browser (DEC-086) | Accept with the CSP, or require memory-only sessions in production |
-| R-2 | Dev-tool advisories (vitest, tfx-cli) | Upgrade vitest to 5; keep tfx-cli to CI packaging only |
+| R-2 | tfx-cli advisories (packaging tool only) | Accepted by the owner (2026-12-07): kept to VSIX packaging; vitest upgraded to 5 |
 | R-3 | The relay has no rate limiting | Rely on the ingress (rate limit per client IP), or add a per-route limit in the relay |
 | R-4 | `RELAY_ALLOW_NULL_OPENER=true` answers CORS with `*` for `Origin: null` (the ADO Server iframe may send it; Phase 0 item 1 decides) | Off by default; turn on only if the real server needs it. The route still requires the PAT or key |
 | R-5 | `GET /probe/echo` (Phase 0 diagnostic: echoes the Origin and Sec-Fetch headers) | Harmless, but remove it once Phase 0 closes |

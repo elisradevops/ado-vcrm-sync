@@ -177,6 +177,6 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 
 1. **Task-list gaps** (owner's list, 2026-12-07): a screen listing every saved value pair to edit or delete (mockup first); saving setups on Azure DevOps Services; Windows-1255 CSV; field names (not reference names) in exception text and the work items without a Customer ID listed on screen; parallel reads of the query tree.
 2. **SharePoint/OneDrive (FUT-1, task 13):** the relay's own Entra registration (delegated `Files.Read`, admin consent); a spike for the sign-in popup inside the ADO frame first.
-3. **Dev-tool advisories:** vitest 5 (critical via tinypool) and tfx-cli (packaging only); see [security-review.md](security-review.md) R-2.
+3. **Dev-tool advisories:** vitest is on 5; the tfx-cli advisories (VSIX packaging only) are an accepted risk, [security-review.md](security-review.md) R-2.
 4. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).
 5. **Production checks** run under the CUI boundary (DEC-063): production Copilot follows [prod-verification-prompt.md](prod-verification-prompt.md), and only the reviewed transfer report comes back here.
