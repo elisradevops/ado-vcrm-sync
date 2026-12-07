@@ -24,14 +24,56 @@ export interface SheetGrid {
   firstColumn: number;
 }
 
+export type TextEncodingName = 'utf-8' | 'windows-1255' | 'windows-1252';
+
 export interface CustomerWorkbook {
   sheets: string[];
   grid(sheet: string): SheetGrid;
+  /** A text file (CSV) only: the encoding it was read in. A non-UTF-8 one is told to the user. */
+  encoding?: TextEncodingName;
 }
 
+/** .xlsx/.xlsm (ZIP) and .xls (OLE) start with a signature; anything else is read as text. */
+function isContainer(b: Uint8Array): boolean {
+  return (b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0);
+}
+
+/**
+ * The encoding of a text file. UTF-8 when the bytes are valid UTF-8 (with or
+ * without a BOM). Otherwise Windows-1255, as Excel on Hebrew Windows writes
+ * "CSV", when most non-ASCII bytes are Hebrew letters there (0xE0-0xFA) in
+ * runs, as words are; else Windows-1252. The run matters: Latin accents
+ * (é is 0xE9 in Windows-1252) share that range but stand alone between ASCII
+ * letters.
+ */
+export function detectTextEncoding(b: Uint8Array): TextEncodingName {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(b);
+    return 'utf-8';
+  } catch {
+    const letter = (x: number | undefined) => x !== undefined && x >= 0xe0 && x <= 0xfa;
+    let high = 0;
+    let inWords = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] < 0x80) continue;
+      high++;
+      if (letter(b[i]) && (letter(b[i - 1]) || letter(b[i + 1]))) inWords++;
+    }
+    return inWords >= high * 0.6 ? 'windows-1255' : 'windows-1252';
+  }
+}
+
+const OPTIONS = { cellText: true, cellFormula: true, cellStyles: true, cellDates: false } as const;
+
 export function readWorkbook(data: ArrayBuffer | Uint8Array): CustomerWorkbook {
-  const wb = XLSX.read(data, { type: 'array', cellText: true, cellFormula: true, cellStyles: true, cellDates: false });
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const encoding = isContainer(bytes) ? undefined : detectTextEncoding(bytes);
+  // UTF-8 text keeps SheetJS's own reading; other text is decoded first, then read as a string.
+  const wb = encoding && encoding !== 'utf-8'
+    ? XLSX.read(new TextDecoder(encoding).decode(bytes), { type: 'string', ...OPTIONS })
+    : XLSX.read(data, { type: 'array', ...OPTIONS });
   return {
+    encoding,
     sheets: [...wb.SheetNames],
     grid(sheet: string): SheetGrid {
       const ws = wb.Sheets[sheet];

@@ -67,5 +67,24 @@ describe('readWorkbook with a CSV file', () => {
       ['007', 'המערכת תציג, את המצב', '3.10'],
       ['1e3', 'Plain', '1/2'],
     ]);
+    expect(wb.encoding).toBe('utf-8');
+  });
+  // Excel on Hebrew Windows saves "CSV" in Windows-1255: Hebrew letters are the bytes 0xE0-0xFA.
+  const cp1255 = (text: string) => Uint8Array.from([...text].map((ch) => { const c = ch.codePointAt(0)!; return c >= 0x5d0 && c <= 0x5ea ? 0xe0 + (c - 0x5d0) : c; }));
+  it('reads a Windows-1255 (Hebrew) CSV as Hebrew, keeps cells as written, and says so', () => {
+    const wb = readWorkbook(cp1255('מזהה דרישה,כותרת,Value\n007,המערכת תציג את המצב,3.10\n'));
+    expect(wb.grid(wb.sheets[0]).rows).toEqual([
+      ['מזהה דרישה', 'כותרת', 'Value'],
+      ['007', 'המערכת תציג את המצב', '3.10'],
+    ]);
+    expect(wb.encoding).toBe('windows-1255');
+  });
+  it('reads a non-UTF-8 CSV without Hebrew as Windows-1252', () => {
+    const wb = readWorkbook(Uint8Array.from([...'ID,Title\nA-1,Caf', 0xe9, ' r\xe9sum\xe9\n'].flatMap((x) => (typeof x === 'number' ? [x] : [...x].map((ch) => ch.charCodeAt(0))))));
+    expect(wb.grid(wb.sheets[0]).rows).toEqual([['ID', 'Title'], ['A-1', 'Café résumé']]);
+    expect(wb.encoding).toBe('windows-1252');
+  });
+  it('a workbook has no text encoding', () => {
+    expect(readWorkbook(workbook({ A1: { t: 's', v: 'Req ID' } }, 'A1:A1')).encoding).toBeUndefined();
   });
 });

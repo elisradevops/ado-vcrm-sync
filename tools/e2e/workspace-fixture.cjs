@@ -89,6 +89,12 @@ const axe = async (p, label) => {
   await p.setInputFiles('#vcrm-file', { name: 'empty.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.alloc(0) });
   const ferr = await p.locator('.step [role="alert"]').last().textContent();
   ok('An empty file is refused with a plain message', ferr === "empty.xlsx is empty. Choose the customer's VCRM file.", ferr);
+  // A Hebrew CSV saved by Excel on Hebrew Windows is Windows-1255: Hebrew letters are the bytes 0xE0-0xFA (task 4).
+  const cp1255 = (text) => Buffer.from([...text].map((ch) => { const c = ch.codePointAt(0); return c >= 0x5d0 && c <= 0x5ea ? 0xe0 + (c - 0x5d0) : c; }));
+  await p.setInputFiles('#vcrm-file', { name: 'hebrew.csv', mimeType: 'text/csv', buffer: cp1255('מזהה דרישה,כותרת\nSYS-1,המערכת תציג את המצב\n') });
+  await p.locator('.drop').filter({ hasText: 'Read as Hebrew text (Windows-1255).' }).waitFor({ timeout: 5000 }).catch(() => undefined);
+  const drop = await p.locator('.drop').textContent();
+  ok('A Windows-1255 CSV is read as Hebrew and says so', drop.includes('Read as Hebrew text (Windows-1255).') && (await p.locator('#id-column').evaluate((el) => [...el.options].map((o) => o.value).join('|'))).includes('מזהה דרישה'), drop);
   await fillSetup(p, QUERY_LINK);
   ok('The query can be given as a link copied from the browser', (await p.locator('#query-status').textContent()).startsWith('VCRM Falcon'));
   ok('Unpaired customer columns explain that only the query\'s columns can be paired', (await p.locator('#add-columns').textContent()).includes("Only the query's columns can be paired"));
@@ -118,6 +124,7 @@ const axe = async (p, label) => {
   const tab = async (f) => (await p.locator(`[data-filter="${f}"] .cnt`).textContent()).trim();
   ok('Tab counts', (await tab('matches')) === '16' && (await tab('differs')) === '5' && (await tab('customer')) === '3' && (await tab('tfs')) === '3' && (await tab('exception')) === '4', ['matches', 'differs', 'customer', 'tfs', 'exception'].map((f) => f).join(','));
   ok('Run note for the work item without a Customer ID (DEC-048)', (await p.locator('.callout.info').allTextContents()).join(' ').includes('no Customer ID'));
+  ok('The run note names that work item on screen (task 7)', /no Customer ID.*Work item 51027\./.test((await p.locator('.callout.info').allTextContents()).join(' ')));
   await p.locator('[data-key="FAL-2.1"]').click();
   await p.waitForTimeout(300);
   ok('Inspector shows the word diff for a changed description', (await p.locator('#insp mark.del').count()) > 0 && (await p.locator('#insp mark.add').count()) > 0);

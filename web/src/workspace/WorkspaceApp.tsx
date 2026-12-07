@@ -41,6 +41,8 @@ interface FileState {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
+/** A CSV that was not UTF-8 says how it was read, so a wrong guess is visible (task 4). */
+const ENCODING_NOTE: Record<string, string> = { 'utf-8': '', 'windows-1255': ' Read as Hebrew text (Windows-1255).', 'windows-1252': ' Read as Western text (Windows-1252).' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 function Step({ n, state, title, children }: { n: number; state: 'done' | 'attention' | 'todo'; title: string; children: React.ReactNode }) {
@@ -463,7 +465,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
-            <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}. Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
+            <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           {fileError && <p className="error" role="alert">{fileError}</p>}
           {file && !file.grid.rows.some((r) => r.some((c) => c.trim())) && (
