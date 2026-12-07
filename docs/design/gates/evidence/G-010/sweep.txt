@@ -1,0 +1,20 @@
+PASS clean setup light 1440: overflow 0px, axe 0 violations
+PASS clean setup light 1024: overflow 0px, axe skipped
+PASS clean setup dark 1440: overflow 0px, axe 0 violations
+PASS clean setup dark 1024: overflow 0px, axe skipped
+PASS clean results light 1440: overflow 0px, axe 0 violations | keys: move ok, enter ok
+PASS clean results light 1024: overflow 0px, axe skipped
+PASS clean results dark 1440: overflow 0px, axe 0 violations
+PASS clean results dark 1024: overflow 0px, axe skipped
+PASS console results light 1440: overflow 0px, axe 0 violations | keys: move ok, enter ok
+PASS console results light 1024: overflow 0px, axe skipped
+PASS console results dark 1440: overflow 0px, axe 0 violations
+PASS console results dark 1024: overflow 0px, axe skipped
+PASS report setup light 1440: overflow 0px, axe 0 violations
+PASS report setup light 1024: overflow 0px, axe skipped
+PASS report setup dark 1440: overflow 0px, axe 0 violations
+PASS report setup dark 1024: overflow 0px, axe skipped
+PASS report results light 1440: overflow 0px, axe 0 violations | keys: move ok, enter ok
+PASS report results light 1024: overflow 0px, axe skipped
+PASS report results dark 1440: overflow 0px, axe 0 violations
+PASS report results dark 1024: overflow 0px, axe skipped

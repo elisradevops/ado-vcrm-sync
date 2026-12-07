@@ -9,7 +9,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": false,
-    "paths": { "@shared/*": ["../shared/src/*"] }
+    "paths": { "@shared/*": ["../shared/src/*"], "@vcrm-sync/shared": ["../shared/src/index.ts"] },
+    "resolveJsonModule": true
   },
-  "include": ["common", "a", "b", "m03", "../shared/src/compare"]
+  "include": ["common", "a", "b", "m03", "m04", "../shared/src/compare", "../web/src/workspace/model.ts", "../web/src/workspace/marks.tsx", "../web/src/workspace/wordDiff.ts"]
 }

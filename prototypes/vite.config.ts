@@ -6,7 +6,13 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   plugins: [react()],
   base: './',
-  resolve: { alias: { '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)) } },
+  resolve: {
+    alias: {
+      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
+      // M04 reuses the product's workspace model, which imports the shared package by name.
+      '@vcrm-sync/shared': fileURLToPath(new URL('../shared/src/index.ts', import.meta.url)),
+    },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -15,8 +21,9 @@ export default defineConfig({
         a: fileURLToPath(new URL('./a/index.html', import.meta.url)),
         b: fileURLToPath(new URL('./b/index.html', import.meta.url)),
         m03: fileURLToPath(new URL('./m03/index.html', import.meta.url)),
+        m04: fileURLToPath(new URL('./m04/index.html', import.meta.url)),
       },
     },
   },
-  server: { port: 5190 },
+  server: { port: 5190, fs: { allow: ['..'] } }, // the fixtures live outside this folder
 });

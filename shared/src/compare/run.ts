@@ -117,6 +117,7 @@ export interface RunOutput {
 }
 
 const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
+const items = (n: number) => `${n} work item${n === 1 ? '' : 's'}`;
 
 export function compareRun(input: RunInput): RunOutput {
   const exceptions: RunException[] = [];
@@ -128,7 +129,7 @@ export function compareRun(input: RunInput): RunOutput {
   const truncated = input.retrieval.truncated === true;
   const integrity: Integrity = { complete: unreadIds.length === 0 && !truncated, unreadIds, truncated };
   if (unreadIds.length) {
-    exceptions.push({ kind: 'items-not-read', scope: 'run', tfsIds: unreadIds, detail: `${unreadIds.length} work items in the query could not be read. Customer only results may be wrong.` });
+    exceptions.push({ kind: 'items-not-read', scope: 'run', tfsIds: unreadIds, detail: `${items(unreadIds.length)} in the query could not be read. Customer only results may be wrong.` });
   }
   if (truncated) {
     exceptions.push({ kind: 'query-truncated', scope: 'run', detail: 'The query returned the server limit of results. Customer only results may be wrong.' });
@@ -169,7 +170,7 @@ export function compareRun(input: RunInput): RunOutput {
   }
   if (withoutId.length) {
     // DEC-048: query items with no Customer ID are not the customer's requirements; one note, not a row each.
-    exceptions.push({ kind: 'items-without-customer-id', scope: 'run', tfsIds: withoutId, detail: `${withoutId.length} work items in the query have no Customer ID and were not compared.` });
+    exceptions.push({ kind: 'items-without-customer-id', scope: 'run', tfsIds: withoutId, detail: `${items(withoutId.length)} in the query ${withoutId.length === 1 ? 'has' : 'have'} no Customer ID and ${withoutId.length === 1 ? 'was' : 'were'} not compared.` });
   }
 
   const keys = [...custByKey.keys(), ...[...tfsByKey.keys()].filter((k) => !custByKey.has(k))];

@@ -217,3 +217,12 @@ describe('compareRun: the title check ignores common words (DEC-079)', () => {
     expect(byKey(out, 'SYS-1').status).toBe('differs');
   });
 });
+
+describe('compareRun: run notes read correctly for one and for several', () => {
+  it('one item without a Customer ID is singular, several are plural', () => {
+    const one = compareRun(input({ tfs: [item(1, 'SYS-1'), item(2, null)] })).exceptions.find((e) => e.kind === 'items-without-customer-id')!;
+    expect(one.detail).toBe('1 work item in the query has no Customer ID and was not compared.');
+    const two = compareRun(input({ tfs: [item(1, 'SYS-1'), item(2, null), item(3, null)] })).exceptions.find((e) => e.kind === 'items-without-customer-id')!;
+    expect(two.detail).toBe('2 work items in the query have no Customer ID and were not compared.');
+  });
+});

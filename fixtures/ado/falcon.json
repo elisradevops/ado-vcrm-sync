@@ -1,0 +1,472 @@
+{
+  "project": "Falcon",
+  "workItemType": "Requirement",
+  "query": {
+    "id": "q-falcon",
+    "name": "VCRM Falcon",
+    "path": "Shared Queries/VCRM Falcon",
+    "queryType": "flat",
+    "columns": [
+      {
+        "referenceName": "System.Id",
+        "name": "ID"
+      },
+      {
+        "referenceName": "System.Title",
+        "name": "Title"
+      },
+      {
+        "referenceName": "Custom.CustomerID",
+        "name": "Customer ID"
+      },
+      {
+        "referenceName": "System.Description",
+        "name": "Description"
+      },
+      {
+        "referenceName": "Custom.VerificationMethod",
+        "name": "Verification Method"
+      },
+      {
+        "referenceName": "Custom.TestPhase",
+        "name": "Test Phase"
+      },
+      {
+        "referenceName": "Custom.Level",
+        "name": "Verification Level"
+      }
+    ]
+  },
+  "fields": {
+    "System.Id": {
+      "referenceName": "System.Id",
+      "name": "ID",
+      "type": "integer"
+    },
+    "System.WorkItemType": {
+      "referenceName": "System.WorkItemType",
+      "name": "Work Item Type",
+      "type": "string"
+    },
+    "System.Title": {
+      "referenceName": "System.Title",
+      "name": "Title",
+      "type": "string"
+    },
+    "System.Description": {
+      "referenceName": "System.Description",
+      "name": "Description",
+      "type": "html"
+    },
+    "Custom.CustomerID": {
+      "referenceName": "Custom.CustomerID",
+      "name": "Customer ID",
+      "type": "string"
+    },
+    "Custom.VerificationMethod": {
+      "referenceName": "Custom.VerificationMethod",
+      "name": "Verification Method",
+      "type": "string",
+      "isPicklist": true,
+      "isPicklistSuggested": false,
+      "picklistId": "pl-vm"
+    },
+    "Custom.TestPhase": {
+      "referenceName": "Custom.TestPhase",
+      "name": "Test Phase",
+      "type": "string",
+      "isPicklist": true,
+      "isPicklistSuggested": true,
+      "picklistId": "pl-tp"
+    },
+    "Custom.Level": {
+      "referenceName": "Custom.Level",
+      "name": "Verification Level",
+      "type": "string",
+      "isPicklist": true,
+      "isPicklistSuggested": false,
+      "picklistId": "pl-lv"
+    }
+  },
+  "allowedValues": {
+    "Custom.VerificationMethod": [
+      "Test",
+      "Analysis",
+      "Inspection",
+      "Demonstration"
+    ],
+    "Custom.TestPhase": [
+      "Qualification",
+      "Acceptance",
+      "Factory acceptance"
+    ],
+    "Custom.Level": [
+      "System",
+      "Subsystem",
+      "Unit"
+    ]
+  },
+  "items": [
+    {
+      "id": 51000,
+      "fields": {
+        "System.Id": 51000,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall record every fault with a time stamp",
+        "System.Description": "<p>The system shall record every fault with a time stamp within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.1",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51001,
+      "fields": {
+        "System.Id": 51001,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall restart the data link after a power loss",
+        "System.Description": "<p>The system shall restart the data link after a power loss within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.2",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51002,
+      "fields": {
+        "System.Id": 51002,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall show the current mode on the status display",
+        "System.Description": "<p>The System Shall show the current mode on the status display within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.3",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51003,
+      "fields": {
+        "System.Id": 51003,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "המערכת תציג את מצב המערכת למפעיל",
+        "System.Description": "<p>המערכת תציג את מצב המערכת למפעיל within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.4",
+        "Custom.VerificationMethod": "Test",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51004,
+      "fields": {
+        "System.Id": 51004,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall store the last 200 events in memory",
+        "System.Description": "<div>The system shall store the last 200 events in memory  within 3 seconds.</div>",
+        "Custom.CustomerID": "FAL-1.5",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51005,
+      "fields": {
+        "System.Id": 51005,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall reject commands with an invalid checksum",
+        "System.Description": "<p>The system shall reject commands with an invalid checksum within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.6",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51006,
+      "fields": {
+        "System.Id": 51006,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall switch to backup power without data loss",
+        "System.Description": "<p>The system shall switch to backup power without data loss within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.7",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51007,
+      "fields": {
+        "System.Id": 51007,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall log every operator command",
+        "System.Description": "<p>The system shall log every operator command within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.8",
+        "Custom.VerificationMethod": "Test",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51008,
+      "fields": {
+        "System.Id": 51008,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall raise an alarm when the temperature exceeds the limit",
+        "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.9",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51009,
+      "fields": {
+        "System.Id": 51009,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall report built-in test results to the operator",
+        "System.Description": "<p>The system shall report built-in test results to the operator within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.10",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51010,
+      "fields": {
+        "System.Id": 51010,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall record every fault with a time stamp",
+        "System.Description": "<p>The system shall record every fault with a time stamp within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.11",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51011,
+      "fields": {
+        "System.Id": 51011,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall restart the data link after a power loss",
+        "System.Description": "<p>The system shall restart the data link after a power loss within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.12",
+        "Custom.VerificationMethod": "Test",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51012,
+      "fields": {
+        "System.Id": 51012,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "המערכת תשמור את יומן התקלות לאחר כיבוי",
+        "System.Description": "<p>המערכת תשמור את יומן התקלות לאחר כיבוי within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.13",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51013,
+      "fields": {
+        "System.Id": 51013,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall limit the update rate of the position output",
+        "System.Description": "<p>The system shall limit the update rate of the position output within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-1.14",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51014,
+      "fields": {
+        "System.Id": 51014,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall store the last 200 events in memory",
+        "System.Description": "<p>The system shall store the last 200 events in memory within 9 seconds.</p>",
+        "Custom.CustomerID": "FAL-2.1",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51015,
+      "fields": {
+        "System.Id": 51015,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall reject commands with an invalid checksum",
+        "System.Description": "<p>The system shall reject commands with an invalid checksum within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-2.2",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51016,
+      "fields": {
+        "System.Id": 51016,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall switch to backup power without data loss",
+        "System.Description": "<p>The system shall switch to backup power without data loss within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-2.3",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51017,
+      "fields": {
+        "System.Id": 51017,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall log every operator command",
+        "System.Description": "<p>The system shall log every operator command within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-2.4",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51018,
+      "fields": {
+        "System.Id": 51018,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall raise an alarm when the temperature exceeds the limit and the backup display",
+        "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-2.5",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51019,
+      "fields": {
+        "System.Id": 51019,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "המערכת תציג את מצב המערכת למפעיל",
+        "System.Description": "<p>המערכת תציג את מצב המערכת למפעיל within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-3.3",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51020,
+      "fields": {
+        "System.Id": 51020,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall show the current mode on the status display",
+        "System.Description": "<p>The system shall show the current mode on the status display within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-3.4",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51021,
+      "fields": {
+        "System.Id": 51021,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall limit the update rate of the position output",
+        "System.Description": "<p>The system shall limit the update rate of the position output within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-4.1",
+        "Custom.VerificationMethod": "Test",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51022,
+      "fields": {
+        "System.Id": 51022,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Deploy the antenna mast",
+        "System.Description": "<p>The system shall store the last 200 events in memory within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-4.2",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51023,
+      "fields": {
+        "System.Id": 51023,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall reject commands with an invalid checksum",
+        "System.Description": "<p>The system shall reject commands with an invalid checksum within 4 seconds.</p>",
+        "Custom.CustomerID": "FAL-4.3",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51024,
+      "fields": {
+        "System.Id": 51024,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall switch to backup power without data loss",
+        "System.Description": "<p>The system shall switch to backup power without data loss within 5 seconds.</p>",
+        "Custom.CustomerID": "FAL-5.1",
+        "Custom.VerificationMethod": "Demonstration",
+        "Custom.TestPhase": "Qualification;Acceptance",
+        "Custom.Level": "System"
+      }
+    },
+    {
+      "id": 51025,
+      "fields": {
+        "System.Id": 51025,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall log every operator command",
+        "System.Description": "<p>The system shall log every operator command within 2 seconds.</p>",
+        "Custom.CustomerID": "FAL-5.2",
+        "Custom.VerificationMethod": "Test",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Subsystem"
+      }
+    },
+    {
+      "id": 51026,
+      "fields": {
+        "System.Id": 51026,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "The system shall raise an alarm when the temperature exceeds the limit",
+        "System.Description": "<p>The system shall raise an alarm when the temperature exceeds the limit within 3 seconds.</p>",
+        "Custom.CustomerID": "FAL-5.3",
+        "Custom.VerificationMethod": "Analysis",
+        "Custom.TestPhase": "Qualification",
+        "Custom.Level": "Unit"
+      }
+    },
+    {
+      "id": 51027,
+      "fields": {
+        "System.Id": 51027,
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Internal: keep the build log for 30 days",
+        "Custom.VerificationMethod": "Inspection",
+        "Custom.Level": "System"
+      }
+    }
+  ]
+}

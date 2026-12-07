@@ -4,6 +4,7 @@
 // exercised without a real server. Accepts only the PAT "stub-pat"; any
 // other PAT gets ADO's real behaviour for a bad token (203 + HTML sign-in page).
 import http from 'node:http';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 
 const PORT = Number(process.env.PORT ?? 8090);
 const PAT = process.env.STUB_PAT ?? 'stub-pat';
@@ -36,6 +37,18 @@ const item5 = { id: 5, fields: { 'System.Id': 5, 'System.Title': 'Example requir
 const readable = [...items, item5];
 let batchWithItem5Failed = false;
 
+// Fixture projects (fixtures/ado/*.json, made by fixtures/generate.mjs): a saved
+// query, field definitions with allowed values, and work items. Mounted at
+// STUB_FIXTURES in compose; read from the repo when run locally.
+const fixtureDir = process.env.STUB_FIXTURES ?? new URL('../../fixtures/ado/', import.meta.url).pathname;
+const fixtures = existsSync(fixtureDir)
+  ? readdirSync(fixtureDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(`${fixtureDir}/${f}`, 'utf8')))
+  : [];
+for (const fx of fixtures) {
+  readable.push(...fx.items);
+  Object.assign(fields, fx.fields);
+}
+
 function send(res, status, body, type = 'application/json') {
   res.writeHead(status, { 'content-type': type });
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -60,6 +73,8 @@ http
         if (path === 'Shared Queries/VCRM') return send(res, 200, { id: 'q-1', name: 'VCRM', path: 'Shared Queries/VCRM', queryType: 'tree', columns });
         if (path === 'Shared Queries/VCRM edge') return send(res, 200, { id: 'q-2', name: 'VCRM edge', path, queryType: 'flat', columns });
         if (path === 'Shared Queries/VCRM capped') return send(res, 200, { id: 'q-3', name: 'VCRM capped', path, queryType: 'flat', columns });
+        const fx = fixtures.find((f) => f.query.path === path || f.query.id === path);
+        if (fx) return send(res, 200, fx.query);
         return send(res, 404, { message: 'TF401243: The query does not exist.' });
       }
       if (p === `${C}/Falcon/_apis/wit/wiql/q-1`)
@@ -71,6 +86,11 @@ http
             { rel: 'System.LinkTypes.Hierarchy-Forward', source: { id: 1 }, target: { id: 3 } },
           ],
         });
+      const fxRun = fixtures.find((f) => p === `${C}/${f.project}/_apis/wit/wiql/${f.query.id}`);
+      if (fxRun) {
+        const top = Number(url.searchParams.get('$top') ?? 20000);
+        return send(res, 200, { queryType: 'flat', workItems: fxRun.items.slice(0, top).map((i) => ({ id: i.id })) });
+      }
       if (p === `${C}/Falcon/_apis/wit/wiql/q-2`) return send(res, 200, { queryType: 'flat', workItems: [1, 2, 3, 4, 5].map((id) => ({ id })) });
       if (p === `${C}/Falcon/_apis/wit/wiql/q-3`) {
         const top = Number(url.searchParams.get('$top') ?? 20000);
@@ -94,7 +114,12 @@ http
         const f = fields[p.slice(`${C}/_apis/wit/fields/`.length)];
         return f ? send(res, 200, f) : send(res, 404, { message: 'TF51535: Cannot find field.' });
       }
-      if (p === `${C}/Falcon/_apis/wit/workitemtypes/Requirement/fields`) return send(res, 200, { value: Object.values(fields) });
+      if (p === `${C}/Falcon/_apis/wit/workitemtypes/Requirement/fields`) {
+        // With $expand=allowedValues, picklist fields carry their allowed values, as ADO returns them.
+        const allowed = Object.assign({}, ...fixtures.map((f) => f.allowedValues ?? {}));
+        const expand = url.searchParams.get('$expand') === 'allowedValues';
+        return send(res, 200, { value: Object.values(fields).map((f) => (expand && allowed[f.referenceName] ? { ...f, allowedValues: allowed[f.referenceName] } : f)) });
+      }
       if (p === `${C}/Falcon/_apis/wit/wiql` && req.method === 'POST') {
         const q = JSON.parse(body || '{}').query ?? '';
         // Filled-field queries ("[X] <> ''") match 2 of the 3 items; the plain type query matches all 3.

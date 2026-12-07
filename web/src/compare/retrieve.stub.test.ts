@@ -5,7 +5,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { compareRun } from '@vcrm-sync/shared';
+import { readFileSync } from 'node:fs';
+import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type FieldSpec } from '@vcrm-sync/shared';
 import { createAdoRest, type AdoRest } from '../probe/adoRest';
 import { retrieveQuery, toTfsItems } from './retrieve';
 import { runIntegrityProbe } from '../probe/integrityProbe';
@@ -77,5 +78,28 @@ describe('retrieval against the stub ADO', () => {
     expect(detail('hidden item: batch with errorPolicy Omit')).toBe('3 requested · value length 3 · entry for the hidden item: null at position 2');
     expect(detail('hidden item: read alone')).toBe('rejected: 404 TF401232');
     expect(JSON.stringify(out)).not.toContain('Example requirement');
+  });
+
+  it('the fixture project end to end over HTTP: retrieval, the workbook, pairing and the comparison give the intended statuses', async () => {
+    const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
+    const expected = JSON.parse(fx('expected/falcon-rev-c.json').toString());
+    const adoFx = JSON.parse(fx('ado/falcon.json').toString());
+    const out = await retrieveQuery({ ado, queryRef: 'Shared Queries/VCRM Falcon', extraFields: ['Custom.CustomerID'], requiredFields: ['Custom.CustomerID'] });
+    expect(out.retrieval.returnedIds).toHaveLength(adoFx.items.length);
+    const grid = readWorkbook(new Uint8Array(fx('vcrm/falcon-rev-c.xlsx'))).grid('VCRM');
+    const headerRow = suggestHeaderRow(grid)!;
+    const headers = headersOf(grid, headerRow);
+    const pairs = [...suggestPairs(headers, out.columns.filter((c) => c.referenceName !== 'Custom.CustomerID')), { header: 'Requirement', field: 'System.Description' }];
+    const mapped = applyMapping(grid, { headerRow, idColumn: suggestIdColumn(headers)!, pairs });
+    const fields: FieldSpec[] = [
+      { field: 'System.Title', kind: 'text', isTitle: true },
+      { field: 'System.Description', kind: 'html' },
+      { field: 'Custom.VerificationMethod', kind: 'single', pairs: expected.dictionary['Custom.VerificationMethod'], allowedValues: adoFx.allowedValues['Custom.VerificationMethod'] },
+      { field: 'Custom.TestPhase', kind: 'multi', pairs: expected.dictionary['Custom.TestPhase'], allowedValues: adoFx.allowedValues['Custom.TestPhase'], openValues: true },
+      { field: 'Custom.Level', kind: 'single', allowedValues: adoFx.allowedValues['Custom.Level'] },
+    ];
+    const run = compareRun({ customer: mapped.customer, tfs: toTfsItems(out.items, 'Custom.CustomerID'), fields, retrieval: out.retrieval, availableFields: out.columns.map((c) => c.referenceName) });
+    expect(run.integrity.complete).toBe(true);
+    for (const [id, status] of Object.entries(expected.statuses)) expect([id, run.results.find((r) => r.key === id)?.status]).toEqual([id, status]);
   });
 });

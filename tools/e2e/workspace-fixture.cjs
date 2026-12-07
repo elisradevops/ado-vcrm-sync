@@ -1,0 +1,150 @@
+// End to end on the fixtures, in a real browser (standalone mode):
+// sign in through the relay to the stub ADO, read the fixture query, upload
+// the fixture workbook, pair the remaining column and the values, compare,
+// and check the ledger against the intended statuses. Also takes the gate's
+// screenshots, runs axe, and checks the keyboard model and narrow widths.
+// Needs: stub ADO on :8090, relay on :8787, web on :5175 (see README).
+// Usage: node tools/e2e/workspace-fixture.cjs <out-dir> <axe.min.js>
+const { chromium } = require('/Users/EdenZviSchwartz/Repos/Projects/elisradevops/node_modules/playwright');
+const fs = require('fs');
+const path = require('path');
+
+const [OUT, AXE_PATH] = process.argv.slice(2);
+const AXE = fs.readFileSync(AXE_PATH, 'utf8');
+const FIX = path.join(__dirname, '../../fixtures');
+const expected = JSON.parse(fs.readFileSync(path.join(FIX, 'expected/falcon-rev-c.json'), 'utf8'));
+fs.mkdirSync(OUT, { recursive: true });
+const log = [];
+const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
+
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  const p = await ctx.newPage();
+  p.errors = [];
+  p.on('pageerror', (e) => p.errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && p.errors.push(m.text()));
+  await p.goto('http://localhost:5175/');
+  await p.getByLabel('Relay URL').fill('http://localhost:8787');
+  await p.getByLabel('Collection URL').fill('http://localhost:8090/DefaultCollection');
+  await p.getByLabel('Project').fill('Falcon');
+  await p.getByLabel('Personal access token').fill('stub-pat');
+  await p.getByRole('button', { name: /connect|sign in/i }).click();
+  await p.waitForSelector('#query-ref');
+  return p;
+}
+
+async function fillSetup(p) {
+  await p.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+  await p.getByRole('button', { name: 'Read the query' }).click();
+  await p.waitForSelector('#id-field');
+  await p.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await p.waitForSelector('#header-row');
+}
+
+async function compare(p) {
+  await p.selectOption('[id="pair-Requirement"]', 'System.Description');
+  for (const [field, map] of Object.entries(expected.dictionary)) for (const [v, to] of Object.entries(map)) await p.selectOption(`[id="val-${field}-${v}"]`, to);
+  await p.getByRole('button', { name: 'Compare' }).click();
+  await p.waitForSelector('[data-key]');
+}
+
+const axe = async (p, label) => {
+  await p.addScriptTag({ content: AXE });
+  const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} (${x.nodes.length}): ${x.help}`));
+  ok(`R-39/R-25 axe ${label}`, v.length === 0, v.length ? v.join(' | ') : '0 violations');
+};
+
+(async () => {
+  const browser = await chromium.launch();
+
+  // The flow, with the suggestions checked on the way
+  const p = await setUp(browser);
+  await axe(p, 'setup, empty');
+  await p.screenshot({ path: `${OUT}/setup-empty.png` });
+  await fillSetup(p);
+  ok('Query read: work items and the Customer ID field', (await p.locator('#id-field').inputValue()) === 'Custom.CustomerID', await p.locator('#query-status').textContent());
+  ok('Header row suggested under the title banner', (await p.inputValue('#header-row')) === '3');
+  ok('Customer ID column suggested', (await p.inputValue('#id-column')) === 'Req ID');
+  const suggested = {};
+  for (const h of ['Title', 'Verification Method', 'Test Phase', 'Verification Level', 'Requirement']) suggested[h] = await p.inputValue(`[id="pair-${h}"]`);
+  ok('Column pairs suggested by name; Requirement left for the PM', suggested.Title === 'System.Title' && suggested['Verification Method'] === 'Custom.VerificationMethod' && suggested['Test Phase'] === 'Custom.TestPhase' && suggested['Verification Level'] === 'Custom.Level' && suggested.Requirement === '', JSON.stringify(suggested));
+  const pending = await p.locator('.value-code').allTextContents();
+  ok('Values card lists the codes that need a pair, with row counts', pending.some((t) => t.startsWith('T ·')) && pending.some((t) => t.startsWith('Sim ·')) && pending.some((t) => t.startsWith('QT ·')), pending.join(', '));
+  await p.screenshot({ path: `${OUT}/setup-filled.png`, fullPage: true });
+  await axe(p, 'setup, filled');
+  await compare(p);
+
+  // The ledger against the intended statuses
+  const statuses = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pm .sr')?.textContent])));
+  const label = { matches: 'Matches', differs: 'Differs', customer: 'Customer only', tfs: 'TFS only', exception: 'Exception' };
+  const seen = Object.keys(statuses).length;
+  await p.locator('#view').evaluate((el) => (el.scrollTop = 10000));
+  await p.waitForTimeout(200);
+  Object.assign(statuses, await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-key]')].map((r) => [r.getAttribute('data-key'), r.querySelector('.pm .sr')?.textContent]))));
+  await p.locator('#view').evaluate((el) => (el.scrollTop = 0));
+  const wrong = Object.entries(expected.statuses).filter(([id, s]) => statuses[id] !== label[s]).map(([id, s]) => `${id}: ${statuses[id]} (want ${label[s]})`);
+  ok('Every Customer ID shows its intended status in the ledger', wrong.length === 0, wrong.join('; ') || `${Object.keys(expected.statuses).length} checked (${seen} rows on first screen)`);
+  const tab = async (f) => (await p.locator(`[data-filter="${f}"] .cnt`).textContent()).trim();
+  ok('Tab counts', (await tab('matches')) === '16' && (await tab('differs')) === '5' && (await tab('customer')) === '3' && (await tab('tfs')) === '3' && (await tab('exception')) === '4', ['matches', 'differs', 'customer', 'tfs', 'exception'].map((f) => f).join(','));
+  ok('Run note for the work item without a Customer ID (DEC-048)', (await p.locator('.callout.info').allTextContents()).join(' ').includes('no Customer ID'));
+  await p.locator('[data-key="FAL-2.1"]').click();
+  await p.waitForTimeout(300);
+  ok('Inspector shows the word diff for a changed description', (await p.locator('#insp mark.del').count()) > 0 && (await p.locator('#insp mark.add').count()) > 0);
+  await p.screenshot({ path: `${OUT}/ledger-light-1440.png` });
+  await axe(p, 'ledger light');
+  await p.locator('[data-key="FAL-5.1"]').click();
+  ok('Hidden row is compared and marked (DEC-049)', (await p.locator('[data-key="FAL-5.1"] .is-hidden').count()) === 1);
+
+  // Keyboard
+  await p.locator('[data-key] >> nth=0').click();
+  await p.keyboard.press('ArrowDown');
+  const k1 = await p.evaluate(() => document.activeElement.closest('[data-key]')?.getAttribute('data-key'));
+  await p.keyboard.press('j');
+  const k2 = await p.evaluate(() => document.activeElement.closest('[data-key]')?.getAttribute('data-key'));
+  await p.keyboard.press('k');
+  const k3 = await p.evaluate(() => document.activeElement.closest('[data-key]')?.getAttribute('data-key'));
+  ok('Arrows and j/k move between rows', !!k1 && k1 !== k2 && k3 === k1, `${k1} -> ${k2} -> ${k3}`);
+  await p.keyboard.press('Enter');
+  ok('Enter focuses the inspector heading', await p.evaluate(() => document.activeElement.id === 'insp-title'));
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(100);
+  ok('Escape returns to the row', await p.evaluate(() => !!document.activeElement.closest('[data-key]')));
+  await p.keyboard.press('/');
+  ok('/ focuses search', await p.evaluate(() => document.activeElement.id === 'q'));
+  await p.locator('[data-filter="differs"]').click();
+  ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pm .sr')].every((s) => s.textContent === 'Differs')));
+  await p.locator('.kpi-stat.tfs').click();
+  ok('A key number filters the ledger', (await p.locator('.kpi-stat.tfs').getAttribute('aria-pressed')) === 'true' && (await p.locator('[data-filter="tfs"]').getAttribute('aria-pressed')) === 'true' && (await p.evaluate(() => [...document.querySelectorAll('[data-key] .pm .sr')].every((s) => s.textContent === 'TFS only'))));
+  await p.getByRole('button', { name: 'Change setup' }).click();
+  ok('Change setup reopens the setup with its choices kept', (await p.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon' && (await p.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('No console or page errors (light flow)', p.errors.length === 0, p.errors.slice(0, 3).join(' | ') || 'none');
+  await p.context().close();
+
+  // Dark, and the minimum width
+  for (const [scheme, width] of [['dark', 1440], ['light', 1024], ['dark', 1024]]) {
+    const d = await setUp(browser, { scheme, width });
+    await fillSetup(d);
+    await compare(d);
+    await d.locator('[data-key="FAL-2.1"]').click();
+    await d.waitForTimeout(300);
+    const of = await d.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(`R-03 no page overflow ${scheme} ${width}`, of <= 0, `${of}px`);
+    await d.screenshot({ path: `${OUT}/ledger-${scheme}-${width}.png` });
+    if (width === 1440) await axe(d, `ledger ${scheme}`);
+    await d.context().close();
+  }
+  const n = await setUp(browser, { width: 900 });
+  await fillSetup(n);
+  await compare(n);
+  await n.locator('[data-key] >> nth=1').click();
+  const st = await n.evaluate(() => { const i = document.getElementById('insp').getBoundingClientRect(); const v = document.getElementById('view').getBoundingClientRect(); return { inspBelow: i.top >= v.bottom - 1, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+  ok('Below 1,024 px: inspector stacks, no page overflow', st.inspBelow && st.overflow <= 0, JSON.stringify(st));
+  await n.context().close();
+
+  await browser.close();
+  fs.writeFileSync(`${OUT}/click-through.txt`, log.join('\n') + '\n');
+  console.log(log.join('\n'));
+})().catch((e) => {
+  console.error('RUN FAILED:', e);
+  process.exit(1);
+});

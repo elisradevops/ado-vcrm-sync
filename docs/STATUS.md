@@ -38,9 +38,9 @@ Each column holds one of these values: — (not started) · Probe · Partial · 
 | EXC-4 | Further alert types | Partial | Yes | — | The four DEC-045 kinds are in the comparison core; confirmed by DEC-059 |
 | CMP-1 | Identical / Different | Partial | Yes | — | Comparison core with rules N-1..N-11 (`shared/src/compare/`); no UI yet |
 | CMP-1a | Only in Excel / Only in TFS | Partial | Yes | — | Comparison core; Customer only is provisional when the run is incomplete (PF-04) |
-| CMP-2 | Diff of differing fields | — | — | — | P1. Port DocGen `htmlDiffUtils` |
-| CMP-3 | Filter by status | — | — | — | P1 |
-| OUT-1 | On-screen results | — | — | — | P1 |
+| CMP-2 | Diff of differing fields | Partial | Yes | — | Word diff in the inspector (Git convention); DocGen's HTML-aware diff not ported |
+| CMP-3 | Filter by status | Yes | Yes | — | Tabs with counts, plus search (G-009) |
+| OUT-1 | On-screen results | Partial | Yes | — | The Two-sided ledger (`web/src/workspace/`), end to end on the fixtures in a browser (G-009). Not yet inside a real ADO |
 | OUT-2 | Excel report | Probe | Probe | — | Report not built. Download route settled by precedent: DocGen's in-browser export works in production (DEC-068) |
 | OUT-3 | Comparison settings saved | Probe | Probe | — | Check 5 |
 | DEP-1 | Runs as an ADO Server extension | Partial | Partial | — | Release pipeline written (DEC-064): CI and release workflows, three images, a VSIX builder that production runs on its own web files. Checked locally (images built, VSIX produced with the relay URL). Workflows not yet run on GitHub: no remote; not installed on a server |
@@ -125,6 +125,8 @@ All on 2026-12-02, local machine only.
   - **Round 3 (owner: the colors are unrelated, wants modern):** palettes from one color system (Radix Colors) by fixed rules (DEC-075). Four palettes, each passing all 41 contrast pairs in light and dark; the triage board passes the full gate in every palette; axe and overflow pass for every direction, palette and theme (G-008). Waiting for the owner to pick a palette and a direction.
   - **Chosen (2026-12-06):** palette P1 Slate + Indigo (DEC-076), the Two-sided ledger (DEC-077), the headless UI library with ADO integration as a requirement (DEC-078). DESIGN.md opens with the chosen direction.
   - **Title check fixed** (DEC-079): common words and requirement boilerplate no longer count as shared, so an unrelated title is flagged. 3 new tests; switching the rule off fails 2. In total: 190 tests (114 shared, 29 relay, 47 web).
+- **The first screen (checkpoint 14, 2026-12-06):** setup in four cards and the Two-sided ledger, on the real pipeline. Tested on **fixtures** (`fixtures/`, generated with intended statuses): both workbook layouts in the shared tests, over HTTP against the stub ADO, and in a real browser through the relay (25 checks, G-009). In total: 211 tests (123 shared, 29 relay, 59 web). The lint is clean and the build passes.
+  - **Owner: "the app looks bad" (2026-12-07).** The setup view had never been designed. Mockup M04 offers three polished options for the whole flow (Clean, Console, Report) on the fixtures through the product's own model; all pass axe, overflow and keyboard checks (G-010). The owner picked **Clean** (DEC-080). The real screen is rebuilt to match, with Manrope bundled; 26 browser checks pass on the fixtures in both themes at 1,024 and 1,440 px (G-011).
 - **Release pipeline (checkpoint 12, 2026-12-06):** `.github/workflows/ci.yml` (pull requests: tests, lint, build, test images) and `release.yml` (main: checks, version bump, images `vcrm-sync-web`, `vcrm-sync-relay`, `vcrm-sync-vsix-builder`), as DocGen. Checked locally: the three images build; a web container started with a relay URL gives a VSIX whose `config.js` holds that URL; without one, the builder refuses. Not checked: a run on GitHub (no remote yet); a workflow linter (not run).
 - **Bug fixed:** an empty setting (e.g. `OPENWEBUI_BASE_URL=""`, as compose and Helm pass it) crashed the relay at start. Empty values now count as unset, with a test.
 

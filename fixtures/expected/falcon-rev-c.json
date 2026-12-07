@@ -1,0 +1,76 @@
+{
+  "description": "Intended status per Customer ID for falcon-rev-c.xlsx against ado/falcon.json, with the dictionary below.",
+  "dictionary": {
+    "Custom.VerificationMethod": {
+      "T": "Test",
+      "A": "Analysis",
+      "I": "Inspection",
+      "D": "Demonstration"
+    },
+    "Custom.TestPhase": {
+      "QT": "Qualification",
+      "ATP": "Acceptance"
+    }
+  },
+  "statuses": {
+    "FAL-1.1": "matches",
+    "FAL-1.2": "matches",
+    "FAL-1.3": "matches",
+    "FAL-1.4": "matches",
+    "FAL-1.5": "matches",
+    "FAL-1.6": "matches",
+    "FAL-1.7": "matches",
+    "FAL-1.8": "matches",
+    "FAL-1.9": "matches",
+    "FAL-1.10": "matches",
+    "FAL-1.11": "matches",
+    "FAL-1.12": "matches",
+    "FAL-1.13": "matches",
+    "FAL-1.14": "matches",
+    "FAL-2.1": "differs",
+    "FAL-2.2": "differs",
+    "FAL-2.3": "differs",
+    "FAL-2.4": "differs",
+    "FAL-2.5": "differs",
+    "FAL-3.1": "customer",
+    "FAL-3.2": "customer",
+    "FAL-3.3": "tfs",
+    "FAL-3.4": "tfs",
+    "FAL-4.1": "exception",
+    "FAL-4.2": "exception",
+    "FAL-4.3": "exception",
+    "FAL-5.1": "matches",
+    "FAL-5.2": "matches",
+    "FAL-5.3.": "customer",
+    "FAL-5.3": "tfs"
+  },
+  "rowsWithoutId": [
+    18
+  ],
+  "hiddenRows": [
+    31
+  ],
+  "formulaWithoutValue": {
+    "row": 32,
+    "field": "Custom.VerificationMethod"
+  },
+  "itemsWithoutCustomerId": 1,
+  "notes": {
+    "FAL-2.1": "description: time changed",
+    "FAL-2.2": "verification method changed",
+    "FAL-2.3": "test phase lost a value",
+    "FAL-2.4": "level changed",
+    "FAL-2.5": "title reworded, shares words",
+    "FAL-3.1": "new in the customer file",
+    "FAL-3.2": "new in the customer file",
+    "FAL-3.3": "removed from the customer file",
+    "FAL-3.4": "removed from the customer file",
+    "FAL-4.1": "value not in the dictionary (Sim)",
+    "FAL-4.2": "same ID, different requirement",
+    "FAL-4.3": "duplicate Customer ID in the file",
+    "FAL-5.1": "hidden row in Excel: still compared (DEC-049)",
+    "FAL-5.2": "formula without a saved value in Verification Method: not compared (DEC-050)",
+    "FAL-5.3.": "trailing dot: an exact key (DEC-069), so it does not match FAL-5.3",
+    "FAL-5.3": "the TFS item without the trailing dot"
+  }
+}

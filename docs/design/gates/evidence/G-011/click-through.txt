@@ -1,0 +1,26 @@
+PASS R-39/R-25 axe setup, empty: 0 violations
+PASS Query read: work items and the Customer ID field: VCRM Falcon: 28 work items, 7 columns.
+PASS Header row suggested under the title banner
+PASS Customer ID column suggested
+PASS Column pairs suggested by name; Requirement left for the PM: {"Title":"System.Title","Verification Method":"Custom.VerificationMethod","Test Phase":"Custom.TestPhase","Verification Level":"Custom.Level","Requirement":""}
+PASS Values card lists the codes that need a pair, with row counts: A · 8 rows, I · 7 rows, D · 6 rows, T · 5 rows, Sim · 1 row, QT · 28 rows, ATP · 11 rows
+PASS R-39/R-25 axe setup, filled: 0 violations
+PASS Every Customer ID shows its intended status in the ledger: 30 checked (31 rows on first screen)
+PASS Tab counts: matches,differs,customer,tfs,exception
+PASS Run note for the work item without a Customer ID (DEC-048)
+PASS Inspector shows the word diff for a changed description
+PASS R-39/R-25 axe ledger light: 0 violations
+PASS Hidden row is compared and marked (DEC-049)
+PASS Arrows and j/k move between rows: FAL-2.2 -> FAL-2.3 -> FAL-2.2
+PASS Enter focuses the inspector heading
+PASS Escape returns to the row
+PASS / focuses search
+PASS Filter Differs shows only Differs rows
+PASS A key number filters the ledger
+PASS Change setup reopens the setup with its choices kept
+PASS No console or page errors (light flow): none
+PASS R-03 no page overflow dark 1440: 0px
+PASS R-39/R-25 axe ledger dark: 0 violations
+PASS R-03 no page overflow light 1024: 0px
+PASS R-03 no page overflow dark 1024: 0px
+PASS Below 1,024 px: inspector stacks, no page overflow: {"inspBelow":true,"overflow":0}
