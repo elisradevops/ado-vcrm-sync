@@ -212,9 +212,11 @@ describe('SharePoint with a Graph Explorer token', () => {
 });
 
 describe('Open WebUI relay', () => {
-  it('says whether AI is set up, without a key and without the address', async () => {
+  it('says whether AI is set up, without a key, with the address people open Open WebUI at', async () => {
     const on = await request(setup().app).get('/llm/status');
-    expect([on.status, on.body]).toEqual([200, { configured: true }]);
+    expect([on.status, on.body]).toEqual([200, { configured: true, url: 'https://owui.example.com' }]);
+    const pub = await request(setup({ OPENWEBUI_BASE_URL: 'http://open-webui:8080', OPENWEBUI_PUBLIC_URL: 'https://ai.example.com/' }).app).get('/llm/status');
+    expect(pub.body).toEqual({ configured: true, url: 'https://ai.example.com' });
     const off = await request(setup({ OPENWEBUI_BASE_URL: '' }).app).get('/llm/status');
     expect(off.body).toEqual({ configured: false });
   });

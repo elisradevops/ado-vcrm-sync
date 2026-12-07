@@ -68,7 +68,7 @@ The PAT needs **Work Items (Read)** and **Project and Team (Read)**.
 
 When the relay has an Open WebUI address (`OPENWEBUI_BASE_URL`), the first sign-in asks to **Set up AI**:
 
-1. Paste your Open WebUI key (in Open WebUI: your name › Settings › Account › API keys).
+1. Paste your Open WebUI key. The dialog links straight to Open WebUI: your name › Settings › Account › API keys. The link uses the relay's `OPENWEBUI_PUBLIC_URL`, the address people open Open WebUI at, or `OPENWEBUI_BASE_URL` when that is not set. Set it when the relay reaches Open WebUI by an internal name (Docker `host.docker.internal`, a cluster service).
 2. Check it.
 3. Pick the default model.
 

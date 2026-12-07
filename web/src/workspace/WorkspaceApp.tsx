@@ -36,7 +36,7 @@ import { AiStudyPanel } from '../study/AiStudyPanel';
 import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
 import { AiContext } from '../study/aiContext';
 import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
-import { relayHasAi } from '../study/aiStudy';
+import { relayAi } from '../study/aiStudy';
 import { canRemember } from '../session/sessionStore';
 import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { UpdateRun } from './Ledger';
@@ -151,6 +151,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   // workspace opens. None stored: "Set up AI" opens once per sign-in. A key Open WebUI no longer accepts asks for a new one.
   const aiStore = useMemo(() => (canRemember() ? createAiSettingsStore() : null), []);
   const [aiAvailable, setAiAvailable] = useState(false);
+  const [openWebUiUrl, setOpenWebUiUrl] = useState<string | undefined>(); // the address people open Open WebUI at, from the relay
   const [aiStatus, setAiStatus] = useState<AiStatus>({ state: 'checking' });
   const [aiSession, setAiSession] = useState<AiSettings | null>(null); // where the browser cannot store it: this page only
   const [aiDialog, setAiDialog] = useState<'' | 'first' | 'settings'>('');
@@ -158,9 +159,10 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     if (!relayUrl) return;
     let live = true;
     void (async () => {
-      if ((await relayHasAi(relayUrl)) === false) return;
-      if (!live) return;
+      const info = await relayAi(relayUrl);
+      if (info.configured === false || !live) return;
       setAiAvailable(true);
+      setOpenWebUiUrl(info.url);
       const stored = aiStore ? await aiStore.load(relayUrl) : aiSession ? { settings: aiSession } : { none: 'none' as const };
       if (!live) return;
       if (!('settings' in stored)) {
@@ -950,7 +952,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         <p className="callout warn ai-problem" role="alert"><b aria-hidden="true">!</b> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
       )}
       {aiDialog && relayUrl && (
-        <AiSettingsDialog mode={aiDialog} relayUrl={relayUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
+        <AiSettingsDialog mode={aiDialog} relayUrl={relayUrl} openWebUiUrl={openWebUiUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
           onLater={() => { aiStore?.later(); setAiDialog(''); }} onClose={() => setAiDialog('')} />
       )}
       <div className="scroll">

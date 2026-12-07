@@ -41,13 +41,19 @@ async function call<T>(s: LlmSession, path: string, init: RequestInit = {}): Pro
  * relay without the route, or no answer, is unknown, and the panel is offered.
  */
 export async function relayHasAi(relayUrl: string): Promise<boolean | 'unknown'> {
+  return (await relayAi(relayUrl)).configured;
+}
+
+/** Whether the relay has AI, and the address people open Open WebUI at (to create their key; DEC-090). Only http(s) addresses are kept. */
+export async function relayAi(relayUrl: string): Promise<{ configured: boolean | 'unknown'; url?: string }> {
   try {
     const res = await fetch(url({ relayUrl, key: '' }, 'status'));
-    if (!res.ok) return 'unknown';
-    const body = (await res.json()) as { configured?: unknown };
-    return typeof body.configured === 'boolean' ? body.configured : 'unknown';
+    if (!res.ok) return { configured: 'unknown' };
+    const body = (await res.json()) as { configured?: unknown; url?: unknown };
+    const configured = typeof body.configured === 'boolean' ? body.configured : 'unknown';
+    return typeof body.url === 'string' && /^https?:\/\//i.test(body.url) ? { configured, url: body.url } : { configured };
   } catch {
-    return 'unknown';
+    return { configured: 'unknown' };
   }
 }
 

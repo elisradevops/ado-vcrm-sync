@@ -1,7 +1,7 @@
 // The AI study client (task 5, DEC-083): what goes to the relay, and plain
 // messages when Open WebUI or the relay refuses.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { explainLlmError, relayHasAi, runStudy } from './aiStudy';
+import { explainLlmError, relayAi, relayHasAi, runStudy } from './aiStudy';
 import { readWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -51,5 +51,13 @@ describe('relayHasAi', () => {
     expect(await relayHasAi('https://relay')).toBe('unknown');
     vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
     expect(await relayHasAi('https://relay')).toBe('unknown');
+  });
+  it('also gives the address people open Open WebUI at, only an http(s) one', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ configured: true, url: 'https://ai.example.com' }));
+    expect(await relayAi('https://relay')).toEqual({ configured: true, url: 'https://ai.example.com' });
+    vi.stubGlobal('fetch', async () => Response.json({ configured: true, url: 'javascript:alert(1)' }));
+    expect(await relayAi('https://relay')).toEqual({ configured: true });
+    vi.stubGlobal('fetch', async () => Response.json({ configured: true }));
+    expect(await relayAi('https://relay')).toEqual({ configured: true });
   });
 });

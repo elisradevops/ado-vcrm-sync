@@ -501,6 +501,7 @@ const axe = async (p, label) => {
   const setupDialog = ai.locator('dialog.ai-dialog[open]');
   await setupDialog.waitFor({ timeout: 5000 }).catch(() => undefined);
   ok('The first sign-in asks to set up AI', (await setupDialog.count()) === 1 && (await setupDialog.locator('h2').textContent()) === 'Set up AI');
+  ok('Open WebUI is one click away, from the relay\'s address, in a new tab', (await ai.locator('#open-webui-link').getAttribute('href')) === 'http://localhost:8090' && (await ai.locator('#open-webui-link').getAttribute('target')) === '_blank');
   await axe(ai, 'Set up AI');
   await ai.fill('#ai-key', 'wrong-key');
   await ai.getByRole('button', { name: 'Check the key and load models' }).click();

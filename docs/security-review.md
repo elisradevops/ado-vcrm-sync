@@ -49,7 +49,7 @@ The **relay** (`relay/`, Node 22, Express) is stateless. It forwards three kinds
   - the target must stay under the collection: absolute URLs, `..`, backslashes and schemes are refused;
   - request body at most 5 MB, with a timeout (`ADO_REQUEST_TIMEOUT_MS`).
 - **CORS** answers only allowed openers (`RELAY_ALLOWED_OPENERS`). Access rests on the PAT or the Open WebUI key, not on CORS.
-- **`/llm`:** only models on `LLM_ALLOWED_MODELS`; the model list is filtered to them.
+- **`/llm`:** only models on `LLM_ALLOWED_MODELS`; the model list is filtered to them. The keyless `/llm/status` says whether AI is set up and, for the key link, the address people open Open WebUI at (`OPENWEBUI_PUBLIC_URL`, else `OPENWEBUI_BASE_URL`). That is an address, not a secret; the page keeps only an http(s) one.
   - The relay passes Open WebUI's response body through unchanged, errors included (`relay/src/routes/llm.ts`).
   - The page shows only fixed messages chosen by status and error code (`explainLlmError`, `web/src/study/aiStudy.ts`), never the upstream text.
 - **`/sp`:** download URLs must be SharePoint or OneDrive content hosts (`relay/src/graphUrlGuard.ts`); a pasted Graph Explorer token must look like a token (printable, no spaces, bounded) or the request is refused before Graph is called.

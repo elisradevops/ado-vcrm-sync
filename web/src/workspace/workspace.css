@@ -291,7 +291,7 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .sp-access { display: grid; gap: 8px; padding: 10px 0 4px; }
 .vcrm .sp-access > .btn { justify-self: start; }
 .vcrm .sp-token { display: grid; gap: 6px; }
-.vcrm .sp-token .note a, .vcrm .sp-file a { font-weight: 700; color: var(--accent-ink); }
+.vcrm .sp-token .note a, .vcrm .sp-file a, .vcrm .ai-dialog .note a { font-weight: 700; color: var(--accent-ink); }
 .vcrm .sp-file { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
 .vcrm .sp-file b { color: var(--ink); }
 

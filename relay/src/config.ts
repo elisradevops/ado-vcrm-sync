@@ -21,6 +21,9 @@ const schema = z.object({
   ENTRA_CLIENT_SECRET: z.string().optional(),
   GRAPH_SCOPES: csv.default(['Files.Read.All']),
   OPENWEBUI_BASE_URL: z.string().url().optional(),
+  // The address people open Open WebUI at, when it differs from the relay's own (Docker, cluster-internal names).
+  // Shown as a link where the user pastes their key (DEC-090); falls back to OPENWEBUI_BASE_URL.
+  OPENWEBUI_PUBLIC_URL: z.string().url().optional(),
   LLM_ALLOWED_MODELS: csv,
   LLM_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   // Standalone variant only: ADO collection URLs the relay may forward to

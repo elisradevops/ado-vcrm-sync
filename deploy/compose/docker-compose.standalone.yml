@@ -17,6 +17,8 @@ services:
       RELAY_ALLOWED_OPENERS: ${RELAY_ALLOWED_OPENERS:-http://localhost:8080}
       ADO_ALLOWED_ORG_URLS: ${ADO_ALLOWED_ORG_URLS:-http://stub-ado:8090/DefaultCollection}
       OPENWEBUI_BASE_URL: ${OPENWEBUI_BASE_URL:-}
+      # The address the browser opens Open WebUI at (the page links to it); defaults to OPENWEBUI_BASE_URL.
+      OPENWEBUI_PUBLIC_URL: ${OPENWEBUI_PUBLIC_URL:-}
       LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-}
       # For a company CA: mount it and set NODE_EXTRA_CA_CERTS=/certs/company-ca.pem
 

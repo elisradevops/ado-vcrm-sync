@@ -13,9 +13,11 @@ export type AiStatus =
   | { state: 'ok'; settings: AiSettings; models: string[] }
   | { state: 'problem'; settings?: AiSettings; models?: string[]; message: string };
 
-export function AiSettingsDialog({ mode, relayUrl, status, onSave, onRemove, onLater, onClose }: {
+export function AiSettingsDialog({ mode, relayUrl, openWebUiUrl, status, onSave, onRemove, onLater, onClose }: {
   mode: 'first' | 'settings';
   relayUrl: string;
+  /** Where people open Open WebUI (the relay's OPENWEBUI_PUBLIC_URL, else its BASE_URL), linked so the key is one click away. */
+  openWebUiUrl?: string;
   status: AiStatus;
   /** The settings, and the models the key was offered (shown next time without loading them again). */
   onSave: (s: AiSettings, models: string[]) => Promise<void>;
@@ -77,7 +79,9 @@ export function AiSettingsDialog({ mode, relayUrl, status, onSave, onRemove, onL
         {stored ? 'Replace the Open WebUI key' : 'Open WebUI key'}
         <input id="ai-key" type="password" autoComplete="off" spellCheck={false} placeholder={stored ? 'A key is stored. Paste a new one to replace it.' : 'Paste your key, for example sk-…'} value={key} onChange={(e) => { setKey(e.target.value); setModels(null); setError(''); }} />
       </label>
-      <p className="note">In Open WebUI: your name › Settings › Account › API keys › Create new secret key. It is stored encrypted in this browser until Open WebUI stops accepting it, or until you remove it here.</p>
+      <p className="note" id="ai-key-help">
+        In {openWebUiUrl ? <a href={openWebUiUrl} target="_blank" rel="noopener noreferrer" id="open-webui-link">Open WebUI ↗</a> : 'Open WebUI'}: your name › Settings › Account › API keys › Create new secret key. It is stored encrypted in this browser until Open WebUI stops accepting it, or until you remove it here.
+      </p>
       <div className="inline">
         <button type="button" className={models ? 'btn' : 'btn primary'} disabled={!keyToUse || !!busy} onClick={() => void check()}>{busy === 'checking' && <Spinner />}{busy === 'checking' ? 'Checking the key…' : newKey || !models ? 'Check the key and load models' : 'Load the models again'}</button>
       </div>
