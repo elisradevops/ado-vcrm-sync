@@ -696,3 +696,8 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .appfoot { flex: none; padding: 4px 20px; border-top: 1px solid var(--rule); background: var(--canvas); color: var(--ink-2); font-size: 12px; line-height: 18px; }
 .vcrm .appfoot .mono { user-select: all; }
 .vcrm .guide-version { margin-top: 12px; }
+/* The query row stays on one line in any font (inside ADO it is ADO's, with a wider fallback where Segoe UI is
+   missing): the picker shrinks, the button keeps its text on one line and never wraps under the picker's list. */
+.vcrm .inline.qp-row { flex-wrap: nowrap; }
+.vcrm .inline.qp-row > .qp-wrap { flex: 1 1 0; min-width: 120px; }
+.vcrm .inline.qp-row > .btn { flex: none; white-space: nowrap; }

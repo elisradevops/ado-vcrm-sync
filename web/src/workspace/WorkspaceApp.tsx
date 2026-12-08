@@ -828,7 +828,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               : projectIdFields.fields.length > 1 ? <>Fields in {ado.project} that can hold the Customer ID: <b>{projectIdFields.fields.map((f) => `${f.name} (${f.referenceName})`).join(', ')}</b>. Pick the one your query uses after reading it.</>
               : <><Icon name="warning" size={16} /> {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
           </p>
-          <div className="inline">
+          {/* One line: the picker shrinks rather than push the button under it, where its list would cover it. */}
+          <div className="inline qp-row">
             <div className="qp-wrap">
               <QueryPicker queries={catalog.queries} loading={catalog.loading} error={catalog.error} cut={catalog.cut} value={queryRef}
                 onChange={setQueryRef} onPick={(q) => { setQueryRef(q.path); void readQuery(q.path); }} onEnter={() => void readQuery()} />

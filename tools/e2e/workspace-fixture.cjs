@@ -946,6 +946,10 @@ let openBrowser = null;
       const fp = await setUp(browser, { scheme, width });
       if (host === 'ado') await fp.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
       const foot = fp.locator('footer.appfoot');
+      // The query row stays on one line in any font: the button beside the picker, never under its list.
+      await fp.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+      const row = await fp.evaluate(() => { const i = document.querySelector('#query-ref').getBoundingClientRect(); const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Read the query')).getBoundingClientRect(); return { beside: b.left >= i.right - 1 && Math.abs(b.top + b.height / 2 - (i.top + i.height / 2)) < 12 }; });
+      ok(`"Read the query" stays beside the picker (${host}, ${scheme}, ${width} px)`, row.beside, JSON.stringify(row));
       if (scheme === 'light' && width === 1440) ok('Footer on setup names this version and build', line.test((await foot.innerText()).trim()), await foot.innerText());
       await fillSetup(fp);
       await compare(fp);
