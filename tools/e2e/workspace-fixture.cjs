@@ -67,8 +67,11 @@ async function savedSettled(p) {
 
 // The relay has AI, so the first sign-in asks to set it up (DEC-090); most sections answer "Not now".
 async function aiLater(p) {
+  // Wait until the app knows whether AI is set up (the chip leaves "checking"); the first-time dialog opens in that
+  // same update. A fixed wait was too short on the slower CI runner, and the late dialog then blocked the page.
+  await p.waitForSelector('#ai-chip:not(.checking)', { timeout: 15000 }).catch(() => undefined);
   const setup = p.locator('dialog.ai-dialog[open]');
-  if (await setup.waitFor({ timeout: 4000 }).then(() => true, () => false)) await setup.getByRole('button', { name: 'Not now' }).click();
+  if (await setup.count()) await setup.getByRole('button', { name: 'Not now' }).click();
 }
 
 const QUERY_LINK = 'http://localhost:8090/DefaultCollection/Falcon/_queries/query/b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b/';
@@ -127,8 +130,12 @@ const axe = async (p, label) => {
   ok(`R-39/R-25 axe ${label}`, v.length === 0, v.length ? v.join(' | ') : '0 violations');
 };
 
+// The browser, kept here so a failed run can photograph every page still open (CI has no screen to look at).
+let openBrowser = null;
+
 (async () => {
   const browser = await chromium.launch();
+  openBrowser = browser;
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
   await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH }); // work items as in the fixture
 
@@ -1015,8 +1022,30 @@ const axe = async (p, label) => {
   await browser.close();
   fs.writeFileSync(`${OUT}/click-through.txt`, log.join('\n') + '\n');
   console.log(log.join('\n'));
-})().catch((e) => {
+})().catch(async (e) => {
   console.error(log.join('\n'));
   console.error('RUN FAILED:', e);
+  // What each open page showed when the run stopped: a screenshot and the setup's state, to the output folder.
+  try {
+    let n = 0;
+    for (const ctx of openBrowser?.contexts() ?? []) {
+      for (const page of ctx.pages()) {
+        n += 1;
+        await page.screenshot({ path: `${OUT}/failure-${n}.png`, fullPage: true }).catch(() => undefined);
+        const state = await page.evaluate(() => ({
+          url: location.href,
+          saved: document.querySelector('main.steps')?.getAttribute('data-saved') ?? null,
+          choose: !!document.querySelector('.choose'),
+          queryRef: document.querySelector('#query-ref')?.value ?? null,
+          readButtons: [...document.querySelectorAll('button')].filter((b) => /Read the query|Read again/.test(b.textContent)).map((b) => ({ text: b.textContent, disabled: b.disabled, shown: !!b.offsetParent })),
+          dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.className),
+          status: document.querySelector('#saved-status, #query-status, #project-fields')?.textContent ?? null,
+        })).catch((err) => ({ error: String(err) }));
+        console.error(`PAGE ${n}: ${JSON.stringify(state)}`);
+      }
+    }
+  } catch {
+    /* the report above is what matters */
+  }
   process.exit(1);
 });
