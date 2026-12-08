@@ -1,22 +1,37 @@
-# Builds the VSIX inside production from production's own web files (DEC-064),
-# as DocGen does (docgen-frontend/src/deployment/dockerfile.vsix-builder).
-# The manifest is baked in; the web files are mounted at /work/dist.
-# Build from the repo root:
-#   docker build -f web/deploy/vsix/dockerfile.vsix-builder -t vcrm-vsix-builder .
+# The production VSIX in one step (DEC-099, as the hierarchy viewer does): the web build is baked into this image, and
+# at run time it writes config.js from the environment (DEC-097: OPENWEBUI_URL, LLM_ALLOWED_MODELS, SHAREPOINT) and
+# packages the VSIX into /out. Build from the repo root:
+#   docker build -f web/deploy/vsix/dockerfile.vsix-builder --build-arg VERSION=1.2.3 -t vcrm-vsix-builder .
+# Run:
+#   docker run --rm -e OPENWEBUI_URL=https://<open-webui> -v "$PWD/out:/out" vcrm-vsix-builder
+FROM node:22-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY shared/package.json shared/
+COPY relay/package.json relay/
+COPY web/package.json web/
+RUN npm ci --workspace shared --workspace web --include-workspace-root=false --no-audit --no-fund
+COPY shared/tsconfig.json shared/
+COPY shared/src shared/src
+COPY web/ web/
+# The web build includes the bundle check: nothing in it loads from outside the package (DEC-097).
+RUN npm run build -w shared && npm run build -w web
+
 FROM node:22-slim
-
-# Same tfx-cli version the repo packages with (web/package.json).
-RUN npm install -g tfx-cli@0.16.0 --no-audit --no-fund \
-  && npm cache clean --force
-
+# The extension version; empty means a date-based one (YYYY.MMDD.HHMM, UTC). Release builds pass the app's version.
+ARG VERSION=
+ENV VERSION=${VERSION}
+# tfx-cli needs `file` to type the assets (as the siblings' builders install it); same tfx-cli version the repo
+# packages with (web/package.json).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates file \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g tfx-cli@0.16.0 --no-audit --no-fund && npm cache clean --force
 WORKDIR /opt/ado-extension
-COPY web/ado-extension/vss-extension.json /opt/vsix/vss-extension.json
-COPY web/deploy/vsix/run-vsix-builder.sh web/deploy/vsix/create-vsix.sh /opt/vsix/
-RUN chmod +x /opt/vsix/*.sh
-
+COPY --from=build /app/web/ado-extension/dist ./dist
+COPY web/ado-extension/vss-extension.json ./vss-extension.json
+COPY web/deploy/write-config.sh web/deploy/vsix/create-vsix.sh web/deploy/vsix/build-vsix.sh /opt/vsix/
 ENV VSIX_ROOT_DIR=/opt/ado-extension \
-    VSIX_OUT_DIR=/opt/ado-extension/out \
-    VSIX_SRC_DIST=/work/dist \
-    VSIX_SRC_MANIFEST=/work/vss-extension.json
-
-ENTRYPOINT ["/bin/sh", "/opt/vsix/run-vsix-builder.sh"]
+    VSIX_OUT_DIR=/out
+RUN mkdir -p /out
+ENTRYPOINT ["/bin/sh", "/opt/vsix/build-vsix.sh"]

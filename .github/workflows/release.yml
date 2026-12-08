@@ -1,14 +1,14 @@
-# Every push to main: tests, lint and build, a version bump committed back with
-# [skip ci], then the images pushed as <version> and latest, as DocGen's
-# release does (docgen-frontend/.github/workflows/release.yml). Production
-# pulls the images and builds its own VSIX (web/deploy/vsix, DEC-064).
-name: Release
+# Every push to main (DEC-064, DEC-099, as the hierarchy viewer and DocGen do): the checks, a version bump committed
+# back with [skip ci], then the images pushed as <version> and latest. Production pulls the images and makes its VSIX
+# with one run of the VSIX builder (web/deploy/vsix), which carries the web build and this version.
+name: '🚀 publish - ado-vcrm-sync'
 on:
   push:
     branches:
       - main
     paths-ignore:
       - '.github/**'
+  workflow_dispatch: {}
 
 concurrency:
   group: release
@@ -16,34 +16,53 @@ concurrency:
 
 jobs:
   release:
-    name: Release
+    name: 🚀 publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: 📚 checkout
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.ELISRADEVOPS_ACCESS_TOKEN }}
-      - uses: actions/setup-node@v4
+      - name: 🟢 node
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm test
-      - run: npm run lint
-      - run: npm run build
-      - name: Bump version
+      - name: 📦 install
+        run: npm ci --no-audit --no-fund
+      - name: 🧪 test
+        run: npm test
+      - name: 🔍 lint
+        run: npm run lint
+      - name: 🔨 build
+        run: npm run build
+      - name: 🔖 bump version
         uses: phips28/gh-action-bump-version@master
         with:
           commit-message: 'CI: bumps version to {{version}} [skip ci]'
-      - name: Version
+      - name: 🔖 version
         id: version
         run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      # The release VSIX with this version and the config.js defaults (no Open WebUI), for test installs.
+      - name: 📦 package VSIX
+        run: npm run package -w web -- --override "{\"version\":\"${{ steps.version.outputs.value }}\"}"
+      - name: ⬆️ upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix-${{ steps.version.outputs.value }}
+          path: web/ado-extension/out/*.vsix
+          if-no-files-found: error
+          retention-days: 30
+      - name: 🐳 set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: 🐳 set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: 🔐 login to Docker Hub
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Web image
+      - name: 🐳 web image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -53,7 +72,7 @@ jobs:
           tags: |
             elisradevops/vcrm-sync-web:${{ steps.version.outputs.value }}
             elisradevops/vcrm-sync-web:latest
-      - name: Relay image
+      - name: 🐳 relay image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -63,13 +82,16 @@ jobs:
           tags: |
             elisradevops/vcrm-sync-relay:${{ steps.version.outputs.value }}
             elisradevops/vcrm-sync-relay:latest
-      - name: VSIX builder image
+      # The web build is baked in; VERSION becomes the extension's version unless the run sets another.
+      - name: 🐳 VSIX builder image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: web/deploy/vsix/dockerfile.vsix-builder
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            VERSION=${{ steps.version.outputs.value }}
           tags: |
             elisradevops/vcrm-sync-vsix-builder:${{ steps.version.outputs.value }}
             elisradevops/vcrm-sync-vsix-builder:latest

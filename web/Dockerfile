@@ -18,6 +18,7 @@ FROM nginx:1.27-alpine
 RUN rm -rf /usr/share/nginx/html/*
 COPY --from=build /app/web/ado-extension/dist /usr/share/nginx/html
 COPY web/deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY web/deploy/write-config.sh /usr/local/bin/vcrm-write-config.sh
 COPY web/deploy/env-uri-init.sh /docker-entrypoint.d/40-vcrm-config.sh
 RUN chmod +x /docker-entrypoint.d/40-vcrm-config.sh
 EXPOSE 8080

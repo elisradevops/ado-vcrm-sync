@@ -341,7 +341,7 @@ const axe = async (p, label) => {
   ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.locator('#query-status').textContent()).includes('VCRM Falcon') && (await sp.locator('.col-check li.key').textContent()).startsWith('Customer ID') && (await sp.locator('.col-check li.key .ic svg').count()) === 1);
   // DEC-086: the sign-in is remembered (encrypted, 30 days), with the last project per organization.
   await sp.reload();
-  await sp.waitForSelector('#query-ref');
+  await sp.waitForSelector('#query-ref, .choose'); // a saved setup exists: the returning user's choice may come first (DEC-096)
   ok('A reload goes straight back to the last project, signed in', (await sp.inputValue('#project-choice')) === 'Falcon');
   const stored = await sp.evaluate(() => JSON.stringify({ ...localStorage }));
   ok('The token is not stored readable', stored.includes('vcrm-sync:session') && !stored.includes('stub-pat'));
@@ -608,7 +608,7 @@ const axe = async (p, label) => {
   ok('No console or page errors (AI)', ai.errors.filter((e) => !/status of (401|404)/.test(e)).length === 0, ai.errors.slice(0, 3).join(' | ') || 'none');
   // Next time: no setup question, the stored key is used by itself.
   await ai.reload();
-  await ai.waitForSelector('#query-ref');
+  await ai.waitForSelector('#query-ref, .choose');
   await ai.waitForTimeout(1500);
   ok('After a reload the stored key is used: no setup question', (await ai.locator('dialog.ai-dialog[open]').count()) === 0 && (await ai.locator('.ai-problem').count()) === 0);
   // A key Open WebUI no longer accepts (rotated): the app says so and asks for a new one.
@@ -667,7 +667,7 @@ const axe = async (p, label) => {
   await h.keyboard.press('Escape');
   ok('Escape ends the tour, and it is remembered', (await h.locator('.tour-card').count()) === 0 && await h.evaluate(() => localStorage.getItem('vcrm-sync:tour-seen') === '1'));
   await h.reload();
-  await h.waitForSelector('#query-ref');
+  await h.waitForSelector('#query-ref, .choose');
   await aiLater(h);
   await h.waitForTimeout(800);
   ok('After a reload the tour does not come back', (await h.locator('.tour-card').count()) === 0);

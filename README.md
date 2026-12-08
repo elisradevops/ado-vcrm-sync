@@ -98,26 +98,36 @@ In the Customer file step, choose **SharePoint / OneDrive**, paste the file's li
 
 With a pasted token the page reads the latest version from Graph itself (DEC-097); with a Microsoft sign-in, the relay does. The link is saved with the project's setup, the token never is.
 
-## Release and production install (DEC-064, as DocGen)
+## Release and production install (DEC-064, DEC-099: as the hierarchy viewer and DocGen)
 
-**CI.** Every pull request to `main` runs the tests, lint and build (`.github/workflows/ci.yml`). It then pushes test images tagged `<version>-main-<sha>`.
+The code lives at `github.com/elisradevops/ado-vcrm-sync` (private).
 
-**Release.** Every push to `main` runs the same checks and bumps the version in a `[skip ci]` commit (`.github/workflows/release.yml`). It then pushes three images, tagged `<version>` and `latest`:
+**CI** (`.github/workflows/ci.yml`), on every pull request to `main`:
+
+| Check | What it does |
+|---|---|
+| `🔨 build, lint & test` | Tests (shared, relay, web), lint, build (with the bundle check), then the VSIX packaged as a dry run and attached to the run (`vsix-preview`) |
+| `🧪 e2e` | The Playwright e2e against the stub ADO, the relay and the built web app (`sh tools/e2e/ci-run.sh`, which also runs locally); screenshots attached (`e2e-results`) |
+| `🚀 publish` | The three images built, not pushed. The required check of this name resolves on pull requests too, as in the siblings |
+
+**Release** (`.github/workflows/release.yml`), on every push to `main`: the same checks, a version bump in a `[skip ci]` commit, the release VSIX attached to the run, then three images tagged `<version>` and `latest`:
 
 | Image | Purpose |
 |---|---|
-| `elisradevops/vcrm-sync-web` | The web app (nginx). Writes `config.js` from `RELAY_URL`, `ADO_URL`, `OPENWEBUI_URL`, `LLM_ALLOWED_MODELS` and `SHAREPOINT` at start, and a CSP that allows only those |
-| `elisradevops/vcrm-sync-relay` | The relay |
-| `elisradevops/vcrm-sync-vsix-builder` | Packages a VSIX from production's own web files |
+| `elisradevops/vcrm-sync-web` | The standalone web app (nginx). Writes `config.js` from `RELAY_URL`, `ADO_URL`, `OPENWEBUI_URL`, `LLM_ALLOWED_MODELS` and `SHAREPOINT` at start, and a CSP that allows only those |
+| `elisradevops/vcrm-sync-relay` | The relay (standalone only) |
+| `elisradevops/vcrm-sync-vsix-builder` | Makes the VSIX: carries the web build and the release version |
 
-The repository secrets are `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `ELISRADEVOPS_ACCESS_TOKEN` (for the version-bump commit).
+The repository secrets are `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `ELISRADEVOPS_ACCESS_TOKEN` (for the version-bump commit; it must be allowed to push to `main`).
 
-**Production VSIX.** Production builds its own VSIX, so it carries production's settings:
-1. Run the web image with `OPENWEBUI_URL` (and `LLM_ALLOWED_MODELS`, `SHAREPOINT` as needed). `RELAY_URL` is not needed for the VSIX (DEC-097).
-2. Run `sh web/deploy/vsix/build-extension-from-container.sh <web-container> [out-dir] [builder-image]`. It copies the web files out of the container and packages them with the builder image.
-3. Install the VSIX from the output folder. Its version is the build time (`YYYY.MMDD.HHMM`, UTC), so each build installs over the last one.
+**Production VSIX: one step.** It carries production's settings in `config.js` (DEC-097); no relay is needed:
 
-The builder refuses web files without `config.js`. It notes when there is no `OPENWEBUI_URL` (no AI) and warns when it is `http://`, which an HTTPS ADO Server blocks.
+```
+docker run --rm -e OPENWEBUI_URL=https://<open-webui> [-e LLM_ALLOWED_MODELS=a,b] [-e SHAREPOINT=off] \
+  -v "$PWD/out:/out" elisradevops/vcrm-sync-vsix-builder:<version>
+```
+
+Install the VSIX from `out/`. Its version is the release's; `-e VERSION=1.2.3` sets another, and `-e VERSION=` a date-based one (`YYYY.MMDD.HHMM`, UTC). Without `OPENWEBUI_URL` the builder notes that the VSIX has no AI; with an `http://` address it warns that an HTTPS ADO Server blocks it.
 
 ## Running the Phase 0 probe
 
