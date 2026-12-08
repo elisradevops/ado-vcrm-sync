@@ -502,6 +502,8 @@ const axe = async (p, label) => {
   ok('Calm: with the suggestions accepted, no row is an exception for a value without a pair', (await cs.locator('[data-key] .reason', { hasText: 'Value not in the dictionary' }).count()) === 0 && (await cs.locator('[data-key]').count()) > 0);
   cs.errors = cs.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
   ok('No console or page errors (calm setup)', cs.errors.length === 0, cs.errors.join(' | '));
+  // The next session depends on this setup being saved: wait for it, or a slow machine closes the page first.
+  await cs.waitForFunction(() => document.getElementById('save-note')?.textContent.includes('Setup saved'), null, { timeout: 15000 });
   await cs.context().close();
   const back = await setUp(browser, { details: 'as-is', start: 'ask' });
   await back.locator('.choose').waitFor({ timeout: 8000 }).catch(() => undefined);
