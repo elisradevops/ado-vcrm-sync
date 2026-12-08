@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BrandMark } from './brand/BrandMark';
 import { useAiControls } from './study/aiContext';
+import { AiChip } from './study/AiChip';
+import { HelpButton } from './help/Help';
 import { ShellSkeleton } from './fx/busy';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
 import { StandaloneSignIn } from './StandaloneSignIn';
@@ -136,6 +138,8 @@ export default function App() {
         </select>
       </label>
       <span className="spacer" />
+      <AiChip onBar />
+      <HelpButton onBar />
       <span className="signed" title={session.remembered ? `Remembered in this browser for ${SESSION_DAYS} days, encrypted, until you sign out` : sessions ? 'Not remembered: "Remember me" was off, so closing this tab signs you out' : 'Not remembered: this browser cannot keep it safely'}>
         {session.remembered ? `Signed in · ${SESSION_DAYS} days` : 'Signed in for this tab'}
       </span>

@@ -22,9 +22,13 @@ const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${na
 // once as it appears; the calmer-setup section runs without it.
 const OPEN_DETAILS = () => new MutationObserver(() => document.querySelectorAll('main details:not([open]):not([data-e2e])').forEach((d) => { d.dataset.e2e = '1'; d.open = true; })).observe(document, { subtree: true, childList: true });
 
-async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open' } = {}) {
+// The first visit shows the tour (DEC-094); every section but the help one starts as a returning user.
+const TOUR_SEEN = () => { try { localStorage.setItem('vcrm-sync:tour-seen', '1'); } catch { /* the app treats this as seen */ } };
+
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open', tour = 'seen' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
   if (details === 'open') await ctx.addInitScript(OPEN_DETAILS);
+  if (tour === 'seen') await ctx.addInitScript(TOUR_SEEN);
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
@@ -268,6 +272,7 @@ const axe = async (p, label) => {
 
   // Sign-in as in DocGen: URL and token first, then the project; the project can be switched later.
   const spCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await spCtx.addInitScript(TOUR_SEEN);
   await spCtx.addInitScript(OPEN_DETAILS);
   const sp = await spCtx.newPage();
   await sp.goto('http://localhost:5175/');
@@ -334,7 +339,9 @@ const axe = async (p, label) => {
   await sp.context().close();
 
   // "Remember me" off: the sign-in lasts for this tab only, and nothing is kept (DEC-086).
-  const rm = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const rmCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await rmCtx.addInitScript(TOUR_SEEN);
+  const rm = await rmCtx.newPage();
   await rm.goto('http://localhost:5175/');
   await rm.getByLabel('Personal access token').waitFor();
   ok('Sign-in fields show what to type', (await rm.getAttribute('#collectionUri', 'placeholder')) === 'https://dev.azure.com/your-org' && (await rm.locator('#pat').getAttribute('placeholder')).startsWith('Paste the token') && await rm.getByText('User settings › Personal access tokens', { exact: false }).isVisible());
@@ -424,9 +431,10 @@ const axe = async (p, label) => {
   await settle(cs);
   const calm = await cs.evaluate(() => {
     const main = document.querySelector('main');
+    // Info marks (DEC-094) are optional help beside each step, not choices to make; they are not counted.
     const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)'); };
     const sc = document.querySelector('.scroll');
-    return { controls: [...main.querySelectorAll('input:not(.sr), select, button, summary, a[href]')].filter(visible).length, screens: Math.round((sc.scrollHeight / sc.clientHeight) * 10) / 10 };
+    return { controls: [...main.querySelectorAll('input:not(.sr), select, button:not(.info-mark), summary, a[href]')].filter(visible).length, screens: Math.round((sc.scrollHeight / sc.clientHeight) * 10) / 10 };
   });
   ok('Calm: after the query and file, about half of the old page (26 controls, 2.2 screens)', calm.controls <= 13 && calm.screens <= 1.3, JSON.stringify(calm));
   ok('Calm: what was worked out is one sentence; only the unpaired column is asked', (await cs.locator('#read-sentence').textContent()).includes('Headers on row 3, Customer ID in Req ID, 4 of 5 columns') && (await cs.locator('.ask').first().textContent()).includes('Requirement isn\'t paired yet. Its text looks like Description'));
@@ -513,22 +521,33 @@ const axe = async (p, label) => {
   await ai.selectOption('#ai-model', 'fixture-bad');
   await setupDialog.getByRole('button', { name: 'Save' }).click();
   await ai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+  ok('The AI chip at the top names the model in use (DEC-094)', (await ai.locator('#ai-chip').textContent()).includes('AI · fixture-bad'));
   ok('The key is stored encrypted in this browser, never as text', await ai.evaluate(() => { const all = Object.entries(localStorage).filter(([k]) => k.startsWith('vcrm-sync:ai:')); return all.length === 1 && !all[0][1].includes('stub-owui-key') && !all[0][1].includes('fixture-bad'); }));
   await fillSetup(ai);
   await ai.waitForSelector('#ai-result', { timeout: 20000 });
   const bad = await ai.locator('#ai-result').textContent();
   ok('A new layout is read by AI on its own; what fails the checks is listed and not used (wrong ID column, invented field, a field used twice)', bad.includes('repeats too many values') && bad.includes('not a field in this query') && bad.includes('another column already has') && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Test Phase"]')) !== 'System.Description', bad.slice(0, 160));
   await ai.getByRole('button', { name: /account menu/ }).click();
-  await ai.getByRole('button', { name: 'AI settings' }).click();
+  await ai.getByRole('button', { name: 'AI settings', exact: true }).click();
   ok('AI settings say the key works and name the model', (await ai.locator('dialog.ai-dialog .ai-state').textContent()).includes('Working. Default model: fixture-bad'));
   await ai.selectOption('#ai-model', 'fixture-good');
   await ai.locator('dialog.ai-dialog').getByRole('button', { name: 'Save' }).click();
   await ai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
   // Make the starting point differ from what AI will suggest, so Undo has something to put back.
   await ai.selectOption('[id="pair-Requirement"]', '');
+  // Hold the model's answer a moment, to see the reading stages.
+  await ai.route('**/llm/chat', async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.continue(); });
   await ai.getByRole('button', { name: 'Read the layout again' }).click();
+  await ai.locator('.ai-stages').waitFor({ timeout: 5000 }).catch(() => undefined);
+  const stages = (await ai.locator('.ai-stages').count()) ? (await ai.locator('.ai-stages').textContent()).replace(/\s+/g, ' ') : '';
+  ok('While AI reads, its stages say what was sent and to which model, with Cancel (DEC-094)', stages.includes('Read the sheet: 33 rows') && stages.includes('Sent rows 1 to 13 to fixture-good') && stages.includes('Check the answer against all 33 rows') && (await ai.locator('.ai-busy').getByRole('button', { name: 'Cancel' }).count()) === 1, stages);
   await ai.locator('#ai-result', { hasText: 'AI read the layout with fixture-good' }).waitFor({ timeout: 20000 });
+  await ai.unroute('**/llm/chat');
   await axe(ai, 'setup with AI suggestions');
+  ok('The result says it was checked against the whole sheet', (await ai.locator('#ai-result').textContent()).includes('checked against all 33 rows'));
+  ok('"What AI was sent" names the rows, the sheet and the model', await ai.locator('.ai-sent').innerText().then((t) => t.includes('Rows 1 to 13 of sheet VCRM') && t.includes('fixture-good')));
+  ok('Pairs made by AI are marked AI in "Paired by", with the reason on hover', (await ai.locator('.pairs .src-tag.ai').count()) >= 1 && (await ai.locator('.pairs .tip-wrap:has(.src-tag.ai) .tip').first().textContent()).length > 0);
+  ok('Code suggestions say they come from matching rules, not AI', (await ai.locator('#step-codes').textContent()).includes('suggested by matching rules (not AI)'));
   ok('A good answer is applied as the starting point: header row, ID column and the Requirement pair', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Requirement"]')) === 'System.Description');
   await ai.getByRole('button', { name: 'Undo' }).click();
   ok('Undo puts the earlier choices back', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-result').textContent()).includes('Undone'));
@@ -555,6 +574,68 @@ const axe = async (p, label) => {
 
   // Dark, and the minimum width, on the fixture as generated (the update above changed some items).
   await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+
+  // Help (DEC-094): the first-visit tour, the guide, info marks, tooltips, the AI chip and the counts line.
+  const h = await setUp(browser, { tour: 'show' });
+  await h.locator('.tour-card').waitFor({ timeout: 8000 }).catch(() => undefined);
+  const t1 = (await h.locator('.tour-card').count()) ? await h.locator('#tour-title').textContent() : '';
+  ok('The first visit starts a short tour, on the TFS query', t1.startsWith('1 of 5 · The TFS query'), t1);
+  await axe(h, 'tour');
+  await h.locator('.tour-card').getByRole('button', { name: 'Next' }).click();
+  await h.locator('.tour-card').getByRole('button', { name: 'Next' }).click();
+  ok('The tour shows where AI is set up', (await h.locator('#tour-title').textContent()) === '3 of 5 · AI');
+  await h.keyboard.press('Escape');
+  ok('Escape ends the tour, and it is remembered', (await h.locator('.tour-card').count()) === 0 && await h.evaluate(() => localStorage.getItem('vcrm-sync:tour-seen') === '1'));
+  await h.reload();
+  await h.waitForSelector('#query-ref');
+  await aiLater(h);
+  await h.waitForTimeout(800);
+  ok('After a reload the tour does not come back', (await h.locator('.tour-card').count()) === 0);
+  ok('The AI chip says when AI is not set up', (await h.locator('#ai-chip').textContent()).includes('AI: not set up'));
+  ok('Before a file, the page says what AI would do, with a way to set it up', (await h.locator('#ai-before').textContent()).includes('Set up AI'));
+  await h.locator('#ai-chip').click();
+  ok('The AI chip opens AI settings', (await h.locator('dialog.ai-dialog[open]').count()) === 1);
+  await h.keyboard.press('Escape');
+  await h.locator('dialog.ai-dialog[open]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => undefined);
+  await h.getByRole('button', { name: 'Help', exact: true }).click();
+  await h.waitForSelector('#guide');
+  ok('Help opens the guide for this screen, on its first topic', (await h.locator('#guide-title').textContent()) === 'Guide: setting up a comparison' && await h.locator('#topic-what').evaluate((d) => d.open) && (await h.getAttribute('#help-button', 'aria-expanded')) === 'true');
+  await axe(h, 'setup guide');
+  await h.keyboard.press('Escape');
+  ok('Escape closes the guide and focus returns to Help', (await h.locator('#guide').count()) === 0 && (await h.evaluate(() => document.activeElement?.id)) === 'help-button');
+  await h.locator('#step-query .info-mark').click();
+  ok('An info mark opens its own topic', await h.locator('#topic-query').evaluate((d) => d.open));
+  await h.locator('#guide').getByRole('button', { name: 'Close' }).click();
+  await h.locator('#step-file .info-mark').focus();
+  await h.waitForTimeout(500);
+  const tipOn = await h.locator('#step-file .tip').evaluate((t) => getComputedStyle(t).visibility === 'visible');
+  await h.keyboard.press('Escape');
+  await h.waitForTimeout(50);
+  const tipOff = await h.locator('#step-file .tip').evaluate((t) => getComputedStyle(t).visibility === 'hidden');
+  ok('A tooltip shows on keyboard focus and Escape hides it (WCAG 1.4.13)', tipOn && tipOff);
+  await fillSetup(h);
+  await compare(h);
+  await h.waitForTimeout(400);
+  ok('A line under the summary says how the counts add up', (await h.locator('#counts-line').innerText()).startsWith('31 rows: 24 on both sides, 4 only in the customer file (3 Customer only, 1 exception), 3 only in TFS.'));
+  ok('No "Setup saved" toast: the summary says it once', (await h.locator('.fx-toast').allInnerTexts()).every((t) => !t.includes('Setup saved')));
+  ok('Each status filter explains itself in a tooltip', (await h.locator('.seg button.differs').evaluate((b) => document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? '')).includes('at least one field different'));
+  await h.getByRole('button', { name: 'Help', exact: true }).click();
+  await h.waitForSelector('#guide');
+  ok('On the results, Help opens the results guide', (await h.locator('#guide-title').textContent()) === 'Guide: reading the results');
+  await axe(h, 'results guide');
+  await h.keyboard.press('Escape');
+  // Inside ADO the page takes ADO's blue, font and flat panels (DEC-094). Approximation: the same page with the in-ADO
+  // class, since the stand-alone app always has its own bar.
+  await h.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado'))); // the shell and the workspace
+  await settle(h); // the class arrives mid-page here, so the panels' shadow transition runs once
+  const inAdo = await h.evaluate(() => { const v = [...document.querySelectorAll('.vcrm')].at(-1); return { font: getComputedStyle(v).fontFamily, shadow: getComputedStyle(document.querySelector('.summary')).boxShadow }; });
+  ok('Inside ADO: ADO\'s font and flat panels', inAdo.font.startsWith('"Segoe UI"') && inAdo.shadow === 'none', JSON.stringify(inAdo));
+  await axe(h, 'results inside ADO (approximation) light');
+  await h.emulateMedia({ colorScheme: 'dark' });
+  await axe(h, 'results inside ADO (approximation) dark');
+  h.errors = h.errors.filter((e) => !e.includes('404'));
+  ok('No console or page errors (help)', h.errors.length === 0, h.errors.slice(0, 3).join(' | '));
+  await h.context().close();
   for (const [scheme, width] of [['dark', 1440], ['light', 1024], ['dark', 1024]]) {
     const d = await setUp(browser, { scheme, width });
     await fillSetup(d);

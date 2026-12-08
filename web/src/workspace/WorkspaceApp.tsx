@@ -41,6 +41,9 @@ import { canRemember } from '../session/sessionStore';
 import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { UpdateRun } from './Ledger';
 import type { StudyResult } from '../study/aiStudy';
+import { AiChip } from '../study/AiChip';
+import { Guide, HelpButton, Info, Tip, Tour } from '../help/Help';
+import { HelpContext, tourSeen } from '../help/helpContext';
 
 interface FileState {
   name: string;
@@ -56,8 +59,11 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const ENCODING_NOTE: Record<string, string> = { 'utf-8': '', 'windows-1255': ' Read as Hebrew text (Windows-1255).', 'windows-1252': ' Read as Western text (Windows-1252).' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-function Step({ n, state, title, action, summary, onChange, children }: {
+function Step({ id, n, state, title, info, action, summary, onChange, children }: {
+  id?: string;
   n: number;
+  /** An info mark after the title: its guide topic and a one-line tooltip. */
+  info?: { topic: string; text: string };
   state: 'done' | 'attention' | 'todo';
   title: string;
   action?: React.ReactNode;
@@ -70,12 +76,14 @@ function Step({ n, state, title, action, summary, onChange, children }: {
   const clip = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useSmoothHeight(clip, body);
+  // The info mark sits beside the heading, not in it, so the heading's name stays the step's title.
+  const heading = info ? <div className="step-title"><h2>{title}</h2><Info topic={info.topic} text={info.text} /></div> : <h2>{title}</h2>;
   const head = summary ? (
-    <div className="step-head"><h2>{title}</h2><button type="button" className="btn small" onClick={onChange}>Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
-  ) : action ? <div className="step-head"><h2>{title}</h2>{action}</div> : <h2>{title}</h2>;
+    <div className="step-head">{heading}<button type="button" className="btn small" onClick={onChange}>Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
+  ) : action ? <div className="step-head">{heading}{action}</div> : heading;
   // The mark is keyed by its state, so a new state checks in (a CSS pop).
   return (
-    <li className={`step ${state}${summary ? ' step-summary' : ''}`}>
+    <li id={id} className={`step ${state}${summary ? ' step-summary' : ''}`}>
       <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
       <div className="step-clip" ref={clip}>
         <div className="step-body" ref={body}>
@@ -85,6 +93,13 @@ function Step({ n, state, title, action, summary, onChange, children }: {
       </div>
     </li>
   );
+}
+
+/** "Paired by" (DEC-094): AI with its reason on hover and focus, this project's saved setup, the header's name, or you. */
+function PairedBy({ src }: { src?: { by: 'ai' | 'saved' | 'name' | 'you'; why?: string } }) {
+  if (!src) return null;
+  if (src.by === 'ai') return <Tip text={src.why ? `AI's reason: ${src.why}` : 'Suggested by AI'}><span className="src-tag ai" tabIndex={0}>AI</span></Tip>;
+  return <span className="src-tag">{src.by === 'saved' ? 'Saved' : src.by === 'name' ? 'Name' : 'You'}</span>;
 }
 
 /**
@@ -155,12 +170,16 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [aiStatus, setAiStatus] = useState<AiStatus>({ state: 'checking' });
   const [aiSession, setAiSession] = useState<AiSettings | null>(null); // where the browser cannot store it: this page only
   const [aiDialog, setAiDialog] = useState<'' | 'first' | 'settings'>('');
+  const [aiKnown, setAiKnown] = useState(!relayUrl); // whether the relay said if it has AI (the tour waits for it)
+  const [aiReading, setAiReading] = useState(false);
   useEffect(() => {
     if (!relayUrl) return;
     let live = true;
     void (async () => {
       const info = await relayAi(relayUrl);
-      if (info.configured === false || !live) return;
+      if (!live) return;
+      setAiKnown(true);
+      if (info.configured === false) return;
       setAiAvailable(true);
       setOpenWebUiUrl(info.url);
       const stored = aiStore ? await aiStore.load(relayUrl) : aiSession ? { settings: aiSession } : { none: 'none' as const };
@@ -193,7 +212,16 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     setAiDialog('');
     toast('The Open WebUI key was removed from this browser');
   }
-  const aiControls = useMemo(() => ({ available: aiAvailable, openSettings: () => setAiDialog('settings') }), [aiAvailable]);
+  const aiControls = useMemo(() => ({
+    available: aiAvailable,
+    state: aiStatus.state,
+    model: aiStatus.state === 'ok' ? aiStatus.settings.model : undefined,
+    reading: aiReading,
+    openSettings: () => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings'),
+  }), [aiAvailable, aiStatus, aiReading]);
+  // Help (DEC-094): the guide for the screen in view, and the tour on the first visit in this browser.
+  const [helpAt, setHelpAt] = useState<string | null>(null);
+  const [tourOn, setTourOn] = useState(() => !tourSeen());
   const [queryRef, setQueryRef] = useState('');
   const [query, setQuery] = useState<{ busy: boolean; data?: QueryData; error?: string }>({ busy: false });
   const [readProgress, setReadProgress] = useState<{ read: number; total: number } | null>(null);
@@ -212,6 +240,8 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [headerRow, setHeaderRow] = useState(1);
   const [idColumn, setIdColumn] = useState('');
   const [pairs, setPairs] = useState<Record<string, string>>({});
+  /** Where each column pair came from, shown as "Paired by" (DEC-094); AI's pairs keep its reason. */
+  const [pairBy, setPairBy] = useState<Record<string, { by: 'ai' | 'saved' | 'name' | 'you'; why?: string }>>({});
   const [dictionary, setDictionary] = useState<Record<string, Record<string, string>>>({});
   const [view, setView] = useState<RunView | null>(null);
   const [comparedAt, setComparedAt] = useState(() => new Date());
@@ -263,12 +293,17 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     setIdColumn(layout?.idColumn ?? suggestIdColumn(hs) ?? '');
     const usable = cols.filter((c) => c.referenceName !== idf && c.referenceName !== 'System.Id');
     const next: Record<string, string> = Object.fromEntries(suggestPairs(hs, usable).map((p) => [p.header, p.field]));
+    const by: Record<string, { by: 'saved' | 'name' }> = Object.fromEntries(Object.keys(next).map((h) => [h, { by: 'name' }]));
     // Saved column pairs win over name suggestions, for the headers this file has and fields this query has.
     for (const h of hs) {
       const f = s?.columnPairs[h];
-      if (f !== undefined && (f === '' || usable.some((c) => c.referenceName === f))) next[h] = f;
+      if (f !== undefined && (f === '' || usable.some((c) => c.referenceName === f))) {
+        next[h] = f;
+        by[h] = { by: 'saved' };
+      }
     }
     setPairs(next);
+    setPairBy(by);
   }
 
   async function saveSetup(force = false, dict = dictionary) {
@@ -283,8 +318,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
       const etag = await store.save(merged, saved.current?.etag || null);
       saved.current = { setup: merged, etag };
-      setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}` });
-      toast(`Setup saved for ${ado.project}`);
+      setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}` }); // shown under the summary bar, so no toast
     } catch (err) {
       if (err instanceof SetupConflictError) setSaveNote({ kind: 'conflict', text: `${err.message} Your comparison ran; your setup was not saved.` });
       else if (err instanceof AdoHttpError && err.status === 404) {
@@ -555,14 +589,16 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [layoutKnown, setLayoutKnown] = useState(false);
   /** AI layout suggestions (task 5, DEC-090), already checked against the sheet: applied over the current choices; returns the undo. */
   function applyStudy(r: StudyResult): () => void {
-    const before = { headerRow, idColumn, pairs };
+    const before = { headerRow, idColumn, pairs, pairBy };
     if (r.headerRow !== undefined) setHeaderRow(r.headerRow);
     if (r.idColumn) setIdColumn(r.idColumn);
     setPairs((p) => ({ ...p, ...Object.fromEntries(r.pairs.map((x) => [x.header, x.field])) }));
+    setPairBy((b) => ({ ...b, ...Object.fromEntries(r.pairs.filter((x) => x.field).map((x) => [x.header, { by: 'ai' as const, why: x.reason }])) }));
     return () => {
       setHeaderRow(before.headerRow);
       setIdColumn(before.idColumn);
       setPairs(before.pairs);
+      setPairBy(before.pairBy);
     };
   }
 
@@ -573,7 +609,10 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     compare(dict);
   }
 
-  const setPair = (header: string, field: string) => setPairs((p) => ({ ...p, [header]: field }));
+  const setPair = (header: string, field: string) => {
+    setPairs((p) => ({ ...p, [header]: field }));
+    setPairBy((b) => ({ ...b, [header]: { by: 'you' } }));
+  };
   const setValue = (field: string, value: string, to: string) =>
     setDictionary((d) => {
       const next = { ...(d[field] ?? {}) };
@@ -610,7 +649,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       )}
       {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
       <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
-        <Step n={1} title="TFS query" state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
+        <Step id="step-query" n={1} title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
           summary={query.data && !editQuery && !query.busy ? (
             <>
               <p className="summary-line" role="status" id="query-status">
@@ -676,11 +715,11 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={2} title="Customer file" state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
+        <Step id="step-file" n={2} title="Customer file" info={{ topic: 'file', text: 'An Excel workbook or CSV from the customer, read in this browser.' }} state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
           summary={file && !editFile && !fileReading ? (
             <>
               <p className="summary-line" role="status" id="file-status">
-                <b>{file.name}</b> · {plural(file.grid.rows.length, 'row')}, sheet {file.sheet}{file.sp ? ' · from SharePoint' : ''}
+                <b>{file.name}</b> · {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
               </p>
               {!file.grid.rows.some((r) => r.some((c) => c.trim())) && (
                 <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet under File details.' : ' Choose another file.'}</p>
@@ -730,6 +769,13 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
             <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           )}
+          {!file && aiAvailable && (
+            aiStatus.state === 'ok' ? (
+              <p className="note ai-before" id="ai-before"><b>AI reads new layouts.</b> When you add a file whose layout {ado.project} has not seen, {aiStatus.settings.model} reads its top rows (down to 10 below the header) to suggest how to read it. The rest stays in this browser. <button type="button" className="link-btn" onClick={() => setHelpAt('ai')}>How AI helps</button></p>
+            ) : aiStatus.state === 'none' ? (
+              <p className="note ai-before" id="ai-before">AI can read a new file's layout for you. <button type="button" className="link-btn" onClick={() => setAiDialog('first')}>Set up AI</button></p>
+            ) : null
+          )}
           {fileError && <p className="error" role="alert">{fileError}</p>}
           {file && !file.grid.rows.some((r) => r.some((c) => c.trim())) && (
             <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet.' : ' Choose another file.'}</p>
@@ -745,14 +791,14 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         </Step>
 
         {file && <>
-        <Step n={3} title="How we read the file" state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
+        <Step id="step-read" n={3} title="How we read the file" info={{ topic: 'ai', text: 'Which row holds the headers, which column is the Customer ID, and which column is which TFS field.' }} state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
           {!file ? (
             <p className="muted">Choose the customer file: its header row, Customer ID column and column pairs are worked out for you.</p>
           ) : (
             <>
               {query.data && relayUrl && (
                 <AiStudyPanel key={`${file.name}|${file.sheet}`} relayUrl={relayUrl} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
-                  grid={file.grid} fields={columns} idField={idField} onApply={applyStudy} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
+                  grid={file.grid} sheet={file.sheet} fields={columns} idField={idField} onApply={applyStudy} onReading={setAiReading} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
               )}
               {query.data && (
                 <p id="read-sentence">
@@ -788,7 +834,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               ) : (
                 <table className="pairs">
                   <caption className="sr">Column pairs</caption>
-                  <thead><tr><th scope="col">Customer column</th><th scope="col"><span className="sr">Pairs with</span></th><th scope="col">TFS field</th><th scope="col">Example</th></tr></thead>
+                  <thead><tr><th scope="col">Customer column</th><th scope="col"><span className="sr">Pairs with</span></th><th scope="col">TFS field</th><th scope="col">Paired by <Info topic="pairs" text="Where each pair came from: AI, this project's saved setup, the header's name, or you." /></th><th scope="col">Example</th></tr></thead>
                   <tbody>
                     {headers.filter((h) => h && h !== idColumn).map((h) => (
                       <tr key={h}>
@@ -800,6 +846,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                             {pairable.map((c) => <option key={c.referenceName} value={c.referenceName}>{c.name}</option>)}
                           </select>
                         </td>
+                        <td className="paired-by">{pairs[h] ? <PairedBy src={pairBy[h]} /> : null}</td>
                         <td className="sample" dir="auto" title={sampleOf(h)}>{sampleOf(h)}</td>
                       </tr>
                     ))}
@@ -835,7 +882,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step n={4} title="Customer codes" state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
+        <Step id="step-codes" n={4} title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
           action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}>Dictionary · {plural(dictPairs, 'pair')}</button>}>
           {!mapped || !Object.keys(pending).length ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
@@ -843,7 +890,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
             <>
               {suggestedCodes.length > 0 && (
                 <div className="suggest">
-                  <p>Likely TFS values for {plural(suggestedCodes.length, 'code')}:</p>
+                  <p>Likely TFS values for {plural(suggestedCodes.length, 'code')}, <b>suggested by matching rules</b> (not AI):</p>
                   <ul className="suggest-groups">
                     {[...new Set(suggestedCodes.map((c) => c.field))].map((field) => (
                       <li key={field}><span className="gfield">{labels[field] ?? field}</span> {suggestedCodes.filter((c) => c.field === field).map((c, i) => <span key={c.code}>{i ? ', ' : ''}<b className="mono">{c.code}</b> → {c.to}</span>)}</li>
@@ -897,7 +944,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       {dictOpen && dictDraft && (
         <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
       )}
-      <div className="actionbar">
+      <div className="actionbar" id="compare-bar">
         <span className="ready" role="status">
           {nextStep ?? (unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.')}
         </span>
@@ -910,6 +957,9 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       </div>
     </main>
   );
+
+  const helpScreen = showSetup || !view ? 'setup' : 'results';
+  const helpControls = { screen: helpScreen, open: setHelpAt, isOpen: helpAt !== null } as const;
 
   const results = view && (
     <Results
@@ -940,13 +990,15 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   return (
     // `fx` scopes the interaction styles (hover, press, motion) in workspace.css.
     <AiContext.Provider value={aiControls}>
-    <div className="vcrm fx">
+    <HelpContext.Provider value={helpControls}>
+    {/* Inside ADO the page wears ADO's blue, font and flat panels; the Elbit colours stay on the mark (DEC-094). */}
+    <div className={`vcrm fx${standaloneBar ? '' : ' in-ado'}`}>
       {standaloneBar ?? (
         // Inside ADO, under ADO's own header (DEC-074): a slim title row, not a product bar.
-        <div className="titlerow">
+        <header className="titlerow" aria-label="VCRM Sync">
           <BrandMark size={20} /><b>VCRM Sync</b><span className="muted">Compare a customer VCRM with a TFS query</span>
-          {aiAvailable && <><span className="spacer" /><button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></>}
-        </div>
+          <span className="spacer" /><AiChip /><HelpButton />
+        </header>
       )}
       {aiStatus.state === 'problem' && (
         <p className="callout warn ai-problem" role="alert"><b aria-hidden="true">!</b> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
@@ -961,7 +1013,10 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           {showSetup || !view ? setup : results}
         </m.div>
       </div>
+      {helpAt !== null && <Guide at={helpAt} screen={helpScreen} onClose={() => setHelpAt(null)} onTour={() => { setHelpAt(null); setTourOn(true); }} />}
+      {tourOn && helpScreen === 'setup' && aiKnown && !aiDialog && (!aiAvailable || aiStatus.state !== 'checking') && <Tour onEnd={() => setTourOn(false)} />}
     </div>
+    </HelpContext.Provider>
     </AiContext.Provider>
   );
 }

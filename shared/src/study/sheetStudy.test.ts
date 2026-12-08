@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readWorkbook } from '../vcrm/readSheet';
-import { checkStudy, columnStats, parseStudyAnswer, STUDY_CELL_CHARS, STUDY_SAMPLE_ROWS, studyMessages, type StudyField } from './sheetStudy';
+import { checkStudy, columnStats, parseStudyAnswer, STUDY_CELL_CHARS, STUDY_SAMPLE_ROWS, studyMessages, studySentRows, type StudyField } from './sheetStudy';
 
 const root = new URL('../../../fixtures/', import.meta.url);
 const grid = readWorkbook(readFileSync(new URL('vcrm/falcon-rev-c.xlsx', root))).grid('VCRM');
@@ -22,6 +22,10 @@ describe('studyMessages (DEC-083: headers, about 10 sample rows and statistics, 
     const later = grid.rows.slice(lastSent - grid.firstRow + 1).flat().filter((c) => c.trim().length > 8 && !sent.has(c));
     expect(later.length).toBeGreaterThan(0);
     for (const c of later) expect(user.content).not.toContain(JSON.stringify(c).slice(1, -1));
+  });
+  it('the rows the page names are exactly the rows sent', () => {
+    const rows = body.topRows.map((r: { row: number }) => r.row);
+    expect(studySentRows(grid)).toEqual({ first: rows[0], last: rows.at(-1) });
   });
   it('statistics are numbers only, per column', () => {
     expect(body.columnStatistics.length).toBe(Math.max(...grid.rows.map((r) => r.length)));

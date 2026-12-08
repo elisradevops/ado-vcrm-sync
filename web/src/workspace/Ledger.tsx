@@ -10,11 +10,12 @@ import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
 import { FieldMark, ValuePair } from './marks';
-import { applyFilter, countBy, fieldFilterOptions, plain, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
 import type { UpdateItem, UpdateOutcome } from '../update/updateTfs';
+import { Info, Tip } from '../help/Help';
 
 /** Updating TFS from the results (DEC-084, DEC-085: from the inspector, plus "update all"). */
 export interface Updating {
@@ -175,6 +176,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
           <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
         </div>
       </section>
+      <p className="counts-line note" id="counts-line">{countsSentence(view.rows)} <Info topic="counts" text="Why the file, query and All counts differ." /></p>
       {exportError && <p className="callout warn" role="alert"><b>!</b> <span>{exportError}</span></p>}
       {notice}
       {updating?.progress && (
@@ -199,13 +201,17 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
 
       <div className="filters">
         <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>
-          {(['all', ...ORDER] as Filter[]).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); }}>
-              {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
-              <span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
-            </button>
-          ))}
+          {(['all', ...ORDER] as Filter[]).map((f) => {
+            const button = (
+              <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); }}>
+                {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
+                <span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
+              </button>
+            );
+            return f === 'all' ? button : <Tip key={f} text={STATUS_TIP[f]}>{button}</Tip>;
+          })}
         </div>
+        <Info topic="status" text="What each status means." />
         <label className="field-filter" htmlFor="field-filter">
           <span>Changed field</span>
           <select id="field-filter" value={fieldFilter} onChange={(e) => setFieldFilter(e.target.value)}>
@@ -213,6 +219,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
             {fieldOptions.map((o) => <option key={o.field} value={o.field}>{o.label} ({fmt(o.count)})</option>)}
           </select>
         </label>
+        <Info topic="field" text="Only the rows where this field differs." />
         <label className="search" htmlFor="q">
           <span className="sr">Search</span>
           <input id="q" type="search" placeholder="Search ID or title" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -358,7 +365,7 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
 
 function StatusPill({ status }: { status: ViewStatus }) {
   return (
-    <span className={`pill ${status}`}>
+    <span className={`pill ${status}`} title={STATUS_TIP[status]}>
       {STATUS_LABEL[status]}
     </span>
   );

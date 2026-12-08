@@ -275,7 +275,8 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .ai-box { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--rule); }
 .vcrm .ai-box h3 { margin: 0; font-size: 14px; font-weight: 800; }
 .vcrm .ai-box p { margin: 0; }
-.vcrm .ai-result { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.vcrm .ai-result { display: grid; gap: 8px; }
+.vcrm .ai-box > * + .ai-result { padding-top: 8px; border-top: 1px solid var(--rule); } /* a rule only under something, never a stray line on top */
 .vcrm .conf { font-weight: 700; text-transform: capitalize; }
 .vcrm .conf.low { color: var(--warn); }
 .vcrm .update-box { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface-2); }
@@ -466,7 +467,7 @@ html, body, #root { height: 100%; margin: 0; }
 @keyframes fx-rise { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
 /* New content inside a step fades in while the step eases to its new height (useSmoothHeight). */
-.vcrm.fx .step-body > :not(h2) { animation: fx-in var(--fx-t4) var(--fx-in) backwards; }
+.vcrm.fx .step-body > :not(h2):not(.step-title) { animation: fx-in var(--fx-t4) var(--fx-in) backwards; }
 /* Notices above the results fade in. */
 .vcrm.fx .results > .callout { animation: fx-in var(--fx-t4) var(--fx-in) backwards; }
 @keyframes fx-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -514,3 +515,76 @@ html, body, #root { height: 100%; margin: 0; }
   /* The moving parts of loading go; the text beside them stays. */
   .vcrm .fx-spin, .vcrm .fx-working, .vcrm .fx-skel::after { display: none; }
 }
+
+/* Help and AI made visible (DEC-094, mockup M09 direction B with the tour from C). */
+.vcrm .brandbar .help-btn.on-bar, .vcrm .ai-chip.on-bar { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .38); color: #ffffff; }
+.vcrm .brandbar .help-btn.on-bar:hover:not(:disabled), .vcrm .ai-chip.on-bar:hover { background: rgb(255 255 255 / .24); border-color: rgb(255 255 255 / .6); }
+.vcrm .ai-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); font: 600 12.5px/1 var(--ui); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.vcrm .ai-chip:hover { border-color: var(--edge); }
+.vcrm .ai-chip.none, .vcrm .ai-chip.checking { color: var(--ink-2); }
+.vcrm .ai-chip .ai-ok { color: var(--add-ink); font-weight: 800; }
+.vcrm .ai-chip .ai-bad { color: var(--warn); font-weight: 800; }
+.vcrm .ai-chip.on-bar .ai-ok, .vcrm .ai-chip.on-bar .ai-bad { color: #ffffff; }
+.vcrm .ai-chip.on-bar.none, .vcrm .ai-chip.on-bar.checking { color: #e6ecf6; }
+
+/* Info marks and tooltips (shown after a short pause; Escape hides them, WCAG 1.4.13) */
+.vcrm .info-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid currentColor; background: none; color: var(--accent-ink); font: 800 11px/1 var(--ui); vertical-align: middle; flex: none; }
+.vcrm .info-mark:hover { background: var(--select); }
+.vcrm .tip-wrap { position: relative; display: inline-flex; vertical-align: middle; }
+.vcrm .tip { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 50; width: max-content; max-width: 280px; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--canvas); font: 500 12.5px/1.4 var(--ui); text-align: left; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 110ms ease, visibility 110ms; }
+.vcrm .tip-wrap:hover > .tip, .vcrm .tip-wrap:focus-within > .tip { opacity: 1; visibility: visible; transition-delay: 300ms; }
+.vcrm .tip-wrap.tip-hidden > .tip { opacity: 0; visibility: hidden; transition: none; }
+.vcrm .step-title { display: flex; align-items: center; gap: 8px; }
+.vcrm .step-title h2 { margin: 0; }
+
+/* The guide: a side panel over the page's right edge, like ADO's own panels. Raised because it sits over the page. */
+.vcrm .guide { position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(420px, 100vw); display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border-left: 1px solid var(--rule); box-shadow: -8px 0 24px rgb(0 0 0 / .14); }
+.vcrm .guide-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.vcrm .guide-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 800; }
+.vcrm .guide-body { flex: 1; overflow: auto; padding: 4px 18px 18px; display: grid; align-content: start; }
+.vcrm .topic { border-bottom: 1px solid var(--rule); }
+.vcrm .topic > summary { padding: 11px 0; font-weight: 700; }
+.vcrm .topic-body { padding: 0 0 12px; font-size: 13.5px; display: grid; gap: 8px; }
+.vcrm .topic-body p { margin: 0; }
+.vcrm .help-dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; margin: 0; align-items: baseline; }
+.vcrm .help-dl dd { margin: 0; }
+.vcrm .guide-body > .btn { margin-top: 14px; justify-self: start; }
+
+/* The first-visit tour: a ring around the part it explains, the rest dimmed; the page stays usable. */
+.vcrm .tour { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.vcrm .tour-ring { position: fixed; border-radius: var(--r); box-shadow: 0 0 0 3px var(--focus), 0 0 0 9999px rgb(0 0 0 / .32); }
+.vcrm .tour-card { position: fixed; pointer-events: auto; width: 360px; max-width: calc(100vw - 24px); display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--r); background: var(--surface); color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 12px 32px rgb(0 0 0 / .25); }
+.vcrm .tour-card h2 { margin: 0; font-size: 15px; font-weight: 800; }
+.vcrm .tour-card p { margin: 0; font-size: 13.5px; }
+.vcrm .tour-card .spacer { flex: 1; }
+
+/* AI on the setup page */
+.vcrm .ai-before { padding: 8px 12px; border-radius: var(--r-sm); background: var(--tfs-tint); color: var(--ink); }
+.vcrm .link-btn { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-ink); font-weight: 700; text-decoration: underline; }
+.vcrm .ai-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vcrm .ai-stages li { display: flex; gap: 8px; align-items: baseline; color: var(--ink-2); }
+.vcrm .ai-stages li.done > span { color: var(--add-ink); font-weight: 800; }
+.vcrm .ai-stages li.now { color: var(--ink); }
+.vcrm .ai-busy { display: grid; gap: 10px; }
+.vcrm .src-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.vcrm .src-tag.ai { background: var(--tfs-side); color: var(--accent-ink); }
+.vcrm .pairs th .tip-wrap { margin-left: 4px; }
+.vcrm .counts-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.vcrm .filters > .tip-wrap { align-self: center; }
+/* Status filters start at the page edge: anchor their tips to the left of the button, not centred past the edge. */
+.vcrm .seg .tip { left: 0; transform: none; }
+
+/* Inside ADO (DEC-094): ADO's blue for actions, focus, selection and the TFS side, ADO's font, flat panels. Text blue is
+   ADO's darker #005a9e so it stays AA on white and on the pale blue. The Elbit colours stay on the mark. */
+.vcrm.in-ado {
+  --ui: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --canvas: #ffffff; --surface: #ffffff;
+  --brand: #0078d4; --brand-strong: #106ebe; --on-brand: #ffffff;
+  --accent-ink: #005a9e; --focus: #0078d4; --orphan: #005a9e; --tfs-accent: #005a9e;
+  --select: #deecf9; --t-orphan: #deecf9; --tfs-side: #deecf9; --tfs-tint: #eff6fc;
+  --shadow: none; --r: 4px; --r-sm: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vcrm.in-ado { --canvas: #1e1e1e; --surface: #252526; --brand: #0078d4; --brand-strong: #2b88d8; --accent-ink: #6cb8f6; --focus: #6cb8f6; --orphan: #6cb8f6; --tfs-accent: #6cb8f6; --select: #0f2c47; --t-orphan: #0f2c47; --tfs-side: #0f2c47; --tfs-tint: #14202c; }
+}
+:root[data-theme="dark"] .vcrm.in-ado { --canvas: #1e1e1e; --surface: #252526; --brand: #0078d4; --brand-strong: #2b88d8; --accent-ink: #6cb8f6; --focus: #6cb8f6; --orphan: #6cb8f6; --tfs-accent: #6cb8f6; --select: #0f2c47; --t-orphan: #0f2c47; --tfs-side: #0f2c47; --tfs-tint: #14202c; }

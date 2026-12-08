@@ -359,6 +359,30 @@ export function revisionText(row: Pick<ViewRow, 'rev' | 'changedDate'>): string 
 }
 
 export const STATUS_LABEL: Record<ViewStatus, string> = { matches: 'Matches', differs: 'Differs', customer: 'Customer only', tfs: 'TFS only', exception: 'Exception' };
+/** What each status means, in one line (tooltips and the guide, DEC-094). */
+export const STATUS_TIP: Record<ViewStatus, string> = {
+  matches: 'On both sides, every compared field the same.',
+  differs: 'On both sides, at least one field different.',
+  customer: 'In the customer file, with no work item for its Customer ID.',
+  tfs: 'A work item in the query whose Customer ID is not in the file.',
+  exception: 'Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.',
+};
+
+/** One sentence that adds the table's rows up by side (DEC-094: the counts explained). */
+export function countsSentence(rows: ViewRow[]): string {
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  const both = rows.filter((r) => r.row !== undefined && r.workItem !== undefined).length;
+  const custSide = rows.filter((r) => r.row !== undefined && r.workItem === undefined);
+  const tfsSide = rows.filter((r) => r.row === undefined && r.workItem !== undefined);
+  const other = rows.length - both - custSide.length - tfsSide.length;
+  const split = (side: ViewRow[], only: ViewStatus) => {
+    const n = side.filter((r) => r.status === only).length;
+    return n === side.length ? '' : ` (${fmt(n)} ${STATUS_LABEL[only]}, ${fmt(side.length - n)} ${side.length - n === 1 ? 'exception' : 'exceptions'})`;
+  };
+  const parts = [`${fmt(both)} on both sides`, `${fmt(custSide.length)} only in the customer file${split(custSide, 'customer')}`, `${fmt(tfsSide.length)} only in TFS${split(tfsSide, 'tfs')}`];
+  if (other) parts.push(`${fmt(other)} not matched to either side`);
+  return `${fmt(rows.length)} ${rows.length === 1 ? 'row' : 'rows'}: ${parts.join(', ')}.`;
+}
 export type Filter = 'all' | ViewStatus;
 export const FILTERS: Filter[] = ['all', 'differs', 'customer', 'tfs', 'exception', 'matches'];
 

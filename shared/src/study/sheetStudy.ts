@@ -54,12 +54,21 @@ export function columnStats(grid: SheetGrid): ColumnStats[] {
   });
 }
 
+/**
+ * The sheet rows the study sends (DEC-083): the title rows, the header row and the sample rows under it, never more
+ * than STUDY_TOP_ROWS from the top. The page names them, so people see exactly what AI got.
+ */
+export function studySentRows(grid: SheetGrid): { first: number; last: number } {
+  const headerAt = suggestHeaderRow(grid) ?? grid.firstRow + 4;
+  const count = Math.min(STUDY_TOP_ROWS, headerAt - grid.firstRow + 1 + STUDY_SAMPLE_ROWS, grid.rows.length);
+  return { first: grid.firstRow, last: grid.firstRow + count - 1 };
+}
+
 /** The chat messages for the study: instructions, the query's fields, the top rows and the statistics. */
 export function studyMessages(grid: SheetGrid, fields: StudyField[], idFieldName: string): { role: 'system' | 'user'; content: string }[] {
   // Title rows, the header row and the sample rows under it; the model confirms or corrects the header row.
-  const headerAt = suggestHeaderRow(grid) ?? grid.firstRow + 4;
-  const count = Math.min(STUDY_TOP_ROWS, headerAt - grid.firstRow + 1 + STUDY_SAMPLE_ROWS);
-  const top = grid.rows.slice(0, count).map((row, i) => ({
+  const sent = studySentRows(grid);
+  const top = grid.rows.slice(0, sent.last - sent.first + 1).map((row, i) => ({
     row: grid.firstRow + i,
     cells: row.map((v) => (v.length > STUDY_CELL_CHARS ? `${v.slice(0, STUDY_CELL_CHARS)}…` : v)),
   }));

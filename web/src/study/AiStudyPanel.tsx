@@ -2,14 +2,15 @@
 // up, a file whose layout has no saved match is read by the default model as
 // soon as it is chosen; the answer is checked against the whole sheet, then
 // applied as the starting point the user confirms ("Undo" puts the earlier
-// choices back). Without AI set up, it offers "Set up AI".
+// choices back). Without AI set up, it offers "Set up AI". What AI is doing and what it was sent are said on the
+// page (DEC-094): the reading's stages while it runs, then the exact rows sent.
 import { useEffect, useRef, useState } from 'react';
-import type { SheetGrid, StudyField } from '@vcrm-sync/shared';
+import { studySentRows, type SheetGrid, type StudyField } from '@vcrm-sync/shared';
 import { runStudy, type StudyResult } from './aiStudy';
 import type { AiSettings } from './aiSettings';
 import { Spinner } from '../fx/busy';
 
-export function AiStudyPanel({ relayUrl, available, settings, auto, grid, fields, idField, onApply, onSetUp }: {
+export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onSetUp }: {
   relayUrl: string;
   /** The relay has AI (an Open WebUI address). */
   available: boolean;
@@ -18,10 +19,14 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, fields
   /** Read the layout as soon as this panel shows (a new layout with no saved match). */
   auto: boolean;
   grid: SheetGrid;
+  /** The sheet's name, to say which rows were sent. */
+  sheet: string;
   fields: StudyField[];
   idField: string;
   /** Applies the result; returns how to undo it. */
   onApply: (r: StudyResult) => () => void;
+  /** Told when a reading starts and ends (the header's AI button says so). */
+  onReading?: (reading: boolean) => void;
   onSetUp: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
@@ -31,6 +36,9 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, fields
   const undo = useRef<(() => void) | null>(null);
   const abort = useRef<AbortController | null>(null);
   const label = (f: string) => fields.find((x) => x.referenceName === f)?.name ?? f;
+  const sent = studySentRows(grid);
+  useEffect(() => onReading?.(busy !== null), [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onReading?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (busy === null) return;
@@ -80,20 +88,31 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, fields
   return (
     <section className="ai-box" aria-label="AI layout reading">
       {busy !== null ? (
-        <p className="ai-line ai-busy" role="status">
-          <Spinner size={12} /> AI is reading the layout with <b>{settings.model}</b>… {elapsed} s{' '}
-          <button type="button" className="btn small" onClick={() => abort.current?.abort()}>Cancel</button>
-        </p>
+        <div className="ai-busy" role="status">
+          <ol className="ai-stages">
+            <li className="done"><span aria-hidden="true">✓</span> Read the sheet: {grid.rows.length} rows</li>
+            <li className="now"><Spinner size={12} /><span>Sent rows {sent.first} to {sent.last} to <b>{settings.model}</b>; waiting for its answer · {elapsed} s</span></li>
+            <li><span aria-hidden="true">○</span> Check the answer against all {grid.rows.length} rows</li>
+          </ol>
+          <div className="inline">
+            <button type="button" className="btn small" onClick={() => abort.current?.abort()}>Cancel</button>
+            <span className="note">Usually 10 to 60 s, depending on the model. You can pair the columns below meanwhile.</span>
+          </div>
+        </div>
       ) : result ? (
         <div className="ai-result" role="status" id="ai-result">
           {result.headerRow !== undefined ? (
             <p>
-              {undo.current ? 'AI read the layout' : 'Undone: AI had suggested'} with <b>{result.model}</b> in {result.seconds} s: header row {result.headerRow}
+              {undo.current ? 'AI read the layout' : 'Undone: AI had suggested'} with <b>{result.model}</b> in {result.seconds < 1 ? 'under 1 s' : `${result.seconds} s`}, checked against all {grid.rows.length} rows: header row {result.headerRow}
               {result.idColumn ? `, Customer ID in "${result.idColumn}"` : ''}, {pairs} column pair{pairs === 1 ? '' : 's'}. {undo.current ? 'Check them below before you compare.' : ''}
             </p>
           ) : (
             <p className="warn-text">AI's reading did not hold against the whole sheet, so nothing was changed. Pair the columns below yourself.</p>
           )}
+          <details className="ai-sent">
+            <summary>What AI was sent</summary>
+            <p className="note">Rows {sent.first} to {sent.last} of sheet {sheet} (cells longer than 120 characters cut short), the number of filled and distinct cells per column, and the names of the query's fields. Sent to {result.model} with your Open WebUI key. Nothing else from the file left this browser.</p>
+          </details>
           {result.pairs.length > 0 && (
             <details>
               <summary>What AI suggested, and why</summary>
