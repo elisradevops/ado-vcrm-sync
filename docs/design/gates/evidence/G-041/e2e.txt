@@ -1,0 +1,224 @@
+PASS R-39/R-25 axe setup, empty: 0 violations
+PASS A query that does not exist gets a plain cause and fix: The query was not found in this project. Check the path, ID or link, and that the query is in this project. (404 TF401243)
+PASS An empty file is refused with a plain message: empty.xlsx is empty. Choose the customer's VCRM file.
+PASS A Windows-1255 CSV is read as Hebrew and says so: Customer fileAn Excel workbook or CSV from the customer, read in this browser.Change the customer fileCSVhebrew.csv · 2 rows on sheet Sheet1File details Read as Hebrew text (Windows-1255).SheetSheet1
+PASS The query can be given as a link copied from the browser
+PASS Unpaired customer columns explain that only the query's columns can be paired
+PASS Setup names query columns no customer column is paired with
+PASS Query read: work items and the Customer ID field: VCRM Falcon · 28 work items · matched on Customer ID
+PASS Header row suggested under the title banner
+PASS Customer ID column suggested
+PASS Column pairs suggested by name; Requirement left for the PM: {"Title":"System.Title","Verification Method":"Custom.VerificationMethod","Test Phase":"Custom.TestPhase","Verification Level":"Custom.Level","Requirement":""}
+PASS Values card lists the codes that need a pair, with row counts: A · 8 rows, I · 7 rows, D · 6 rows, T · 5 rows, Sim · 1 row, QT · 28 rows, ATP · 11 rows
+PASS R-39/R-25 axe setup, filled: 0 violations
+PASS Every Customer ID shows its intended status in the ledger: 30 checked (22 rows on first screen)
+PASS Tab counts: matches,differs,customer,tfs,exception
+PASS Run note for the work item without a Customer ID (DEC-048)
+PASS The run note names that work item on screen (task 7)
+PASS Inspector shows the word diff for a changed description
+PASS Inspector shows the revision the comparison read
+PASS Inspector explains values equal through a value pair
+PASS The page stays put; the ledger scrolls inside its panel and the inspector fits the window: {"pageScroll":0,"ledgerScrolls":true,"inspFits":true,"firstRowTop":353}
+PASS Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039): vcrm-comparison-falcon-rev-c-2026-12-08.xlsx: Summary, Differences, One side only, Exceptions
+PASS R-39/R-25 axe ledger light: 0 violations
+PASS Test Phase is diffed after the dictionary: only the lost value is marked: Acceptance (ATP)
+PASS Hidden row is compared and marked (DEC-049)
+PASS The exception names the field, not its reference name
+PASS Pairing a value from the inspector compares again: FAL-4.1 now matches (task 9): exceptions 3, matches 17
+PASS Arrows and j/k move between rows: FAL-2.2 -> FAL-2.3 -> FAL-2.2
+PASS Enter focuses the inspector heading
+PASS Escape returns to the row
+PASS / focuses search
+PASS Filter Differs shows only Differs rows
+PASS Filter by changed field; the export holds only the rows shown and names the filter: FAL-2.3 / FAL-2.3
+PASS Compare saves the setup for the ADO project (DEC-081, DEC-082)
+PASS The inspector offers the update with the value TFS will get
+PASS R-39/R-25 axe confirmation dialog: 0 violations
+PASS Escape cancels the update; nothing is written
+PASS Cancelling the update confirmation returns focus to the button that opened it
+PASS Update all writes four and refuses the one changed after the comparison, per item: 4 work items updated, 1 not updated. TFS was read again, so the results show them as they are now.51017 FAL-2.4: not updated, it changed in 
+PASS TFS got TFS values (HTML, dictionary, ";") and a history note naming the file: Qualification;Acceptance | Updated by VCRM Sync from the customer file falcon-rev-c.xlsx (compared 2026-12-08 10:38). Fields: Description.
+PASS R-39/R-25 axe update results: 0 violations
+PASS After the update TFS is read again by itself: updated items match, the refused one still differs and keeps "Not updated": FAL-2.1 Matches, FAL-2.4 Differs, tag 1
+PASS Change setup reopens the setup with its choices kept
+PASS No console or page errors (light flow): none
+PASS A save over someone else's newer save is refused, not overwritten
+PASS "Save mine anyway" saves over it knowingly
+PASS A new session offers the saved setup first: Continue or Start fresh, the steps after the choice (DEC-096)
+PASS Continue names what it brings back
+PASS Saved column pairs and value pairs are applied to the file: {"req":"System.Description","t":"Test","qt":"Qualification"}
+PASS After URL and token, the projects the token can see are offered
+PASS R-39/R-25 axe project step: 0 violations
+PASS The project's Customer ID field is found before any query is read
+PASS The picker lists the project's queries, deep folders included, with their type: Shared Queries / Probe / DeepVCRMTree | Shared QueriesVCRM FalconFlat list
+PASS R-39/R-25 axe query picker open: 0 violations
+PASS Choosing a query reads it at once and marks the Customer ID among its columns
+PASS A reload goes straight back to the last project, signed in
+PASS The token is not stored readable
+PASS An expired sign-in lands on sign-in with the reason, the URL filled in
+PASS Switching the project opens a fresh workspace without signing in again
+PASS The switched project is the one remembered
+PASS The account menu opens from the header
+PASS Sign out removes the saved sign-in
+PASS After sign out, a reload asks to sign in
+PASS Sign-in fields show what to type
+PASS Remember me is offered, on by default
+PASS Turning it off says the sign-in is for this tab only
+PASS With Remember me off, the header says so and nothing is stored
+PASS With Remember me off, a reload asks to sign in again
+PASS Graph Explorer is one click away, in a new tab
+PASS An expired token is caught before it is used
+PASS A pasted token shows who it is for and until when
+PASS R-39/R-25 axe SharePoint source: 0 violations
+PASS The latest version is read from the link and named with who changed it: Customer fileAn Excel workbook or CSV from the customer, read in this browser.Change the customer fileXLSXfalcon-rev-c.xlsx · 33 rows on sheet VCRM, 29 requirement rows below the header · from SharePo
+PASS The file can be opened in SharePoint
+PASS The token goes only in X-Graph-Token, cleaned of "Bearer": ["/sp/resolve","/sp/download"]
+PASS A SharePoint file compares like an upload
+PASS The link (never the token) is saved with the setup
+PASS Back in setup, the token is still there for this tab
+PASS A token refused by Microsoft says to copy a new one
+PASS No console or page errors (SharePoint)
+PASS Next time Continue names the SharePoint link it brings back
+PASS Next time the saved link is filled in, and the token is not
+PASS Calm: the page opens with what you get and one next step
+PASS Calm: a read query becomes one summary line with Change
+PASS Calm: after the query and file, about half of the old page (26 controls, 2.2 screens): {"controls":13,"screens":1.3}
+PASS Calm: what was worked out is one sentence; only the unpaired column is asked
+PASS Calm: the bar names that question
+PASS R-39/R-25 axe calm setup with questions: 0 violations
+PASS Calm: likely value pairs are offered, not applied
+PASS Calm: then only the code with no likely value is asked
+PASS Calm: with nothing left to decide, Compare is the one primary action
+PASS Calm: with the suggestions accepted, no row is an exception for a value without a pair
+PASS No console or page errors (calm setup)
+PASS Calm: a returning user is offered the last setup first
+PASS Calm: Continue reads that query at once
+PASS R-39/R-25 axe dictionary drawer: 0 violations
+PASS The dictionary lists the saved pairs by field, with their use in the file
+PASS A code already paired is refused, whatever its case
+PASS The drawer counts the unsaved changes
+PASS Closing the drawer returns focus to its button
+PASS Reopened, the drawer still has the unsaved changes
+PASS Save writes the dictionary into the project's setup at once: {"Custom.VerificationMethod":{"A":"Analysis","I":"Inspection","D":"Demonstration","T":"Analysis","Sim":"Test","Insp.":"Inspection"},"Custom.TestPhase":{"ATP":"Acceptance"}}
+PASS Escape closes the drawer and focus returns to its button
+PASS The Values step says where pairs are saved
+PASS No console or page errors (dictionary)
+PASS After a reload the saved dictionary is back
+PASS The first sign-in asks to set up AI
+PASS Open WebUI is one click away, from the relay's address, in a new tab
+PASS R-39/R-25 axe Set up AI: 0 violations
+PASS A rejected Open WebUI key gets a plain message
+PASS The AI chip at the top names the model in use (DEC-094)
+PASS The key is stored encrypted in this browser, never as text
+PASS A new layout is read by AI on its own; what fails the checks is listed and not used (wrong ID column, invented field, a field used twice): AI read the layout with fixture-bad in under 1 s, checked against all 33 rows: header row 3, 1 column pair. Check them below before you compare.What AI was sent
+PASS AI settings say the key works and name the model
+PASS While AI reads, its stages say what was sent and to which model, with Cancel (DEC-094):  Read the sheet: 33 rowsSent rows 1 to 13 to fixture-good; waiting for its answer · 0 s○ Check the answer against all 33 rows
+PASS R-39/R-25 axe setup with AI suggestions: 0 violations
+PASS The result says it was checked against the whole sheet
+PASS "What AI was sent" names the rows, the sheet and the model
+PASS Pairs made by AI are marked AI in "Paired by", with the reason on hover
+PASS Code suggestions say they come from matching rules, not AI
+PASS A good answer is applied as the starting point: header row, ID column and the Requirement pair
+PASS Undo puts the earlier choices back
+PASS Only the header rows and 10 sample rows are sent, never the whole file (DEC-083): 13 rows, last row 13
+PASS No console or page errors (AI): Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 401 (Unauthorized)
+PASS After a reload the stored key is used: no setup question
+PASS A rotated key is caught when the workspace opens, with a way to paste a new one
+PASS Remove the key clears it from this browser
+PASS The first visit starts a short tour, on the TFS query: 1 of 5 · The TFS query
+PASS R-39/R-25 axe tour: 0 violations
+PASS The tour shows where AI is set up
+PASS Escape ends the tour, and it is remembered
+PASS After a reload the tour does not come back
+PASS The AI chip says when AI is not set up
+PASS Before a file, the page says what AI would do, with a way to set it up
+PASS The AI chip opens AI settings
+PASS Help opens the guide for this screen, on its first topic
+PASS R-39/R-25 axe setup guide: 0 violations
+PASS Escape closes the guide and focus returns to Help
+PASS An info mark opens its own topic
+PASS A tooltip shows on keyboard focus and Escape hides it (WCAG 1.4.13)
+PASS A line under the summary says how the counts add up
+PASS No "Setup saved" toast: the summary says it once
+PASS Each status filter explains itself in a tooltip
+PASS On the results, Help opens the results guide
+PASS R-39/R-25 axe results guide: 0 violations
+PASS Inside ADO: ADO's font and flat panels: {"font":"\"Segoe UI\", -apple-system, \"system-ui\", system-ui, sans-serif","shadow":"none"}
+PASS R-39/R-25 axe results inside ADO (approximation) light: 0 violations
+PASS R-39/R-25 axe results inside ADO (approximation) dark: 0 violations
+PASS No console or page errors (help)
+PASS R-03 no page overflow dark 1440: 0px
+PASS R-39/R-25 axe ledger dark: 0 violations
+PASS R-03 no page overflow light 1024: 0px
+PASS R-03 no page overflow dark 1024: 0px
+PASS Below 1,024 px: inspector stacks, no page overflow: {"inspBelow":true,"overflow":0}
+PASS Trail before the first comparison: Setup is current, Results is not offered
+PASS Trail on the results: Results is current, Setup is the way back
+PASS Standalone: the address says where you are
+PASS Browser Back goes from the results to the setup, inside the app
+PASS Browser Forward returns to the results
+PASS New comparison says what it keeps: the query, the column pairs and the dictionary: New comparison Kept from the last one: the query VCRM Falcon, 5 column pairs and the dictionary (6 value pairs). Choose the customer file to compare. Keep the current results
+PASS New comparison asks for the next file and names the last one; the old results are not offered as current
+PASS R-39/R-25 axe new comparison: 0 violations
+PASS "Keep the current results" returns to them as they were
+PASS After a setup change: "Back to the earlier results", out of date in the trail, Compare primary
+PASS Out-of-date results name what changed, with Compare again
+PASS Out of date: Compare again is the one primary action; Export stays; Update in TFS is off
+PASS Out of date: the details panel does not update TFS either
+PASS R-39/R-25 axe results out of date: 0 violations
+PASS Icons stand out 3:1 (results out of date, 62 icons)
+PASS Compare again clears the mark; Test Phase is no longer compared
+PASS Another file clears the results: no way back to them, Results not offered
+PASS No console or page errors (navigation)
+PASS Closing or reloading with results on screen asks first
+PASS Switching project with results asks first; "Stay" has focus
+PASS R-39/R-25 axe switch project: 0 violations
+PASS Escape stays: the project and the results are kept
+PASS "Switch project" opens the other project
+PASS R-39/R-25 axe returning user light: 0 violations
+PASS Icons stand out 3:1 (returning user, light, 7 icons)
+PASS Start fresh: nothing prefilled, the saved setup kept, the dictionary still applies
+PASS R-39/R-25 axe returning user dark: 0 violations
+PASS Icons stand out 3:1 (returning user, dark, 7 icons)
+PASS Icons stand out 3:1 (setup, empty, standalone, light, 11 icons)
+PASS Every icon is decorative or named (setup, empty, standalone, light): 0 unnamed
+PASS Icons stand out 3:1 (setup, filled, standalone, light, 35 icons)
+PASS Every icon is decorative or named (setup, filled, standalone, light): 0 unnamed
+PASS Icons stand out 3:1 (results with details, standalone, light, 62 icons)
+PASS Every icon is decorative or named (results with details, standalone, light): 0 unnamed
+PASS No console or page errors (icons, standalone, light)
+PASS Icons stand out 3:1 (setup, empty, ado, light, 11 icons)
+PASS Every icon is decorative or named (setup, empty, ado, light): 0 unnamed
+PASS Icons stand out 3:1 (setup, filled, ado, light, 35 icons)
+PASS Every icon is decorative or named (setup, filled, ado, light): 0 unnamed
+PASS Icons stand out 3:1 (results with details, ado, light, 62 icons)
+PASS Every icon is decorative or named (results with details, ado, light): 0 unnamed
+PASS R-39/R-25 axe results with icons inside ADO (approximation) light: 0 violations
+PASS No console or page errors (icons, ado, light)
+PASS Icons stand out 3:1 (setup, empty, standalone, dark, 11 icons)
+PASS Every icon is decorative or named (setup, empty, standalone, dark): 0 unnamed
+PASS Icons stand out 3:1 (setup, filled, standalone, dark, 35 icons)
+PASS Every icon is decorative or named (setup, filled, standalone, dark): 0 unnamed
+PASS Icons stand out 3:1 (results with details, standalone, dark, 62 icons)
+PASS Every icon is decorative or named (results with details, standalone, dark): 0 unnamed
+PASS No console or page errors (icons, standalone, dark)
+PASS Icons stand out 3:1 (setup, empty, ado, dark, 11 icons)
+PASS Every icon is decorative or named (setup, empty, ado, dark): 0 unnamed
+PASS Icons stand out 3:1 (setup, filled, ado, dark, 35 icons)
+PASS Every icon is decorative or named (setup, filled, ado, dark): 0 unnamed
+PASS Icons stand out 3:1 (results with details, ado, dark, 62 icons)
+PASS Every icon is decorative or named (results with details, ado, dark): 0 unnamed
+PASS R-39/R-25 axe results with icons inside ADO (approximation) dark: 0 violations
+PASS No console or page errors (icons, ado, dark)
+PASS A step not started shows its number: 1,2
+PASS AI is shown reading the sheet, no sparkles (R-04)
+PASS Each step has its own icon
+PASS A done step shows Fluent's filled checkmark
+PASS Five statuses, five different shapes in the filters (a status reads without colour)
+PASS The pressed filter's shape is filled
+PASS Pills and legend carry the shapes
+PASS Icon-only controls (DEC-095) are only copy, open in TFS and close, each named, its tooltip in the same words: [{"name":"Copy the Customer ID","tip":"Copy the Customer ID","text":""},{"name":"Open work item 51014 in TFS","tip":"Open work item 51014 in TFS","text":""},{"name":"Close the details","tip":"Close the details","text":""}]
+PASS Open in TFS links to the work item
+PASS Copy puts the Customer ID on the clipboard
+PASS An icon-only control shows its tooltip on keyboard focus
+PASS Close empties the details and returns focus to the row

@@ -1,0 +1,71 @@
+// The last comparison, kept for this tab (DEC-096, owner 2026-12-08: "keep results on reload"). Sealed with AES-GCM
+// under a key that cannot be read out of this browser, in sessionStorage: it lasts for the tab and is gone when the
+// tab closes. The customer file itself is not kept, so restored results can be read and exported, not written to TFS.
+import { indexedDbKeyStoreFor, seal, unseal, type KeyStore } from '../session/sessionStore';
+import type { RunView } from './model';
+import type { SetupSig } from './navState';
+
+export interface StoredResults {
+  version: 1;
+  view: RunView;
+  /** ISO time of the comparison. */
+  comparedAt: string;
+  comparedWith: SetupSig;
+  fileName: string;
+  sheetName: string;
+  queryPath: string;
+  queryRef: string;
+}
+
+const PREFIX = 'vcrm-sync:results:';
+
+export function createResultStore(scope: string, keys: KeyStore = indexedDbKeyStoreFor('results-key'), storage: Storage = window.sessionStorage) {
+  const key = PREFIX + scope;
+  const drop = () => {
+    try {
+      storage.removeItem(key);
+    } catch {
+      /* storage blocked: nothing was kept */
+    }
+  };
+  return {
+    /** False when it could not be kept (storage full or blocked); nothing half-written is left behind. */
+    async save(r: StoredResults): Promise<boolean> {
+      try {
+        storage.setItem(key, JSON.stringify(await seal(keys, JSON.stringify(r))));
+        return true;
+      } catch {
+        drop();
+        return false;
+      }
+    },
+    /** Null when nothing is kept, or it cannot be opened (another key, damaged): then it is removed. */
+    async load(): Promise<StoredResults | null> {
+      let raw: string | null = null;
+      try {
+        raw = storage.getItem(key);
+      } catch {
+        return null;
+      }
+      if (!raw) return null;
+      try {
+        const r = JSON.parse(await unseal(keys, JSON.parse(raw))) as StoredResults;
+        if (r?.version === 1 && Array.isArray(r.view?.rows)) return r;
+      } catch {
+        /* falls through: removed below */
+      }
+      drop();
+      return null;
+    },
+    clear: drop,
+  };
+}
+
+/** Every kept comparison in this tab: on sign-out and when switching project. */
+export function clearAllResults(storage: Storage = window.sessionStorage) {
+  try {
+    for (const k of Object.keys(storage)) if (k.startsWith(PREFIX)) storage.removeItem(k);
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+}

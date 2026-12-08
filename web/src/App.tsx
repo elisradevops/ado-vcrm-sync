@@ -1,7 +1,7 @@
 // Chooses the mode: inside Azure DevOps (SDK token, direct calls) or
 // standalone (sign-in screen, calls forwarded by the relay). The workspace is
 // the default view; the platform probe stays reachable at #probe.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandMark } from './brand/BrandMark';
 import { useAiControls } from './study/aiContext';
 import { AiChip } from './study/AiChip';
@@ -16,6 +16,8 @@ import { connectStandalone, type ProjectRef } from './standaloneConnect';
 import { canRemember, createSessionStore, SESSION_DAYS } from './session/sessionStore';
 import { AdoHttpError, type AdoRest } from './probe/adoRest';
 import { useTheme, type ThemeChoice } from './workspace/hostTheme';
+import { Icon } from './icons/Icon';
+import { clearAllResults } from './workspace/resultStore';
 
 const wantsProbe = () => location.hash === '#probe';
 
@@ -32,8 +34,13 @@ export default function App() {
   const [resuming, setResuming] = useState(true);
   const [resume, setResume] = useState<{ base: Omit<StandaloneSession, 'project'>; userName?: string; projects: ProjectRef[] } | null>(null);
   const [notice, setNotice] = useState('');
+  // Switching project clears the workspace: with results on screen, ask first (DEC-096).
+  const hasResults = useRef(false);
+  const onResultsChange = useCallback((has: boolean) => { hasResults.current = has; }, []);
+  const [switchTo, setSwitchTo] = useState<string | null>(null);
   function signOut(message = '') {
     void sessions?.clear();
+    clearAllResults(); // the last comparison kept for this tab (DEC-096)
     setSession(null);
     setResume(null);
     setNotice(message);
@@ -124,6 +131,14 @@ export default function App() {
       />
     );
   }
+  const current = session;
+  function switchProject(project: string) {
+    setSwitchTo(null);
+    hasResults.current = false;
+    clearAllResults(); // the results of the project left behind are cleared, as the question said
+    setSession({ ...current, s: { ...current.s, project } });
+    sessions?.rememberProject(current.s.collectionUri, project);
+  }
   const who = session.userName ?? 'Signed in';
   const initials = who.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).filter((c) => /\p{L}/u.test(c)).slice(0, 2).join('').toUpperCase() || '?';
   const bar = (
@@ -133,7 +148,7 @@ export default function App() {
       <span className="org" title={session.s.collectionUri}>{session.s.collectionUri.replace(/^https?:\/\//, '')}</span>
       <label className="proj" htmlFor="project-choice">
         <span className="sr">Project</span>
-        <select id="project-choice" value={session.s.project} onChange={(e) => { setSession({ ...session, s: { ...session.s, project: e.target.value } }); sessions?.rememberProject(session.s.collectionUri, e.target.value); }}>
+        <select id="project-choice" value={session.s.project} onChange={(e) => (hasResults.current ? setSwitchTo(e.target.value) : switchProject(e.target.value))}>
           {session.projects.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
         </select>
       </label>
@@ -160,7 +175,12 @@ export default function App() {
     </header>
   );
   // A new project starts a fresh workspace: its own saved setup, query and results.
-  return <WorkspaceApp key={session.s.project} ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} />;
+  return (
+    <>
+      <WorkspaceApp key={session.s.project} ado={ado} project={session.s.project} relayUrl={session.s.relayUrl} standaloneBar={bar} onResultsChange={onResultsChange} />
+      {switchTo && <ConfirmSwitch from={session.s.project} to={switchTo} onStay={() => setSwitchTo(null)} onSwitch={() => switchProject(switchTo)} />}
+    </>
+  );
 }
 
 /** "AI settings" in the account menu (DEC-090), when the relay has AI. The menu is rendered inside the workspace, which opens the dialog. */
@@ -171,5 +191,30 @@ function AiSettingsItem() {
     <button type="button" className="btn small" onClick={() => { document.getElementById('account-menu')?.hidePopover(); ai.openSettings(); }}>
       AI settings
     </button>
+  );
+}
+
+/** Before switching project with results on screen (DEC-096, M11): the safe choice has focus; Escape stays. */
+function ConfirmSwitch({ from, to, onStay, onSwitch }: { from: string; to: string; onStay: () => void; onSwitch: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      if (d?.open) d.close();
+      document.getElementById('project-choice')?.focus();
+    };
+  }, []);
+  return (
+    <div className="vcrm">
+      <dialog ref={ref} className="confirm-dialog" aria-labelledby="switch-title" id="switch-dialog" onCancel={(e) => { e.preventDefault(); onStay(); }}>
+        <h2 id="switch-title">Switch to {to}?</h2>
+        <p>The results for {from} are cleared. The setup of {from} is saved, so Continue brings it back next time.</p>
+        <div className="confirm-actions">
+          <button type="button" className="btn" autoFocus onClick={onStay}>Stay in {from}</button>
+          <button type="button" className="btn primary" onClick={onSwitch}><Icon name="arrow_swap" />Switch project</button>
+        </div>
+      </dialog>
+    </div>
   );
 }

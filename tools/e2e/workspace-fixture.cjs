@@ -25,7 +25,8 @@ const OPEN_DETAILS = () => new MutationObserver(() => document.querySelectorAll(
 // The first visit shows the tour (DEC-094); every section but the help one starts as a returning user.
 const TOUR_SEEN = () => { try { localStorage.setItem('vcrm-sync:tour-seen', '1'); } catch { /* the app treats this as seen */ } };
 
-async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open', tour = 'seen' } = {}) {
+// `start`: with a saved setup the steps wait for Continue or Start fresh (DEC-096); most sections start fresh and fill the setup.
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open', tour = 'seen', start = 'fresh' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
   if (details === 'open') await ctx.addInitScript(OPEN_DETAILS);
   if (tour === 'seen') await ctx.addInitScript(TOUR_SEEN);
@@ -43,9 +44,18 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai
   await p.getByRole('combobox', { name: 'Project' }).fill('Falc');
   await p.getByRole('option', { name: 'Falcon' }).click();
   await p.getByRole('button', { name: 'Open project' }).click();
-  await p.waitForSelector('#query-ref');
+  await p.waitForSelector('#query-ref, .choose');
   if (ai === 'later') await aiLater(p);
+  if (start === 'fresh') await chooseFresh(p);
+  else await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
   return p;
+}
+
+/** With a saved setup, choose "Start fresh" (DEC-096), so the section fills the setup itself. */
+async function chooseFresh(p) {
+  await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
+  if (await p.locator('#pickup-fresh').count()) await p.locator('#pickup-fresh').click();
+  await p.waitForSelector('#query-ref');
 }
 
 // The relay has AI, so the first sign-in asks to set it up (DEC-090); most sections answer "Not now".
@@ -281,10 +291,11 @@ const axe = async (p, label) => {
   await p.context().close();
 
   // A new session loads the saved setup: query, column pairs and value pairs come back without choosing them again.
-  const n2 = await setUp(browser);
-  await n2.waitForSelector('.pickup');
-  ok('A new session loads the saved setup and offers it first', (await n2.locator('.pickup').textContent()).includes('Last setup in Falcon: VCRM Falcon') && (await n2.inputValue('#query-ref')) === 'Shared Queries/VCRM Falcon');
-  await n2.getByRole('button', { name: 'Read the query' }).click();
+  const n2 = await setUp(browser, { start: 'ask' });
+  await n2.waitForSelector('.choose');
+  ok('A new session offers the saved setup first: Continue or Start fresh, the steps after the choice (DEC-096)', (await n2.locator('#pickup-continue').textContent()).includes('Continue with VCRM Falcon') && (await n2.locator('#pickup-continue').textContent()).includes('Last setup in Falcon') && (await n2.locator('#pickup-fresh').count()) === 1 && (await n2.locator('.step').count()) === 0);
+  ok('Continue names what it brings back', /The query.*column pair.*Dictionary, \d+ pair/.test(await n2.locator('#pickup-continue').textContent()));
+  await n2.locator('#pickup-continue').click();
   await n2.waitForSelector('#id-field');
   await n2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
   await n2.waitForSelector('#header-row');
@@ -309,8 +320,9 @@ const axe = async (p, label) => {
   await sp.getByRole('combobox', { name: 'Project' }).fill('Falc');
   await sp.getByRole('option', { name: 'Falcon' }).click();
   await sp.getByRole('button', { name: 'Open project' }).click();
-  await sp.waitForSelector('#query-ref');
+  await sp.waitForSelector('#query-ref, .choose');
   await aiLater(sp);
+  await chooseFresh(sp);
   // As in DocGen: the project's fields are checked and its queries offered in a searchable list.
   await sp.waitForFunction(() => /Customer ID field in Falcon/.test(document.getElementById('project-fields')?.textContent ?? ''));
   ok('The project\'s Customer ID field is found before any query is read', (await sp.locator('#project-fields').textContent()).includes('Customer ID field in Falcon: Customer ID (Custom.CustomerID).'));
@@ -341,8 +353,9 @@ const axe = async (p, label) => {
   await sp.getByRole('combobox', { name: 'Project' }).fill('Falc');
   await sp.getByRole('option', { name: 'Falcon' }).click();
   await sp.getByRole('button', { name: 'Open project' }).click();
-  await sp.waitForSelector('#query-ref');
+  await sp.waitForSelector('#query-ref, .choose');
   await aiLater(sp);
+  await chooseFresh(sp);
   await sp.fill('#query-ref', 'typed in Falcon');
   await sp.selectOption('#project-choice', 'Empty example');
   await sp.waitForFunction(() => document.querySelector('#query-ref')?.value === '');
@@ -377,8 +390,9 @@ const axe = async (p, label) => {
   await rm.getByRole('combobox', { name: 'Project' }).fill('Falc');
   await rm.getByRole('option', { name: 'Falcon' }).click();
   await rm.getByRole('button', { name: 'Open project' }).click();
-  await rm.waitForSelector('#query-ref');
+  await rm.waitForSelector('#query-ref, .choose');
   await aiLater(rm);
+  await chooseFresh(rm);
   ok('With Remember me off, the header says so and nothing is stored', (await rm.locator('.brandbar .signed').textContent()) === 'Signed in for this tab' && (await rm.evaluate(() => localStorage.getItem('vcrm-sync:session'))) === null);
   await rm.reload();
   await rm.getByLabel('Personal access token').waitFor({ timeout: 10000 }).catch(() => undefined);
@@ -434,7 +448,10 @@ const axe = async (p, label) => {
   spp.errors = spp.errors.filter((e) => !e.includes('401') && !e.includes('404')); // the deliberate 401 above; 404 is "no saved setup yet" after the reset
   ok('No console or page errors (SharePoint)', spp.errors.length === 0, spp.errors.join(' | '));
   await spp.context().close();
-  const spq = await setUp(browser);
+  const spq = await setUp(browser, { start: 'ask' });
+  await spq.waitForSelector('#pickup-continue');
+  ok('Next time Continue names the SharePoint link it brings back', (await spq.locator('#pickup-continue').textContent()).includes('The SharePoint link'));
+  await spq.locator('#pickup-continue').click();
   await spq.locator('#sp-link').waitFor({ timeout: 10000 }).catch(() => undefined);
   ok('Next time the saved link is filled in, and the token is not', (await spq.inputValue('#sp-link')) === spLink && (await spq.inputValue('#sp-token')) === '');
   await spq.context().close();
@@ -475,10 +492,10 @@ const axe = async (p, label) => {
   cs.errors = cs.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
   ok('No console or page errors (calm setup)', cs.errors.length === 0, cs.errors.join(' | '));
   await cs.context().close();
-  const back = await setUp(browser, { details: 'as-is' });
-  await back.locator('.pickup').waitFor({ timeout: 8000 }).catch(() => undefined);
-  ok('Calm: a returning user is offered the last setup first', (await back.locator('.pickup').count()) === 1 && (await back.locator('.pickup').textContent()).includes('VCRM Falcon'));
-  await back.locator('.pickup').getByRole('button').click();
+  const back = await setUp(browser, { details: 'as-is', start: 'ask' });
+  await back.locator('.choose').waitFor({ timeout: 8000 }).catch(() => undefined);
+  ok('Calm: a returning user is offered the last setup first', (await back.locator('.choose').count()) === 1 && (await back.locator('#pickup-continue').textContent()).includes('VCRM Falcon'));
+  await back.locator('#pickup-continue').click();
   await back.waitForSelector('#query-status');
   ok('Calm: Continue reads that query at once', (await back.locator('#query-status').textContent()).includes('VCRM Falcon'));
   await back.context().close();
@@ -677,6 +694,134 @@ const axe = async (p, label) => {
   const st = await n.evaluate(() => { const i = document.getElementById('insp').getBoundingClientRect(); const v = document.getElementById('view').getBoundingClientRect(); return { inspBelow: i.top >= v.bottom - 1, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
   ok('Below 1,024 px: inspector stacks, no page overflow', st.inspBelow && st.overflow <= 0, JSON.stringify(st));
   await n.context().close();
+
+  // Navigation (DEC-096, mockup M11): Setup › Results, a new comparison, out-of-date results, browser Back, leaving.
+  const navSaved = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json(); // put back after: this section leaves Test Phase out
+  const nv = await setUp(browser);
+  await fillSetup(nv);
+  ok('Trail before the first comparison: Setup is current, Results is not offered', (await nv.locator('.trail [aria-current="page"]').textContent()) === 'Setup' && (await nv.locator('.trail button', { hasText: 'Results' }).count()) === 0);
+  await compare(nv);
+  ok('Trail on the results: Results is current, Setup is the way back', (await nv.locator('.trail [aria-current="page"]').textContent()) === 'Results' && (await nv.locator('.trail button', { hasText: 'Setup' }).count()) === 1);
+  ok('Standalone: the address says where you are', (await nv.evaluate(() => location.hash)) === '#results');
+  await nv.goBack();
+  await nv.waitForSelector('#step-query');
+  ok('Browser Back goes from the results to the setup, inside the app', (await nv.evaluate(() => location.hash)) === '#setup' && (await nv.locator('#back-to-results').count()) === 1);
+  await nv.goForward();
+  await nv.waitForSelector('[data-key]');
+  ok('Browser Forward returns to the results', (await nv.evaluate(() => location.hash)) === '#results');
+  await nv.locator('#new-comparison').click();
+  await nv.waitForSelector('#kept');
+  const kept = (await nv.locator('#kept').innerText()).replace(/\s+/g, ' ');
+  ok('New comparison says what it keeps: the query, the column pairs and the dictionary', kept.includes('Kept from the last one') && kept.includes('VCRM Falcon') && /\d+ column pairs?/.test(kept) && kept.includes('dictionary'), kept);
+  ok('New comparison asks for the next file and names the last one; the old results are not offered as current', (await nv.locator('#last-file').innerText()).includes('falcon-rev-c.xlsx') && (await nv.locator('#back-to-results').count()) === 0 && (await nv.locator('#step-file .drop-empty').count()) === 1);
+  await axe(nv, 'new comparison');
+  await nv.getByRole('button', { name: 'Keep the current results' }).click();
+  await nv.waitForSelector('[data-key]');
+  ok('"Keep the current results" returns to them as they were', (await nv.locator('.trail [aria-current="page"]').textContent()) === 'Results' && (await nv.locator('#stale-note').count()) === 0);
+  await nv.getByRole('button', { name: 'Change setup' }).click();
+  await nv.selectOption('[id="pair-Test Phase"]', '');
+  if (await nv.getByRole('button', { name: 'Leave it out' }).count()) await nv.getByRole('button', { name: 'Leave it out' }).first().click(); // the column question, answered
+  ok('The step that changed says so; the others do not', (await nv.locator('#step-read .changed-tag').innerText()).includes('Changed: the column pairs') && (await nv.locator('#step-query .changed-tag, #step-codes .changed-tag').count()) === 0);
+  // The change marks and notes in both themes, standalone and inside ADO (G-042).
+  for (const [scheme, host] of [['light', 'standalone'], ['dark', 'standalone'], ['light', 'ado'], ['dark', 'ado']]) {
+    await nv.emulateMedia({ colorScheme: scheme });
+    await nv.evaluate((ado) => document.querySelectorAll('.vcrm').forEach((v) => v.classList.toggle('in-ado', ado)), host === 'ado');
+    await settle(nv);
+    await axe(nv, `setup with a change mark, ${host} ${scheme}`);
+    const mk = await nv.evaluate(ICON_CONTRAST);
+    ok(`Icons stand out 3:1 (setup with a change mark, ${host}, ${scheme}, ${mk.n} icons)`, mk.bad.length === 0, mk.bad.slice(0, 4).join(' | '));
+    if (scheme === 'dark' && host === 'ado') await nv.screenshot({ path: `${OUT}/nav-change-mark-ado-dark.png` });
+  }
+  await nv.emulateMedia({ colorScheme: 'light' });
+  await nv.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.remove('in-ado')));
+  await settle(nv);
+  await nv.locator('#step-read').screenshot({ path: `${OUT}/nav-change-mark.png` });
+  ok('After a setup change: "Back to the earlier results", out of date in the trail, Compare primary', (await nv.locator('#back-to-results').innerText()).includes('Back to the earlier results') && (await nv.locator('.trail').innerText()).includes('out of date') && (await nv.locator('#compare-bar .btn.primary').innerText()).startsWith('Compare'));
+  await nv.locator('#back-to-results').click();
+  await nv.waitForSelector('#stale-note');
+  ok('Out-of-date results name what changed, with Compare again', (await nv.locator('#stale-note').innerText()).includes('the column pairs changed') && (await nv.locator('#stale-note').getByRole('button', { name: 'Compare again' }).count()) === 1);
+  ok('Out of date: Compare again is the one primary action; Export stays; Update in TFS is off', (await nv.locator('main .btn.primary').allInnerTexts()).map((t) => t.trim()).join('|') === 'Compare again' && await nv.getByRole('button', { name: /Export/ }).isEnabled() && await nv.getByRole('button', { name: 'Compare again to update TFS' }).isDisabled());
+  await nv.locator('[data-key="FAL-2.1"]').click();
+  ok('Out of date: the details panel does not update TFS either, and says why', await nv.locator('.update-box .btn.primary').isDisabled() && (await nv.locator('#update-blocked').innerText()).includes('Compare again first'));
+  await axe(nv, 'results out of date');
+  const navIcons = await nv.evaluate(ICON_CONTRAST);
+  ok(`Icons stand out 3:1 (results out of date, ${navIcons.n} icons)`, navIcons.bad.length === 0, navIcons.bad.slice(0, 4).join(' | '));
+  await nv.screenshot({ path: `${OUT}/nav-results-out-of-date.png` });
+  await nv.locator('#stale-note').getByRole('button', { name: 'Compare again' }).click();
+  await nv.waitForFunction(() => !document.getElementById('stale-note'));
+  await nv.locator('.trail').getByRole('button', { name: 'Setup' }).click();
+  ok('After Compare again no step is marked as changed', (await nv.locator('.changed-tag').count()) === 0);
+  await nv.locator('#back-to-results').click();
+  await nv.waitForSelector('[data-key]');
+  ok('Compare again clears the mark; Test Phase is no longer compared', !(await nv.locator('.trail').innerText()).includes('out of date') && !(await nv.locator('#field-filter').innerText()).includes('Test Phase'));
+  await nv.locator('#new-comparison').click();
+  await nv.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c-moved.xlsx'));
+  await nv.waitForFunction(() => !document.getElementById('kept'));
+  ok('Another file clears the results: no way back to them, Results not offered', (await nv.locator('#back-to-results').count()) === 0 && (await nv.locator('.trail button', { hasText: 'Results' }).count()) === 0);
+  nv.errors = nv.errors.filter((e) => !e.includes('404'));
+  const navAfter = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+  await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...navAfter, columnPairs: navSaved.columnPairs, layouts: navSaved.layouts, valuePairs: navSaved.valuePairs }) });
+  ok('No console or page errors (navigation)', nv.errors.length === 0, nv.errors.slice(0, 3).join(' | '));
+  await nv.context().close();
+  // Leaving with results on screen asks first: closing or reloading, and switching project.
+  const lv = await setUp(browser);
+  await fillSetup(lv);
+  await compare(lv);
+  await lv.reload();
+  await lv.waitForSelector('#restored-note');
+  ok('A reload brings the results back for this tab, saying the file is not kept', (await lv.locator('[data-key]').count()) > 0 && (await lv.evaluate(() => location.hash)) === '#results' && (await lv.locator('#restored-note').innerText()).includes("customer file isn't kept"));
+  ok('Restored results: Export works; TFS is not updated until the file is added again', await lv.getByRole('button', { name: /Export/ }).isEnabled() && await lv.getByRole('button', { name: 'Add the file again to update TFS' }).isDisabled());
+  await lv.locator('[data-key="FAL-2.1"]').click();
+  ok('Restored results: the details panel says why it does not update', (await lv.locator('#update-blocked').innerText()).includes("file isn't kept after a reload"));
+  ok('Restored results are kept sealed: no requirement text in this tab\'s storage', await lv.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('vcrm-sync:results:')).every((k) => !sessionStorage.getItem(k).includes('FAL-2.1'))));
+  await axe(lv, 'results restored after a reload');
+  await lv.emulateMedia({ colorScheme: 'dark' });
+  await settle(lv);
+  await axe(lv, 'results restored after a reload, dark');
+  const rs = await lv.evaluate(ICON_CONTRAST);
+  ok(`Icons stand out 3:1 (restored results with the details reason, dark, ${rs.n} icons)`, rs.bad.length === 0, rs.bad.slice(0, 4).join(' | '));
+  await lv.screenshot({ path: `${OUT}/nav-restored-dark.png` });
+  await lv.emulateMedia({ colorScheme: 'light' });
+  const otherTab = await lv.context().newPage();
+  await otherTab.goto('http://localhost:5175/');
+  await otherTab.waitForSelector('#query-ref, .choose');
+  await otherTab.waitForLoadState('networkidle');
+  ok('Another tab (or the tab closed and opened again) starts without them', (await otherTab.locator('[data-key]').count()) === 0);
+  await otherTab.close();
+  await lv.selectOption('#project-choice', 'Empty example');
+  await lv.waitForSelector('#switch-dialog[open]');
+  ok('Switching project with results asks first; "Stay" has focus', (await lv.evaluate(() => document.activeElement?.textContent)) === 'Stay in Falcon' && (await lv.locator('#switch-title').textContent()) === 'Switch to Empty example?');
+  await axe(lv, 'switch project');
+  await lv.screenshot({ path: `${OUT}/nav-switch-project.png` });
+  await lv.keyboard.press('Escape');
+  await lv.waitForFunction(() => !document.getElementById('switch-dialog'));
+  ok('Escape stays: the project and the results are kept', (await lv.inputValue('#project-choice')) === 'Falcon' && (await lv.locator('[data-key]').count()) > 0);
+  await lv.selectOption('#project-choice', 'Empty example');
+  await lv.getByRole('button', { name: 'Switch project' }).click();
+  await lv.waitForSelector('#query-ref, .choose');
+  ok('"Switch project" opens the other project', (await lv.inputValue('#project-choice')) === 'Empty example' && (await lv.locator('[data-key]').count()) === 0);
+  await lv.selectOption('#project-choice', 'Falcon');
+  await lv.waitForSelector('#query-ref, .choose');
+  await lv.waitForLoadState('networkidle');
+  ok('Back in the first project, its results were cleared as the question said', (await lv.locator('[data-key]').count()) === 0);
+  await lv.context().close();
+  // The returning user's choice, in both themes (axe), and Start fresh.
+  for (const scheme of ['light', 'dark']) {
+    const rc = await setUp(browser, { scheme, start: 'ask' });
+    await rc.waitForSelector('.choose');
+    await axe(rc, `returning user ${scheme}`);
+    const rIcons = await rc.evaluate(ICON_CONTRAST);
+    ok(`Icons stand out 3:1 (returning user, ${scheme}, ${rIcons.n} icons)`, rIcons.n > 0 && rIcons.bad.length === 0, rIcons.bad.slice(0, 4).join(' | '));
+    await rc.screenshot({ path: `${OUT}/nav-returning-user-${scheme}.png` });
+    if (scheme === 'light') {
+      const before = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+      await rc.locator('#pickup-fresh').click();
+      await rc.waitForSelector('#query-ref');
+      const after = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+      ok('Start fresh: nothing prefilled, the saved setup kept, the dictionary still applies', (await rc.inputValue('#query-ref')) === '' && (await rc.locator('#saved-status').textContent()).includes('Starting fresh') && JSON.stringify(after) === JSON.stringify(before));
+    }
+    await rc.context().close();
+  }
 
   // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),
   // in light and dark, standalone and inside ADO, on setup before and after the file and on the results.

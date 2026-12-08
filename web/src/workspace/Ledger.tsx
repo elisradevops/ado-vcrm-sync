@@ -59,7 +59,25 @@ export interface Pairing {
   onAddPair: (field: string, value: string, to: string) => void;
 }
 
-export function Results({ view, report, onChangeSetup, notice, pairing, savedText, updating, workItemUrl }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string; updating?: Updating; workItemUrl?: (id: number) => string }) {
+export function Results({ view, report, onChangeSetup, onNewComparison, onCompareAgain, trail, stale, blocked, notice, pairing, savedText, updating, workItemUrl }: {
+  view: RunView;
+  report: ReportMeta;
+  onChangeSetup: () => void;
+  /** DEC-096: the next customer file, keeping the query, column pairs and dictionary. */
+  onNewComparison?: () => void;
+  onCompareAgain?: () => void;
+  /** "Setup › Results" (DEC-096). */
+  trail?: React.ReactNode;
+  /** DEC-096: the setup changed after this comparison; what changed, in words. */
+  stale?: string;
+  /** Why TFS can't be updated from these results (out of date, or restored after a reload): the button label and the reason. */
+  blocked?: { label: string; reason: string };
+  notice?: React.ReactNode;
+  pairing?: Pairing;
+  savedText?: string;
+  updating?: Updating;
+  workItemUrl?: (id: number) => string;
+}) {
   const { fileName, queryPath } = report;
   const [exportError, setExportError] = useState('');
   const toast = useToast();
@@ -84,7 +102,8 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
   const [picks, setPicks] = useState<Record<string, string[]>>({});
   const [confirm, setConfirm] = useState<UpdateItem[] | null>(null);
   const outcomes = updating?.outcomes ?? NO_OUTCOMES;
-  const busy = !!updating?.progress || !!updating?.comparing;
+  // Out of date or restored (DEC-096): nothing is written to TFS from these results, here or in the details panel (PF-04).
+  const busy = !!updating?.progress || !!updating?.comparing || !!blocked;
   const pickedOf = (r: ViewRow) => picks[r.key] ?? r.writes.map((w) => w.field);
   const itemOf = (r: ViewRow, fields = pickedOf(r)): UpdateItem => ({ key: r.key, workItem: r.workItem!, rev: r.rev!, writes: r.writes.filter((w) => fields.includes(w.field)) });
   const canUpdate = (r: ViewRow) => !!updating && r.writes.length > 0 && r.workItem !== undefined && r.rev !== undefined && !outcomes[r.key];
@@ -154,12 +173,14 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
   return (
     <main className="results">
       <h1 className="sr">Comparison results</h1>
+      {trail}
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
         <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
         <div className="sum-beam"><Beam counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
         <div className="sum-actions">
-          <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>
+          {/* Out of date: Compare again is the one primary action (DEC-091, DEC-096); Export stays (owner, 2026-12-08). */}
+          <button type="button" className={stale ? 'btn' : 'btn primary'} onClick={exportReport} disabled={rows.length === 0}>
             <Icon name="arrow_download" />
             <span className="lbl-long">{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</span>
             <span className="lbl-short">Export</span>
@@ -168,7 +189,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
             // The write is a deliberate step, not the default action (U7): a normal button, always visible.
             <button type="button" className="btn" disabled={!updatable.length || busy} onClick={() => setConfirm(updatable.map((r) => itemOf(r, r.writes.map((w) => w.field))))}>
               <Icon name="arrow_sync" />
-              {updatable.length ? (
+              {blocked ? blocked.label : updatable.length ? (
                 <>
                   <span className="lbl-long">{filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`}</span>
                   <span className="lbl-short">{`Update ${fmt(updatable.length)} in TFS…`}</span>
@@ -176,10 +197,18 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
               ) : 'No Differs left to update'}
             </button>
           )}
+          {onNewComparison && <button type="button" className="btn" id="new-comparison" onClick={onNewComparison}><Icon name="vcrm-file" />New comparison</button>}
           <button type="button" className="btn" onClick={onChangeSetup}><Icon name="edit" />Change setup</button>
         </div>
       </section>
       <p className="counts-line note" id="counts-line">{countsSentence(view.rows)} <Info topic="counts" text="Why the file, query and All counts differ." /></p>
+      {stale && (
+        <p className="callout warn" role="status" id="stale-note">
+          <Icon name="warning" filled size={16} />
+          <span><b>The setup changed after this comparison:</b> {stale}. These results are from {report.comparedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, with the earlier setup.</span>
+          {onCompareAgain && <button type="button" className="btn small primary" onClick={onCompareAgain}><Icon name="arrow_swap" size={16} />Compare again</button>}
+        </p>
+      )}
       {exportError && <p className="callout warn" role="alert"><Icon name="warning" filled size={16} /> <span>{exportError}</span></p>}
       {notice}
       {updating?.progress && (
@@ -239,7 +268,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
           {selected ? (
             <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]} workItemUrl={workItemUrl}
               onClose={() => { const key = selected.key; setSelectedKey(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()); }}
-              update={canUpdate(selected) ? { picked: pickedOf(selected), busy, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
+              update={canUpdate(selected) ? { picked: pickedOf(selected), busy, blocked: blocked?.reason, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
           ) : <p className="note">Select a requirement to see its fields side by side.</p>}
         </aside>
       </div>
@@ -442,7 +471,7 @@ function OutcomeLine({ row, outcome }: { row: ViewRow; outcome: UpdateOutcome })
   return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: {outcome.reason}</span></p>;
 }
 
-function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; onToggle: (field: string) => void; onUpdate: () => void } }) {
+function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
   const toast = useToast();
   const [quick] = useState(quickSuccession); // opened again right away (arrow keys): no entrance, so moving stays crisp
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
@@ -507,6 +536,7 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
             <Icon name="arrow_sync" />
             Update {update.picked.length} field{update.picked.length === 1 ? '' : 's'} in TFS…
           </button>
+          {update.blocked && <p className="note blocked-note" id="update-blocked"><Icon name="info" size={16} /><span>{update.blocked}</span></p>}
         </section>
       )}
       {row.provisional && <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}

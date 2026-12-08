@@ -16,6 +16,9 @@ import type { AdoRest } from '../probe/adoRest';
 import { AdoHttpError, describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
+import { Trail } from './Trail';
+import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
+import { createResultStore } from './resultStore';
 import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView } from './model';
 import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
@@ -62,11 +65,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 
 /** The file's type for its chip: XLSX, XLS, XLSM or CSV. */
 const fileKind = (name: string) => (name.split('.').pop() ?? '').toUpperCase();
 
-function Step({ id, n, icon, state, title, info, action, summary, onChange, children }: {
+function Step({ id, n, icon, state, title, info, changed, action, summary, onChange, children }: {
   id?: string;
   n: number;
   /** The step's own icon before its title (DEC-095). */
   icon: IconName;
+  /** DEC-096: what in this step changed after the last comparison, while its results are out of date. */
+  changed?: string;
   /** An info mark after the title: its guide topic and a one-line tooltip. */
   info?: { topic: string; text: string };
   state: 'done' | 'attention' | 'todo';
@@ -83,7 +88,7 @@ function Step({ id, n, icon, state, title, info, action, summary, onChange, chil
   const body = useRef<HTMLDivElement>(null);
   useSmoothHeight(clip, body);
   // The info mark sits beside the heading, not in it, so the heading's name stays the step's title.
-  const heading = <div className="step-title"><Icon name={icon} className="step-icon" /><h2>{title}</h2>{info && <Info topic={info.topic} text={info.text} />}</div>;
+  const heading = <div className="step-title"><Icon name={icon} className="step-icon" /><h2>{title}</h2>{info && <Info topic={info.topic} text={info.text} />}{changed && <span className="changed-tag"><Icon name="history" size={16} />Changed: {changed}</span>}</div>;
   const head = summary ? (
     <div className="step-head">{heading}<button type="button" className="btn small" onClick={onChange}><Icon name="edit" size={16} />Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
   ) : action ? <div className="step-head">{heading}{action}</div> : heading;
@@ -154,7 +159,14 @@ function useSmoothHeight(clip: React.RefObject<HTMLDivElement | null>, body: Rea
   }, [clip, body]);
 }
 
-type WorkspaceProps = { ado: AdoRest; project: string; standaloneBar?: React.ReactNode; relayUrl?: string };
+type WorkspaceProps = {
+  ado: AdoRest;
+  project: string;
+  standaloneBar?: React.ReactNode;
+  relayUrl?: string;
+  /** Whether results are on screen, so the app can ask before switching project (DEC-096). */
+  onResultsChange?: (has: boolean) => void;
+};
 
 /** The workspace, with the toast region of the interaction layer around it. */
 export function WorkspaceApp(props: WorkspaceProps) {
@@ -165,7 +177,7 @@ export function WorkspaceApp(props: WorkspaceProps) {
   );
 }
 
-function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
+function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceProps) {
   const toast = useToast();
 
   // AI settings (DEC-090): the Open WebUI key and default model, stored encrypted in this browser, checked when the
@@ -252,6 +264,32 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const [view, setView] = useState<RunView | null>(null);
   const [comparedAt, setComparedAt] = useState(() => new Date());
   const [showSetup, setShowSetup] = useState(true);
+  // Navigation (DEC-096): the setup the shown results ran with (results are out of date once it changes); a new
+  // comparison under way (the next customer file, keeping the rest); a returning user who chose to start fresh.
+  const [comparedWith, setComparedWith] = useState<SetupSig | null>(null);
+  const [newRun, setNewRun] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  // The last comparison, kept for this tab so a reload does not lose it (DEC-096). Restored results can be read and
+  // exported; the customer file is not kept, so they are not written to TFS until a new comparison with the file.
+  const resultStore = useMemo(() => (canRemember() ? createResultStore(`${ado.collectionUri}|${ado.project}`) : null), [ado]);
+  const [restored, setRestored] = useState<{ fileName: string; sheetName: string; queryPath: string } | null>(null);
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void resultStore?.load().then((r) => {
+      if (!live || !r) return;
+      setView((v) => v ?? r.view);
+      setComparedAt(new Date(r.comparedAt));
+      setComparedWith(r.comparedWith);
+      setRestored({ fileName: r.fileName, sheetName: r.sheetName, queryPath: r.queryPath });
+      setQueryRef((q) => q || r.queryRef);
+      setKept(true);
+      setShowSetup(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [resultStore]);
 
   const columns = useMemo(() => query.data?.columns ?? [], [query.data]);
   const pairable = columns.filter((c) => c.referenceName !== idField && c.referenceName !== 'System.Id' && c.referenceName !== 'System.WorkItemType');
@@ -398,6 +436,8 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       const sheet = wb.sheets[0];
       const grid = wb.grid(sheet);
       setFile({ name, wb, sheet, grid, sp });
+      if (view) dropResults(); // results belong to the file they compared (DEC-096)
+      setNewRun(false);
       setEditFile(false);
       setLeftOut([]);
       suggest(grid);
@@ -417,6 +457,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   function pickSheet(sheet: string) {
     if (!file) return;
     const grid = file.wb.grid(sheet);
+    if (view && sheet !== file.sheet) dropResults();
     setFile({ ...file, sheet, grid });
     suggest(grid);
   }
@@ -435,6 +476,16 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
   const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => !dictionary[f]?.[v.value]).length, 0);
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
+  /** The setup as it is now, in the parts a comparison depends on (DEC-096). */
+  const setupNow = (dict = dictionary, data = query.data): SetupSig => ({
+    query: data?.retrieval.query.path || queryRef.trim(), idField, headerRow, idColumn,
+    pairs: Object.fromEntries(pairList.map((p) => [p.header, p.field])), dictionary: dict,
+  });
+  // Restored results have no file in memory: they are marked as restored, not as out of date.
+  const changes = view && comparedWith && !restored ? setupChanges(comparedWith, setupNow()) : [];
+  const stale = changes.length > 0;
+  /** The change mark of a step: the parts of the setup it holds that changed after the last comparison (DEC-096). */
+  const changedIn = (parts: SetupPart[]) => listWords(changes.filter((c) => parts.includes(c.part)).map((c) => c.label)) || undefined;
 
   // The calmer setup (DEC-091, mockup M08): finished steps collapse to a summary with Change; what the app worked out
   // is one sentence; only open questions are asked; likely value pairs are offered to accept, never applied by themselves.
@@ -464,7 +515,16 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       for (const c of suggestedCodes) next[c.field] = { ...(next[c.field] ?? {}), [c.code]: c.to! };
       return next;
     });
-  const pickup = !!saved.current && savedInfo.kind === 'loaded' && !query.data && !query.busy && !file;
+  const pickup = !fresh && !view && !!saved.current && savedInfo.kind === 'loaded' && !query.data && !query.busy && !file;
+  /** In a new comparison the file step asks for the next file: the drop shows empty (DEC-096). */
+  const dropFile = newRun ? null : file;
+  /** "Start fresh" (DEC-096): nothing prefilled from the saved setup, which is kept; the project's dictionary still applies. */
+  function startFresh() {
+    setFresh(true);
+    setQueryRef('');
+    setSpLink('');
+    setSource('upload');
+  }
   const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.'
     : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
     : columnQuestions.length ? `Next: pair the ${columnQuestions[0].header} column, or leave it out.`
@@ -542,8 +602,17 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
     const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName) });
     const v = toView(out, mapped.customer, tfs, specs, Object.fromEntries(cols.map((c) => [c.referenceName, c.name])));
     const note = notComparedNote(columnsNotCompared(cols, pairList.map((p) => p.field), idField));
-    setView(note ? { ...v, runNotes: [...v.runNotes, note] } : v);
-    setComparedAt(new Date());
+    const shown = note ? { ...v, runNotes: [...v.runNotes, note] } : v;
+    const ranWith = setupNow(dict, data);
+    const at = new Date();
+    setView(shown);
+    setComparedWith(ranWith);
+    setNewRun(false);
+    setRestored(null);
+    setComparedAt(at);
+    if (resultStore && file) {
+      void resultStore.save({ version: 1, view: shown, comparedAt: at.toISOString(), comparedWith: ranWith, fileName: file.name, sheetName: file.sheet, queryPath: data.retrieval.query.path, queryRef: queryRef.trim() || data.retrieval.query.path }).then(setKept);
+    }
     setShowSetup(false);
     setSaveNote(null);
     if (!keepUpdateRun) {
@@ -551,6 +620,34 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       setLastRun(null);
     }
     void saveSetup(false, dict);
+  }
+
+  /** Another file or sheet: the results compared the earlier one, so they go (DEC-096). */
+  function dropResults() {
+    setView(null);
+    setComparedWith(null);
+    setRestored(null);
+    resultStore?.clear();
+    setKept(false);
+    setOutcomes({});
+    setLastRun(null);
+  }
+  /** "New comparison" (DEC-096): the next customer file, keeping the query, column pairs and dictionary. */
+  /** Restored results: the setup reads the query again, since only the results were kept. */
+  function openSetup() {
+    if (restored && !query.data && !query.busy && queryRef.trim()) void readQuery();
+    setShowSetup(true);
+  }
+  function newComparison() {
+    openSetup();
+    setNewRun(true);
+    setEditFile(true);
+    setShowSetup(true);
+  }
+  function keepResults() {
+    setNewRun(false);
+    setEditFile(false);
+    setShowSetup(false);
   }
 
   // Updating TFS (DEC-084, DEC-085): one item at a time, each outcome shown as it lands.
@@ -631,31 +728,57 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
 
   const setup = (
     <main className="steps">
+      <Trail at="setup" results={!view ? 'none' : stale ? 'stale' : 'current'} onSetup={() => undefined} onResults={() => setShowSetup(false)} />
       <header className="steps-head">
         <h1>Compare a customer VCRM with TFS</h1>
         <p>See what matches, what changed, and what is only on one side. TFS changes only if you choose to update it.</p>
         {/* One line kept for the saved-setup status, so the steps do not jump when it arrives or goes. */}
         <div className="head-status">
-          {(savedInfo.kind === 'error' || (savedInfo.kind === 'loaded' && !pickup)) && !storeOff && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{savedInfo.text}</p>}
+          {(savedInfo.kind === 'error' || (savedInfo.kind === 'loaded' && !pickup)) && !storeOff && <p className={savedInfo.kind === 'error' ? 'warn-text' : 'muted'} role="status" id="saved-status">{fresh && savedInfo.kind === 'loaded' ? `Starting fresh. The dictionary of ${ado.project} still applies; the saved setup is kept.` : savedInfo.text}</p>}
           {savedShown && <p className="muted" role="status" id="saved-loading"><Spinner size={12} /> Loading the saved setup for {ado.project}…</p>}
           {storeOff && <p className="muted" role="status" id="saved-status">{STORE_OFF_TEXT} (or this is Azure DevOps Services). Your choices last for this session.</p>}
         </div>
       </header>
-      {/* A returning user: the last setup first (DEC-091). */}
-      {pickup && saved.current && (
-        <section className="pickup" aria-labelledby="pickup-title">
+      {/* A returning user: two clear starts, the steps once one is chosen (DEC-091, DEC-096; M11 variant B). */}
+      {pickup && saved.current && (() => {
+        const s = saved.current.setup;
+        const name = s.queryRef.split('/').pop();
+        const colPairs = Object.values(s.columnPairs).filter(Boolean).length;
+        const valuePairs = Object.values(s.valuePairs).reduce((n, m) => n + Object.keys(m).length, 0);
+        return (
+          <section className="choose" aria-labelledby="choose-title">
+            <h2 id="choose-title">How do you want to start?</h2>
+            <div className="options">
+              <button type="button" className="option primary-option" id="pickup-continue" onClick={() => { if (s.sourceLink && relayUrl) setSource('sharepoint'); void readQuery(s.queryRef); }}>
+                <span className="opt-title"><Icon name="history" />Continue with {name}</span>
+                <span className="muted">Last setup in {ado.project}, saved {formatDateTime(s.savedAt)}.</span>
+                <span className="keeps"><Icon name="text_bullet_list_tree" size={16} />The query <Icon name="column-pair" size={16} />{plural(colPairs, 'column pair')} <Icon name="book_letter" size={16} />Dictionary, {plural(valuePairs, 'pair')}{s.sourceLink && relayUrl ? <><Icon name="cloud" size={16} />The SharePoint link</> : null}</span>
+                <span className="note">Then add the new customer file.</span>
+              </button>
+              <button type="button" className="option" id="pickup-fresh" onClick={startFresh}>
+                <span className="opt-title"><Icon name="vcrm-file" />Start fresh</span>
+                <span className="muted">Choose any query and file.</span>
+                <span className="note">The dictionary of {ado.project} still applies. The saved setup is kept.</span>
+              </button>
+            </div>
+          </section>
+        );
+      })()}
+      {/* After "New comparison" (DEC-096): what is kept, said once, and the way back. */}
+      {newRun && view && (
+        <section className="kept" aria-labelledby="kept-title" id="kept">
           <div>
-            <h2 id="pickup-title">Pick up where you left off</h2>
-            <p className="muted">Last setup in {ado.project}: <b>{saved.current.setup.queryRef.split('/').pop()}</b>{saved.current.setup.sourceLink && relayUrl ? ' with the customer file from SharePoint' : ''}, saved {formatDateTime(saved.current.setup.savedAt)}.</p>
+            <h2 id="kept-title"><Icon name="vcrm-file" />New comparison</h2>
+            {restored ? (
+              <p>Kept from the last one: the query <b>{query.data?.retrieval.query.name ?? queryRef}</b> and the <b>dictionary</b>. The column pairs come back from the saved setup when the file's layout matches. Choose the customer file to compare.</p>
+            ) : <p>Kept from the last one: the query <b>{query.data?.retrieval.query.name ?? queryRef}</b>, <b>{plural(pairList.length, 'column pair')}</b> and the <b>dictionary</b> ({plural(Object.values(dictionary).reduce((n, m) => n + Object.keys(m).length, 0), 'value pair')}). Choose the customer file to compare.</p>}
           </div>
-          <button type="button" className="btn primary" onClick={() => { const s = saved.current!.setup; if (s.sourceLink && relayUrl) setSource('sharepoint'); void readQuery(s.queryRef); }}>
-            Continue with {saved.current.setup.queryRef.split('/').pop()}
-          </button>
+          <button type="button" className="btn" onClick={keepResults}>Keep the current results</button>
         </section>
       )}
       {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
-      <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
-        <Step id="step-query" n={1} icon="text_bullet_list_tree" title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
+      {!pickup && <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
+        <Step id="step-query" changed={changedIn(['query', 'id'])} n={1} icon="text_bullet_list_tree" title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
           summary={query.data && !editQuery && !query.busy ? (
             <>
               <p className="summary-line" role="status" id="query-status">
@@ -721,7 +844,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step id="step-file" n={2} icon="vcrm-file" title="Customer file" info={{ topic: 'file', text: 'An Excel workbook or CSV from the customer, read in this browser.' }} state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
+        <Step id="step-file" n={2} icon="vcrm-file" title="Customer file" info={{ topic: 'file', text: 'An Excel workbook or CSV from the customer, read in this browser.' }} state={file && !newRun ? 'done' : 'todo'} onChange={() => setEditFile(true)}
           summary={file && !editFile && !fileReading ? (
             <>
               <p className="summary-line" role="status" id="file-status">
@@ -769,12 +892,18 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               )}
             </>
           ) : (
-          <label className={`drop${dragOver ? ' over' : ''}${file || fileReading ? '' : ' drop-empty'}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+          <>
+          {newRun && (file?.name ?? restored?.fileName) && (() => {
+            const last = file?.name ?? restored!.fileName;
+            return <p className="was" id="last-file"><span>Last compared:</span><span className="file-chip"><Icon name="document_table" size={16} />{fileKind(last)}</span><span><b>{last}</b>. Choose the next revision.</span></p>;
+          })()}
+          <label className={`drop${dragOver ? ' over' : ''}${dropFile || fileReading ? '' : ' drop-empty'}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
-            {!file && !fileReading && <Icon name="vcrm-file" size={48} className="drop-ic" />}
-            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
-            <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
+            {!dropFile && !fileReading && <Icon name="vcrm-file" size={48} className="drop-ic" />}
+            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : dropFile && file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
+            <span>{dropFile && file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
+          </>
           )}
           {!file && aiAvailable && (
             aiStatus.state === 'ok' ? (
@@ -798,7 +927,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         </Step>
 
         {file && <>
-        <Step id="step-read" n={3} icon="column-pair" title="How we read the file" info={{ topic: 'ai', text: 'Which row holds the headers, which column is the Customer ID, and which column is which TFS field.' }} state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
+        <Step id="step-read" changed={changedIn(['header', 'pairs', 'id'])} n={3} icon="column-pair" title="How we read the file" info={{ topic: 'ai', text: 'Which row holds the headers, which column is the Customer ID, and which column is which TFS field.' }} state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
           {!file ? (
             <p className="muted">Choose the customer file: its header row, Customer ID column and column pairs are worked out for you.</p>
           ) : (
@@ -889,7 +1018,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step id="step-codes" n={4} icon="book_letter" title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
+        <Step id="step-codes" changed={changedIn(['dictionary'])} n={4} icon="book_letter" title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
           action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}><Icon name="book_letter" size={16} />Dictionary · {plural(dictPairs, 'pair')}</button>}>
           {!mapped || !Object.keys(pending).length ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
@@ -947,51 +1076,93 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
         </>}
-      </ol>
+      </ol>}
       {dictOpen && dictDraft && (
         <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
       )}
-      <div className="actionbar" id="compare-bar">
+      {!pickup && <div className="actionbar" id="compare-bar">
         <span className="ready" role="status">
-          {nextStep ?? (unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.')}
+          {stale && !nextStep ? <><b>The setup changed</b> after the last comparison. Compare again to see results for it.</>
+            : nextStep ?? (unpairedValues ? <><b className="warn-text">{plural(unpairedValues, 'value')} not paired.</b> Rows that use {unpairedValues === 1 ? 'it' : 'them'} will show as exceptions.</> : 'Every value has a TFS value.')}
         </span>
-        {view && <button className="btn" type="button" onClick={() => setShowSetup(false)}>Back to the results</button>}
+        {view && !newRun && <button className="btn" type="button" id="back-to-results" onClick={() => setShowSetup(false)}>{stale ? <><Icon name="history" />Back to the earlier results</> : 'Back to the results'}</button>}
         {/* One primary action at a time: Compare is primary once nothing above is waiting (DEC-091). */}
         <button className={nextStep && ready ? 'btn' : 'btn primary'} type="button" disabled={!ready || comparingNow} onClick={() => void runCompare()}>
           {comparingNow ? <Spinner /> : <Icon name="arrow_swap" />}
           {comparingNow ? 'Comparing…' : ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
         </button>
-      </div>
+      </div>}
     </main>
   );
 
   const helpScreen = showSetup || !view ? 'setup' : 'results';
+
+  // Browser Back between setup and results, standalone only (DEC-096): inside ADO the hash waits for V-014.
+  const page = helpScreen;
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (!standaloneBar) return;
+    const want = `#${page}`;
+    if (location.hash !== want) {
+      if (firstPage.current || !location.hash) history.replaceState(history.state, '', want);
+      else history.pushState(null, '', want);
+    }
+    firstPage.current = false;
+  }, [page, standaloneBar]);
+  useEffect(() => {
+    if (!standaloneBar) return;
+    const onPop = () => setShowSetup(location.hash !== '#results');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [standaloneBar]);
+  // Leaving with results on screen asks first, unless they are kept for this tab (a reload brings them back; DEC-096).
+  useEffect(() => {
+    onResultsChange?.(!!view);
+  }, [view, onResultsChange]);
+  useEffect(() => {
+    if (!view || kept) return;
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [view, kept]);
   const helpControls = { screen: helpScreen, open: setHelpAt, isOpen: helpAt !== null } as const;
 
   const results = view && (
     <Results
             view={view}
             report={{
-              fileName: file?.name ?? '',
-              sheetName: file?.sheet ?? '',
-              queryPath: query.data?.retrieval.query.path ?? '',
+              fileName: file?.name ?? restored?.fileName ?? '',
+              sheetName: file?.sheet ?? restored?.sheetName ?? '',
+              queryPath: query.data?.retrieval.query.path ?? restored?.queryPath ?? '',
               idField: labels[idField] ?? idField,
-              valuePairs: Object.values(dictionary).reduce((n, m) => n + Object.keys(m).length, 0),
+              // The dictionary the results ran with, also when the setup changed since (DEC-096).
+              valuePairs: Object.values(comparedWith?.dictionary ?? dictionary).reduce((n, m) => n + Object.keys(m).length, 0),
               comparedAt,
             }}
-            onChangeSetup={() => setShowSetup(true)}
+            onChangeSetup={openSetup}
+            onNewComparison={newComparison}
+            onCompareAgain={() => void runCompare()}
+            trail={<Trail at="results" results={stale ? 'stale' : 'current'} onSetup={() => setShowSetup(true)} onResults={() => undefined} />}
+            stale={stale ? `${listWords(changes.map((c) => c.label))} changed` : undefined}
+            blocked={stale ? { label: 'Compare again to update TFS', reason: 'Compare again first: these results use the earlier setup.' }
+              : restored ? { label: 'Add the file again to update TFS', reason: "Add the customer file again and compare: the file isn't kept after a reload." } : undefined}
             workItemUrl={(id) => `${ado.collectionUri}${encodeURIComponent(ado.project)}/_workitems/edit/${id}`}
             updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items) => void runUpdate(items), onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
             pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
             savedText={saveNote?.kind === 'ok' ? saveNote.text : saveNote?.kind === 'off' ? 'Setup not saved here' : undefined}
-            notice={
-              saveNote && saveNote.kind !== 'ok' && saveNote.kind !== 'off' && (
+            notice={<>
+              {restored && (
+                <p className="callout info" role="status" id="restored-note">
+                  <Icon name="history" size={16} /> <span>Restored after a reload. The customer file isn't kept: add it again to compare or update TFS.</span>
+                </p>
+              )}
+              {saveNote && saveNote.kind !== 'ok' && saveNote.kind !== 'off' && (
                 <p className="callout warn" role="alert" id="save-note">
                   <Icon name="warning" filled size={16} /> <span>{saveNote.text}</span>
                   {saveNote.kind === 'conflict' && <button type="button" className="btn small" onClick={() => void saveSetup(true)}>Save mine anyway</button>}
                 </p>
-              )
-            }
+              )}
+            </>}
     />
   );
 

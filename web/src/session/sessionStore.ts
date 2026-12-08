@@ -73,7 +73,12 @@ export function indexedDbKeyStoreFor(id: string): KeyStore {
 /** The sign-in's key (DEC-086). */
 export const indexedDbKeyStore: KeyStore = indexedDbKeyStoreFor('session-key');
 
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+// In chunks: spreading a large array into one call throws (a stored comparison can be hundreds of kilobytes).
+const b64 = (bytes: Uint8Array) => {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+};
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** Text sealed with AES-GCM under the store's key, which is made on first use. */
