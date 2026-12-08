@@ -9,8 +9,9 @@ export interface ValueMapping {
   /** Allowed TFS values. When given, a customer value must pair to, or already be, one of them. */
   allowedValues?: string[];
   /**
-   * TFS accepts values outside allowedValues (a suggested picklist, F-3).
-   * A value that matches no pair and no list entry is then kept as it is.
+   * TFS itself accepts values outside allowedValues (a suggested picklist, or a multivalue control: F-3). That only
+   * means values already in TFS may lie outside the list. A customer value must still pair to, or be, a listed value
+   * (DEC-098); one that matches neither has no valid mapping and is an exception, whatever this says.
    */
   openValues?: boolean;
 }
@@ -44,7 +45,7 @@ export function mapValue(value: string, mapping: ValueMapping): MappedValue {
   if (mapping.allowedValues) {
     const allowed = mapping.allowedValues.find((a) => comparisonForm(a) === form);
     if (allowed !== undefined) return { original: value, mapped: allowed, rules: compareText(value, allowed).rules };
-    return { original: value, mapped: mapping.openValues ? value : null, rules: [] };
+    return { original: value, mapped: null, rules: [] }; // no valid mapping, open list or not (DEC-098)
   }
   return { original: value, mapped: value, rules: [] };
 }

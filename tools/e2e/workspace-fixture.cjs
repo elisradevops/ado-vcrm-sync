@@ -864,6 +864,42 @@ const axe = async (p, label) => {
     await rc.context().close();
   }
 
+  // DEC-098: a customer value with no valid mapping is an exception in every choice field, Test Phase (a multivalue
+  // control, a suggested list) included; the form's own list and the project's cascade rules are read and applied.
+  {
+    const XLSX = require('xlsx');
+    const wb = XLSX.read(fs.readFileSync(path.join(FIX, 'vcrm/falcon-rev-c.xlsx')));
+    const sh = wb.Sheets.VCRM;
+    sh.E5 = { t: 's', v: 'QT; Burn-in' }; // FAL-1.2: Burn-in has no pair and is not a Test Phase value
+    sh.E8 = { t: 's', v: 'QT; ATP' }; // FAL-1.5, Level Unit: Acceptance, which the cascade below rules out for Unit
+    const file = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    await fetch('http://localhost:8090/_stub/manifest', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ cascades: { 'Custom.Level': { Unit: { 'Custom.TestPhase': ['Qualification'] } } } }) });
+    const st = await setUp(browser);
+    const asked = [];
+    st.on('request', (r) => { if (/\/layout\?|\/properties\?/.test(r.url())) asked.push(new URL(r.url()).pathname.split('/').pop()); });
+    await st.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+    await st.getByRole('button', { name: 'Read the query' }).click();
+    await st.waitForSelector('#id-field');
+    ok('Reading the query also reads the form layout and the project properties (the multivalue control, the cascade rules)', asked.includes('layout') && asked.includes('properties'), JSON.stringify(asked));
+    await st.setInputFiles('#vcrm-file', { name: 'falcon-rev-c-burn-in.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file });
+    await st.waitForSelector('#header-row');
+    ok('Setup asks for a pair for the unknown Test Phase code', await st.locator('[id="val-Custom.TestPhase-Burn-in"]').count().then((n) => n === 1));
+    await compare(st);
+    const reason = (k) => st.locator(`[data-key="${k}"]`).innerText();
+    ok('A Test Phase code with no valid mapping makes its row an Exception (DEC-098)', (await st.locator('[data-key="FAL-1.2"] .pill.exception').count()) === 1 && (await reason('FAL-1.2')).includes('Test Phase'), (await reason('FAL-1.2')).replace(/\s+/g, ' ').slice(0, 200));
+    await st.locator('[data-key="FAL-1.2"]').click();
+    ok('Its details name the code and the field, and offer no update to TFS', (await st.locator('#insp').innerText()).includes('Burn-in has no pair in the dictionary for Test Phase') && (await st.locator('#insp .update-box').count()) === 0);
+    ok('A value a cascade rule rules out for this item is an Exception, naming the cascade', (await st.locator('[data-key="FAL-1.5"] .pill.exception').count()) === 1 && await st.locator('[data-key="FAL-1.5"]').click().then(() => st.locator('#insp').innerText()).then((t) => t.includes('Acceptance is not allowed in Test Phase for this item: a cascade rule')));
+    ok('Values that pair as sets still match: "QT; ATP" against Qualification;Acceptance (FAL-1.3)', (await st.locator('[data-key="FAL-1.3"] .pill.exception').count()) === 0);
+    await axe(st, 'exceptions for unmapped and cascade values');
+    await st.screenshot({ path: `${OUT}/dec098-exceptions.png` });
+    st.errors = st.errors.filter((e) => !e.includes('404'));
+    ok('No console or page errors (DEC-098)', st.errors.length === 0, st.errors.slice(0, 3).join(' | '));
+    await st.context().close();
+    await fetch('http://localhost:8090/_stub/manifest', { method: 'POST', headers: STUB_AUTH, body: 'null' });
+
+  }
+
   // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),
   // in light and dark, standalone and inside ADO, on setup before and after the file and on the results.
   for (const scheme of ['light', 'dark']) for (const host of ['standalone', 'ado']) {

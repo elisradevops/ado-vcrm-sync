@@ -604,7 +604,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     const cols = data.columns;
     const specs = buildFieldSpecs(cols, pairList.map((p) => p.field), dict);
     const tfs = toTfsItems(data.retrieval.items, idField);
-    const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName) });
+    const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName), manifest: data.manifest });
     const v = toView(out, mapped.customer, tfs, specs, Object.fromEntries(cols.map((c) => [c.referenceName, c.name])));
     const note = notComparedNote(columnsNotCompared(cols, pairList.map((p) => p.field), idField));
     const shown = note ? { ...v, runNotes: [...v.runNotes, note] } : v;

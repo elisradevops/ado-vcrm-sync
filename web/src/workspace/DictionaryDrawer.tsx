@@ -103,7 +103,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
           <section key={f.field} className="dict-field" aria-labelledby={`dh-${f.field}`}>
             <h3 id={`dh-${f.field}`} className="dict-fh">
               {f.label}{' '}
-              <span className="muted">{!f.allowed.length ? 'not in the current query: pairs can only be removed' : f.open ? 'suggested list: other values are accepted' : 'TFS accepts only its listed values'}</span>
+              <span className="muted">{!f.allowed.length ? 'not in the current query: pairs can only be removed' : f.open ? 'suggested list: every customer code needs a listed value' : 'TFS accepts only its listed values'}</span>
             </h3>
             {codes.length > 0 && (
               <table className="pairs dict-table">

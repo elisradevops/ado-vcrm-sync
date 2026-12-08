@@ -4,6 +4,7 @@
 import { customerIdKey } from './ids.js';
 import { byRuleNumber, compareMulti, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
 import { compareText, comparisonForm } from './text.js';
+import { allowedValuesFor, cascadedTargetFields, type CascadeManifest } from '../cascade.js';
 
 export type FieldKind = 'text' | 'html' | 'single' | 'multi' | 'number';
 export type FieldRule = MultiRule | 'N-8' | 'N-11';
@@ -56,6 +57,12 @@ export interface RunInput {
    * its responses. When omitted, no field is assumed out of date.
    */
   availableFields?: string[];
+  /**
+   * The project's cascade rules (Elisra.CascadeManifest), as the multivalue control applies them on the form: one
+   * field's value narrows another's allowed values, per item (DEC-098). Each item is checked in its resulting state:
+   * the customer value where the field is compared, else the TFS value.
+   */
+  manifest?: CascadeManifest | null;
 }
 
 export type Status = 'matches' | 'differs' | 'customer' | 'tfs' | 'exception';
@@ -124,6 +131,17 @@ const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
 const items = (n: number) => `${n} work item${n === 1 ? '' : 's'}`;
 
 export function compareRun(input: RunInput): RunOutput {
+  // The allowed values of a choice field for one item: its list, narrowed by any cascade rule (DEC-098).
+  const cascaded = new Set(cascadedTargetFields(input.manifest));
+  const rowAllowed = (spec: FieldSpec, row: CustomerRow, item: TfsItem): string[] | undefined => {
+    if (!spec.allowedValues || !cascaded.has(spec.field)) return spec.allowedValues;
+    return allowedValuesFor(spec.field, spec.allowedValues, input.manifest, (source) => {
+      const src = input.fields.find((f) => f.field === source);
+      const c = row.values[source];
+      if (src && !isEmpty(c)) return src.kind === 'single' ? mapValue(c.trim(), src).mapped ?? c.trim() : c.trim();
+      return item.values[source] ?? '';
+    });
+  };
   const exceptions: RunException[] = [];
   const results: RunResult[] = [];
 
@@ -212,12 +230,14 @@ export function compareRun(input: RunInput): RunOutput {
         exceptions.push({ kind: 'formula-without-value', scope: 'row', ...where, detail: `Row ${row.row}: the cell for ${spec.label ?? spec.field} is a formula with no saved result, so it was not compared. Recalculate and save the file in Excel to compare it.` });
         return { field: spec.field, outcome: 'not-compared' as const, rules: [], customer: c, tfs: t };
       }
-      const f = compareField(spec, c, t);
+      const f = compareField(spec, c, t, rowAllowed(spec, row, item));
       if (f.unpaired.length) {
         rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.label ?? spec.field}.` });
       }
       if (f.notAllowed.length) {
-        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: the dictionary pairs a value with ${f.notAllowed.join(', ')}, which ${spec.label ?? spec.field} does not allow in TFS.` });
+        const narrowed = spec.allowedValues && f.notAllowed.some((v) => spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(v)));
+        const why = narrowed ? ' for this item: a cascade rule narrows it by another field\'s value' : ' in TFS';
+        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: ${f.notAllowed.join(', ')} is not allowed in ${spec.label ?? spec.field}${why}.` });
       }
       if (spec.isTitle && f.outcome === 'differs' && !isEmpty(c) && !isEmpty(t) && !shareWord(c, t)) {
         rowExceptions.push({ kind: 'same-id-different-requirement', scope: 'row', rows: [row.row], tfsIds: [item.id], detail: `Row ${row.row} and work item ${item.id} share Customer ID ${row.id} but their titles have no word in common. Check that they are the same requirement.` });
@@ -245,16 +265,26 @@ interface FieldComparison {
   notAllowed: string[];
 }
 
-function compareField(spec: FieldSpec, c: string, t: string): FieldComparison {
+/**
+ * Every choice field checks the customer's values (DEC-098): each must pair to, or be, an allowed TFS value. A value
+ * with no valid mapping is "not in the dictionary"; one that maps outside the values allowed for this item (a stale
+ * pair, or a cascade rule) is "not allowed". A suggested list or a multivalue control (F-3) only means TFS may already
+ * hold other values: those are compared, never reported.
+ */
+function compareField(spec: FieldSpec, c: string, t: string, allowed: string[] | undefined): FieldComparison {
   if (isEmpty(c) && isEmpty(t)) return { outcome: 'equal', rules: [], unpaired: [], notAllowed: [] };
-  if (isEmpty(c) || isEmpty(t)) return { outcome: 'differs', rules: ['N-8'], unpaired: [], notAllowed: [] };
+  const choice = spec.kind === 'single' || spec.kind === 'multi';
+  const values = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
+  const notAllowed = choice && allowed
+    ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !allowed.some((a) => comparisonForm(a) === comparisonForm(m)))
+    : [];
+  if (isEmpty(c) || isEmpty(t)) {
+    // An empty TFS field is exactly where a customer value would be written, so it is checked too.
+    const unpaired = choice && spec.allowedValues ? values.filter((v) => mapValue(v, spec).mapped === null) : [];
+    return { outcome: unpaired.length ? 'unpaired' : 'differs', rules: unpaired.length ? [] : ['N-8'], unpaired, notAllowed };
+  }
 
-  if (spec.kind === 'single' || spec.kind === 'multi') {
-    const values = spec.kind === 'multi' ? splitMulti(c) : [c.trim()];
-    // A suggested picklist accepts any value, so nothing it holds is "not allowed" (F-3).
-    const notAllowed = spec.allowedValues && !spec.openValues
-      ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(m)))
-      : [];
+  if (choice) {
     if (spec.kind === 'multi') {
       const m = compareMulti(c, t, spec);
       if (m.unpaired.length) return { outcome: 'unpaired', rules: [], unpaired: m.unpaired, notAllowed };

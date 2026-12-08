@@ -1,7 +1,9 @@
 // Reads the TFS side for the workspace: the saved query's items (retrieval
 // with run integrity), each column's field definition, and the allowed
-// values of the requirement work item type. Read-only (DEC-001).
-import { customerIdCandidates, type AdoFieldDefinition } from '@vcrm-sync/shared';
+// values of the requirement work item type, its form's multivalue controls and the project's cascade rules (DEC-098).
+// Read-only (DEC-001).
+import { CASCADE_MANIFEST_PROPERTY, controlsByField, customerIdCandidates, type AdoFieldDefinition, type CascadeManifest, type FormControlInfo, type FormLayout } from '@vcrm-sync/shared';
+import { parseManifest, readProjectProperties } from '../probe/processProbe';
 import { AdoHttpError, adoErrorCode, API, type AdoRest } from '../probe/adoRest';
 import { fieldText, retrieveQuery, type QueryRetrieval } from '../compare/retrieve';
 import type { ColumnInfo } from './model';
@@ -11,6 +13,35 @@ export interface QueryData {
   columns: ColumnInfo[];
   /** Query columns that look like a Customer ID field, best first. */
   idFields: string[];
+  /** The project's cascade rules (Elisra.CascadeManifest), or null when it has none (DEC-098). */
+  manifest: CascadeManifest | null;
+}
+
+/**
+ * The form's controls per field, for the requirement type: which fields use the multivalue control and its own list
+ * of values (DEC-098). Only inherited processes expose the layout; null when it cannot be read (an XML process, or
+ * no permission), and the field kinds then fall back to what the data shows.
+ */
+async function readFormControls(ado: AdoRest, workItemType: string): Promise<Map<string, FormControlInfo> | null> {
+  try {
+    const props = await readProjectProperties(ado, ['System.ProcessTemplateType']);
+    const processId = props.find((p) => p.name === 'System.ProcessTemplateType')?.value;
+    if (typeof processId !== 'string' || !processId) return null;
+    const types = await ado.get<{ value: { name: string; referenceName: string }[] }>(`_apis/work/processes/${processId}/workitemtypes?api-version=${API}`);
+    const ref = types.value.find((w) => w.name.toLowerCase() === workItemType.toLowerCase())?.referenceName;
+    if (!ref) return null;
+    return controlsByField(await ado.get<FormLayout>(`_apis/work/processes/${processId}/workItemTypes/${encodeURIComponent(ref)}/layout?api-version=${API}`));
+  } catch {
+    return null;
+  }
+}
+
+async function readManifest(ado: AdoRest): Promise<CascadeManifest | null> {
+  try {
+    return parseManifest((await readProjectProperties(ado, [CASCADE_MANIFEST_PROPERTY]))[0]?.value);
+  } catch {
+    return null;
+  }
 }
 
 /** The cause and the fix for a failed query read, in plain words; the status and TF code stay for support. */
@@ -55,12 +86,26 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
       // Without allowed values every choice field compares as free text; the comparison still runs.
     }
   }
+  const [controls, manifest] = await Promise.all([wit ? readFormControls(ado, wit) : Promise.resolve(null), readManifest(ado)]);
+  // A picklist the type did not list values for: its items from the list itself (as the probe does).
+  await Promise.all(retrieval.columns.map(async (c, n) => {
+    const id = defs[n]?.picklistId;
+    if (!id || allowed.has(c.referenceName)) return;
+    try {
+      const list = await ado.get<{ items?: string[] }>(`_apis/work/processes/lists/${id}?api-version=${API}`);
+      if (list.items?.length) allowed.set(c.referenceName, list.items);
+    } catch {
+      /* without the list the field compares as free text, as before */
+    }
+  }));
   const columns: ColumnInfo[] = retrieval.columns.map((c, n) => ({
     referenceName: c.referenceName,
     name: c.name,
     def: defs[n],
     allowed: allowed.get(c.referenceName),
+    // Read but not on the form: an ordinary control. Not readable: null, so the data decides (DEC-098).
+    control: controls ? controls.get(c.referenceName) ?? { multiValueControl: false } : null,
     sample: retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean),
   }));
-  return { retrieval, columns, idFields };
+  return { retrieval, columns, idFields, manifest };
 }

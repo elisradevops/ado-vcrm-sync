@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -37,7 +37,7 @@ describe('buildFieldSpecs', () => {
   it('carries the query column\'s name, so messages name the field as the user sees it', () => {
     expect(by('Custom.VerificationMethod').label).toBe(columns.find((c) => c.referenceName === 'Custom.VerificationMethod')!.name);
   });
-  it('a suggested picklist accepts any value (F-3); an enforced one does not', () => {
+  it('a suggested picklist is marked open (F-3: TFS may hold other values); an enforced one is not', () => {
     expect(by('Custom.TestPhase').openValues).toBe(true);
     expect(by('Custom.VerificationMethod').openValues).toBe(false);
   });
@@ -168,3 +168,29 @@ describe('dictionary screen (task 6, DEC-087)', () => {
     expect(rebaseDraft({ R: { F: 'Functional', I: 'Interface', O: 'Operational' } }, kept)).toEqual({ draft: { R: { F: 'Feature', I: 'Interface', O: 'Operational' } }, removed: { R: ['I'] } });
   });
 });
+
+describe('the multivalue control and the write guard (DEC-098)', () => {
+  const methodDef = { referenceName: 'Custom.Method', name: 'Method', type: 'string' as const };
+  const col = (over: Partial<ColumnInfo>): ColumnInfo => ({ referenceName: 'Custom.Method', name: 'Method', def: methodDef, sample: [], ...over });
+  it("a field on the multivalue control takes the control's own Values as its list", () => {
+    const [spec] = buildFieldSpecs([col({ control: { multiValueControl: true, valuesInput: 'Method 1;Method 2;Method 3' } })], ['Custom.Method'], {});
+    expect(spec).toMatchObject({ kind: 'multi', allowedValues: ['Method 1', 'Method 2', 'Method 3'] });
+  });
+  it('a multivalue control with no Values and no picklist has no known list, not an empty one', () => {
+    const [spec] = buildFieldSpecs([col({ control: { multiValueControl: true } })], ['Custom.Method'], {});
+    expect(spec.kind).toBe('multi');
+    expect(spec.allowedValues).toBeUndefined();
+  });
+  it("when the form is readable, an ordinary control wins over the data's guess", () => {
+    const [spec] = buildFieldSpecs([col({ sample: ['A;B'], control: { multiValueControl: false } })], ['Custom.Method'], {});
+    expect(spec.kind).toBe('text');
+  });
+  it('Update never writes a value outside the list, even through a stale dictionary pair', () => {
+    const spec = { field: 'Custom.Method', label: 'Method', kind: 'multi' as const, allowedValues: ['Method 1', 'Method 4'], pairs: { 'Method D': 'Method 4', 'Method G': 'Method 11' }, openValues: true };
+    const view = (customer: string) => [{ field: 'Custom.Method', label: 'Method', mark: 'differs' as const, note: '', html: false, customer, tfs: 'Method 1' }];
+    expect(updateWrites('differs', view('Method 1; Method D'), null, null, [spec], { 'Custom.Method': 'Method 1; Method D' })).toEqual([expect.objectContaining({ value: 'Method 1;Method 4' })]);
+    expect(updateWrites('differs', view('Method G'), null, null, [spec], { 'Custom.Method': 'Method G' })).toEqual([]);
+    expect(updateWrites('differs', view('Method alpha'), null, null, [spec], { 'Custom.Method': 'Method alpha' })).toEqual([]);
+  });
+});
+

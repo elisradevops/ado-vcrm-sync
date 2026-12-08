@@ -70,6 +70,14 @@ const OWUI_KEY = 'stub-owui-key';
 // The key the fake Open WebUI accepts; POST /_stub/owui-key changes it, as a rotation would (DEC-090).
 let owuiKey = OWUI_KEY;
 let lastChat = null;
+// The project's cascade rules (Elisra.CascadeManifest): none by default; POST /_stub/manifest sets them (DEC-098).
+let manifest = null;
+// The form of the requirement type (an inherited process): Test Phase on the DevLabs multivalue control with its own
+// Values, as in production (Phase 0, check 6); the other fields on ordinary controls.
+const LAYOUT = { pages: [{ sections: [{ groups: [{ controls: [
+  { id: 'System.Title' }, { id: 'System.Description' }, { id: 'Custom.CustomerID' }, { id: 'Custom.VerificationMethod' }, { id: 'Custom.Level' },
+  { isContribution: true, contribution: { contributionId: 'ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control', inputs: { FieldName: 'Custom.TestPhase', Values: 'Qualification;Acceptance;Factory acceptance' } } },
+] }] }] }] };
 const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
   { header: 'Title', field: 'System.Title', confidence: 'high', reason: 'Same name as the field.' },
   { header: 'Requirement', field: 'System.Description', confidence: 'medium', reason: 'Long requirement text, like the Description.' },
@@ -126,6 +134,7 @@ http
         for (const i of readable) if (pristine.has(i.id)) i.fields = structuredClone(pristine.get(i.id));
         history.clear();
         owuiKey = OWUI_KEY;
+        manifest = null;
         return send(res, 204, '');
       }
       if (p === '/_stub/owui-key' && req.method === 'POST') {
@@ -158,7 +167,20 @@ http
       }
       if (p === `${C}/_apis/projects`) return send(res, 200, { count: 2, value: [{ id: 'proj-1', name: 'Falcon' }, { id: 'proj-2', name: 'Empty example' }] });
       if (p === `${C}/_apis/projects/Falcon`) return send(res, 200, { id: 'proj-1', name: 'Falcon' });
+      if (p === '/_stub/manifest' && req.method === 'POST') {
+        manifest = JSON.parse(body || 'null');
+        return send(res, 204, '');
+      }
+      // Project properties: the process, and the cascade manifest when one is set (DEC-098).
+      if (p === `${C}/_apis/projects/proj-1/properties`) {
+        const keys = url.searchParams.get('keys')?.split(',');
+        const all = [{ name: 'System.ProcessTemplateType', value: 'proc-falcon' }, ...(manifest ? [{ name: 'Elisra.CascadeManifest', value: JSON.stringify(manifest) }] : [])];
+        return send(res, 200, { count: all.length, value: keys ? all.filter((x) => keys.includes(x.name)) : all });
+      }
       if (p.startsWith(`${C}/_apis/projects/`)) return send(res, 404, { message: 'TF200016: The project does not exist.' });
+      if (p === `${C}/_apis/work/processes/proc-falcon`) return send(res, 200, { name: 'Falcon process', customizationType: 'inherited' });
+      if (p === `${C}/_apis/work/processes/proc-falcon/workitemtypes`) return send(res, 200, { value: [{ name: 'Requirement', referenceName: 'FalconProcess.Requirement' }] });
+      if (p === `${C}/_apis/work/processes/proc-falcon/workItemTypes/FalconProcess.Requirement/layout`) return send(res, 200, LAYOUT);
       // The project's query tree, as ADO returns it with $depth=2: deeper folders come without children.
       if (p === `${C}/Falcon/_apis/wit/queries`) {
         const shared = [

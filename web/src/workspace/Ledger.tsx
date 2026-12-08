@@ -408,7 +408,7 @@ const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== 
 
 function shortReason(row: ViewRow): string {
   const k = row.exceptions[0]?.kind;
-  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : 'Needs a look';
+  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : 'Needs a look';
 }
 
 /** The fields that differ, as chips; for an exception with nothing to list, its reason. */

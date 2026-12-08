@@ -11,6 +11,7 @@ import {
   type AdoFieldDefinition,
   type CustomerRow,
   type FieldSpec,
+  type FormControlInfo,
   type RunException,
   type RunOutput,
   type TfsItem,
@@ -24,6 +25,8 @@ export interface ColumnInfo {
   def: AdoFieldDefinition | null;
   /** Allowed values from the work item type ($expand=allowedValues). */
   allowed?: string[];
+  /** The form's control for the field (DEC-098): the multivalue control and its own values; null when the layout could not be read. */
+  control?: FormControlInfo | null;
   /** Values the field holds in the query's items (data probe for multi-value). */
   sample: string[];
 }
@@ -43,8 +46,10 @@ export function buildFieldSpecs(columns: ColumnInfo[], pairedFields: string[], d
       specs.push({ ...base, kind: 'number' });
       continue;
     }
-    const domain = resolveFieldDomain({ field: def, picklistItems: col?.allowed, control: null, sampleValues: col?.sample });
-    specs.push({ ...base, kind: domain.kind, allowedValues: domain.allowedValues, openValues: domain.allowedValues ? !domain.serverEnforced : undefined });
+    const domain = resolveFieldDomain({ field: def, picklistItems: col?.allowed, control: col?.control ?? null, sampleValues: col?.sample });
+    // An empty list means none is known (e.g. a multivalue control with no Values and no picklist), not "nothing allowed".
+    const allowedValues = domain.allowedValues?.length ? domain.allowedValues : undefined;
+    specs.push({ ...base, kind: domain.kind, allowedValues, openValues: allowedValues ? !domain.serverEnforced : undefined });
   }
   return specs.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)) as FieldSpec);
 }
@@ -186,8 +191,10 @@ export function updateWrites(status: ViewStatus, fields: FieldView[], customerTi
     const raw = rawCustomer[f.field] ?? '';
     const now = (f.html ? plain(f.tfs) : f.tfs) ?? '';
     if (spec.kind === 'single' || spec.kind === 'multi') {
-      const mapped = (spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : []).map((v) => mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues, openValues: spec.openValues }).mapped);
+      const mapped = (spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : []).map((v) => mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues }).mapped);
       if (mapped.some((m) => m === null)) continue;
+      // Second safety net (DEC-098): only values on the field's list reach TFS, whatever the comparison said.
+      if (spec.allowedValues && mapped.some((m) => !spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(m!)))) continue;
       const value = (mapped as string[]).join(';');
       out.push({ field: f.field, label: f.label, now, value, shown: (mapped as string[]).join('; ') });
     } else if (spec.kind === 'html') {
@@ -248,7 +255,7 @@ export function choiceDiff(raw: string, tfsRaw: string, spec: FieldSpec): { left
   const values = (v: string) => (spec.kind === 'multi' ? splitMulti(v) : v.trim() ? [v.trim()] : []);
   const key = (v: string) => comparisonForm(v).toLowerCase();
   const cust = values(raw).map((v) => {
-    const m = mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues, openValues: spec.openValues });
+    const m = mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues });
     const to = m.mapped ?? v;
     return { text: key(to) === key(v) ? v : `${to} (${v})`, key: key(to) };
   });

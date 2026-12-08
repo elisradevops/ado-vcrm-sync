@@ -184,26 +184,74 @@ describe('compareRun: owner decisions 2026-12-06', () => {
   });
 });
 
-describe('compareRun: suggested picklists accept any value (F-3)', () => {
-  const open: RunInput['fields'] = fields.map((f) => (f.field === 'Custom.Method' || f.field === 'Custom.Phase' ? { ...f, openValues: true } : f));
-  it('a value outside the list is compared, not raised as "not in dictionary"', () => {
-    const out = compareRun(input({ fields: open, customer: [cust(4, 'SYS-1', { 'Custom.Phase': 'QT; Burn-in' })], tfs: [item(1, 'SYS-1', { 'Custom.Phase': 'Qualification;Burn-in' })] }));
+describe('compareRun: a customer value with no valid mapping is an exception, in every choice field (DEC-098)', () => {
+  // The owner's example: TFS allows Method 1 to 10; the file has Method 1 to 3 (as in TFS), D to F (paired with 4 to 6)
+  // and Method alpha, which has no valid mapping.
+  const allowedValues = Array.from({ length: 10 }, (_, i) => `Method ${i + 1}`);
+  const pairs = { 'Method D': 'Method 4', 'Method E': 'Method 5', 'Method F': 'Method 6' };
+  const kinds: [string, RunInput['fields'][number]][] = [
+    ['a picklist TFS enforces', { field: 'Custom.Method', kind: 'single', allowedValues, pairs }],
+    ['a suggested picklist (F-3)', { field: 'Custom.Method', kind: 'single', allowedValues, pairs, openValues: true }],
+  ];
+  const multi: RunInput['fields'][number] = { field: 'Custom.Method', kind: 'multi', allowedValues, pairs, openValues: true };
+  const run = (spec: RunInput['fields'][number], c: string, t: string) =>
+    compareRun(input({ fields: [spec], customer: [cust(4, 'SYS-1', { 'Custom.Method': c })], tfs: [item(1, 'SYS-1', { 'Custom.Method': t })] }));
+  for (const [name, spec] of kinds) {
+    it(`${name}: Method 1 to 3 match as they are, D to F through the dictionary`, () => {
+      expect(byKey(run(spec, 'Method 2', 'Method 2'), 'SYS-1').status).toBe('matches');
+      expect(byKey(run(spec, 'Method E', 'Method 5'), 'SYS-1').status).toBe('matches');
+    });
+    it(`${name}: Method alpha is an exception, "no pair in the dictionary"`, () => {
+      const out = run(spec, 'Method alpha', 'Method 2');
+      expect(byKey(out, 'SYS-1').status).toBe('exception');
+      expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-in-dictionary', values: ['Method alpha'] }));
+    });
+  }
+  it('a multi-value field (multivalue control): 1 to 3 and D to F match as sets; Method alpha among them is an exception', () => {
+    expect(byKey(run(multi, 'Method 1; Method 3', 'Method 1;Method 3'), 'SYS-1').status).toBe('matches');
+    expect(byKey(run(multi, 'Method D; Method F', 'Method 4;Method 6'), 'SYS-1').status).toBe('matches');
+    const out = run(multi, 'Method 2; Method alpha', 'Method 2');
+    expect(byKey(out, 'SYS-1').status).toBe('exception');
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-in-dictionary', values: ['Method alpha'] }));
+  });
+  it('also when the TFS field is empty, where the value would be written', () => {
+    const out = run(multi, 'Method alpha', '');
+    expect(byKey(out, 'SYS-1').status).toBe('exception');
+  });
+  it('a pair leading to a value the list does not hold is "not allowed", also for a suggested list', () => {
+    const stale = { ...multi, pairs: { ...pairs, 'Method G': 'Method 11' } };
+    const out = run(stale, 'Method G', 'Method 1');
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['Method 11'] }));
+  });
+  it('F-3 still holds for TFS: a value TFS already has outside the list is compared, never reported', () => {
+    const out = run(multi, 'Method 1', 'Method 1;Legacy method');
     expect(out.exceptions.filter((e) => e.scope === 'row')).toEqual([]);
-    expect(byKey(out, 'SYS-1')).toMatchObject({ status: 'matches' });
-  });
-  it('a different value outside the list is an ordinary difference', () => {
-    const out = compareRun(input({ fields: open, customer: [cust(4, 'SYS-1', { 'Custom.Phase': 'Burn-in' })], tfs: [item(1, 'SYS-1', { 'Custom.Phase': 'Soak' })] }));
     expect(byKey(out, 'SYS-1').status).toBe('differs');
-    expect(byKey(out, 'SYS-1').fields.find((f) => f.field === 'Custom.Phase')!.outcome).toBe('differs');
-  });
-  it('a pair leading outside the list is not "value not allowed", because TFS accepts it', () => {
-    const out = compareRun(input({ fields: open, customer: [cust(4, 'SYS-1', { 'Custom.Method': 'S' })], tfs: [item(1, 'SYS-1', { 'Custom.Method': 'Simulation' })] }));
-    expect(out.exceptions.filter((e) => e.kind === 'value-not-allowed')).toEqual([]);
-    expect(byKey(out, 'SYS-1').status).toBe('matches');
   });
   it('a value matching a list entry by case still uses the list spelling', () => {
-    const out = compareRun(input({ fields: open, customer: [cust(4, 'SYS-1', { 'Custom.Phase': 'acceptance' })], tfs: [item(1, 'SYS-1', { 'Custom.Phase': 'Acceptance' })] }));
-    expect(byKey(out, 'SYS-1').fields.find((f) => f.field === 'Custom.Phase')).toMatchObject({ outcome: 'equal', rules: ['N-1'] });
+    const out = run(multi, 'method 2', 'Method 2');
+    expect(byKey(out, 'SYS-1').fields[0]).toMatchObject({ outcome: 'equal', rules: ['N-1'] });
+  });
+});
+
+describe('compareRun: cascade rules narrow the allowed values per item, as the form does (DEC-098)', () => {
+  const level: RunInput['fields'][number] = { field: 'Custom.Level', kind: 'single', allowedValues: ['System', 'Unit'] };
+  const phase: RunInput['fields'][number] = { field: 'Custom.Phase', kind: 'multi', allowedValues: ['Qualification', 'Acceptance', 'EMC'], openValues: true };
+  const manifest = { cascades: { 'Custom.Level': { Unit: { 'Custom.Phase': ['Qualification'] }, System: { 'Custom.Phase': 'all' as const } } } };
+  const run = (c: Record<string, string>, t: Record<string, string>) =>
+    compareRun(input({ fields: [level, phase], manifest, customer: [cust(4, 'SYS-1', c)], tfs: [item(1, 'SYS-1', t)] }));
+  it('a value the cascade allows for this item is fine', () => {
+    expect(byKey(run({ 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' }, { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' }), 'SYS-1').status).toBe('matches');
+  });
+  it('a value the cascade narrows out for this item is "not allowed", naming the cascade', () => {
+    const out = run({ 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification; EMC' }, { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' });
+    expect(byKey(out, 'SYS-1').status).toBe('exception');
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['EMC'], detail: expect.stringContaining('cascade rule') }));
+  });
+  it("the item's resulting state counts: the customer's Level when it is compared, TFS's otherwise", () => {
+    expect(byKey(run({ 'Custom.Level': 'System', 'Custom.Phase': 'EMC' }, { 'Custom.Level': 'Unit', 'Custom.Phase': 'EMC' }), 'SYS-1').status).not.toBe('exception');
+    const onlyPhase = compareRun(input({ fields: [phase], manifest, customer: [cust(4, 'SYS-1', { 'Custom.Phase': 'EMC' })], tfs: [item(1, 'SYS-1', { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' })] }));
+    expect(byKey(onlyPhase, 'SYS-1').status).toBe('exception');
   });
 });
 
