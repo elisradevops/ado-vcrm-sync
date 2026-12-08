@@ -13,6 +13,8 @@ export interface AdoFieldDefinition {
   isPicklist?: boolean;
   isPicklistSuggested?: boolean;
   picklistId?: string | null;
+  /** ADO's own read-only flag (DEC-100): a write to it would be refused. */
+  readOnly?: boolean;
 }
 
 /** What the form layout tells us about the control bound to this field, if it could be read. */

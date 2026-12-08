@@ -1,5 +1,5 @@
 // Domain marks: the pair mark, field marks and the word diff (DESIGN.md).
-import { plain, STATUS_LABEL, type Mark, type ViewStatus } from './model';
+import { almNote, plain, STATUS_LABEL, type Mark, type ViewStatus } from './model';
 import { wordDiff, type Part } from './wordDiff';
 import { Icon, type IconName } from '../icons/Icon';
 
@@ -50,5 +50,21 @@ export function ValuePair({ customer, tfs, html, differs, parts }: { customer: s
       {side(customer, d?.left, 'del', 'Customer')}
       {side(right, d?.right, 'add', 'TFS')}
     </div>
+  );
+}
+
+/** The red "ALM" chip (DEC-100, mockup M12 B): the stop shape and "ALM"; its note on hover and, for screen readers, in words. */
+export function AlmChip({ why }: { why: string }) {
+  const note = almNote(why);
+  return <span className="alm-chip" title={note}><Icon name="alm-stop" filled size={16} />ALM<span className="sr">: {note}</span></span>;
+}
+
+/** The chip with its note in words beside it: the details, the setup and the Dictionary. */
+export function AlmNote({ why }: { why: string }) {
+  return (
+    <span className="alm-note">
+      <span className="alm-chip" aria-hidden="true"><Icon name="alm-stop" filled size={16} />ALM</span>
+      <span className="alm-text">{almNote(why)}</span>
+    </span>
   );
 }

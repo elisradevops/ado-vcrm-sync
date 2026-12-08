@@ -69,8 +69,8 @@ describe('buildReport on the fixtures', () => {
   const wb = XLSX.read(bytes);
   const rows = (name: string) => XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, defval: '' });
 
-  it('has the four sheets of DEC-039', () => {
-    expect(wb.SheetNames).toEqual(['Summary', 'Differences', 'One side only', 'Exceptions']);
+  it('has the four sheets of DEC-039 and the ALM appendix of DEC-100', () => {
+    expect(wb.SheetNames).toEqual(['Summary', 'Differences', 'One side only', 'Exceptions', 'Values to fix (ALM)']);
   });
   it('Summary: sources, run state and the counts the screen shows', () => {
     const s = rows('Summary');
@@ -119,7 +119,63 @@ describe('buildReport on the fixtures', () => {
     expect(ids('Differences')).toEqual(['FAL-2.3']);
     expect(ids('One side only')).toEqual(['FAL-3.1']);
   });
+  it('Values to fix: the codes with no pair, one line per field and value, with its rows; none for the ALM team here', () => {
+    const v = rows('Values to fix (ALM)');
+    expect(v[0]).toEqual(['Field', 'Customer value', 'Rows', 'Reason', 'Action']);
+    expect(v.slice(1).every((r) => r[3] === 'No pair in the dictionary yet')).toBe(true);
+    expect(v.length).toBeGreaterThan(1);
+    expect(rows('Summary').find((r) => r[0] === 'Values to fix')?.[1]).toBe(`${v.length - 1} (ALM: 0)`);
+  });
   it('names the file after the customer file and the date', () => {
     expect(reportFileName('Falcon VCRM (rev C).xlsx', at)).toBe('vcrm-comparison-Falcon-VCRM-rev-C-2026-12-07.xlsx');
+  });
+});
+
+describe('buildReport: values the ALM team must settle (DEC-100)', () => {
+  const base = fixtureView();
+  const at = new Date(2026, 11, 8, 10, 0);
+  // FAL-2.3's Test Phase differs; make one of its values a stale pair (BI → Burn-in) and add a cascade case.
+  const row = base.rows.find((r) => r.key === 'FAL-2.3')!;
+  const field = row.fields.find((f) => f.label === 'Test Phase')!;
+  const stale = { kind: 'value-not-allowed' as const, scope: 'row' as const, rows: [row.row!], tfsIds: [row.workItem!], field: field.field, values: ['Burn-in'], customerValues: ['BI'], cause: 'not-in-tfs' as const, detail: `Row ${row.row}: Burn-in is not allowed in Test Phase in TFS.` };
+  const cascade = { ...stale, values: ['EMC'], customerValues: ['EMC'], cause: 'cascade' as const, detail: `Row ${row.row}: EMC is not allowed in Test Phase for this item: a cascade rule narrows it by another field's value.` };
+  const view = { ...base, rows: base.rows.map((r) => (r === row ? { ...r, exceptions: [...r.exceptions, stale, cascade] } : r)) };
+  const sheets = buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, undefined, [{ customerId: 'FAL-2.1', workItem: 51006, reason: "TFS's rules refuse the value of Custom.Level. Nothing was written. (400 TF401320)" }]);
+  const bytes = writeXlsx(sheets);
+  const wb = XLSX.read(bytes);
+  const rows = (name: string) => XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, defval: '' });
+
+  it('lists the stale pair and the cascade with their reasons and actions, ALM lines first in the field', () => {
+    const v = rows('Values to fix (ALM)').filter((r) => r[0] === 'Test Phase');
+    expect(v[0]).toEqual(['Test Phase', 'BI', `1: ${row.row}`, "The dictionary pairs it with Burn-in, which TFS's list no longer has", 'Fix the pair in the dictionary, or ALM: add Burn-in to the list']);
+    expect(v[1]).toEqual(['Test Phase', 'EMC', `1: ${row.row}`, 'A cascade rule rules out EMC for these requirements', 'ALM: review the cascade rule']);
+  });
+  it('the rule refusals of the last update follow, under their own heading', () => {
+    const v = rows('Values to fix (ALM)');
+    const at = v.findIndex((r) => r[0] === "Refused by TFS's rules");
+    expect(at).toBeGreaterThan(0);
+    expect(v[at + 2]).toEqual(['FAL-2.1', 51006, '', "TFS's rules refuse the value of Custom.Level. Nothing was written. (400 TF401320)", 'ALM: review the rule, or the value it refuses']);
+  });
+  it('the Summary counts the values to fix, the ALM ones and the refusals', () => {
+    const s = rows('Summary');
+    expect(s.find((r) => r[0] === 'Values to fix')?.[1]).toMatch(/^\d+ \(ALM: 2\)$/);
+    expect(s.find((r) => r[0] === 'Refused by TFS')?.[1]).toBe('1 work item: its rules refused a value');
+  });
+  it('a filtered export counts the values to fix for the whole comparison in the Summary, as its status counts', () => {
+    const only = view.rows.filter((r) => r.key === 'FAL-1.1');
+    const f = XLSX.read(writeXlsx(buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, { rows: only, filter: 'search "FAL-1.1"' })));
+    const s = XLSX.utils.sheet_to_json<string[]>(f.Sheets.Summary, { header: 1, defval: '' });
+    expect(s.find((r) => r[0] === 'Values to fix')?.[1]).toMatch(/\(ALM: 2\)$/);
+  });
+  it('highlights the ALM cells: light red fill, bold red text', () => {
+    const xml = parts(bytes);
+    expect(xml['xl/styles.xml']).toContain('<fgColor rgb="FFFEEBEC"/>');
+    // The Differences sheet's customer value of FAL-2.3's Test Phase and the Exceptions' ALM rows use the fill style (s="5").
+    expect(xml['xl/worksheets/sheet2.xml']).toContain('s="5"');
+    expect(xml['xl/worksheets/sheet4.xml']).toContain('s="5"');
+    expect(rows('Exceptions').some((r) => r[1] === 'Value not allowed in TFS (ALM)')).toBe(true);
+  });
+  it('writes well-formed XML with the new style', () => {
+    for (const [name, body] of Object.entries(parts(bytes))) expect([name, wellFormed(body)]).toEqual([name, true]);
   });
 });

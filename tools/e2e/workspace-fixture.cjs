@@ -201,7 +201,7 @@ let openBrowser = null;
   const wb = XLSX.read(fs.readFileSync(file));
   const sum = XLSX.utils.sheet_to_json(wb.Sheets.Summary, { header: 1 });
   const cnt = (l) => sum.find((r) => r[0] === l)?.[1];
-  ok('Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions' && cnt('≠ Differs') === 5 && cnt('= Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
+  ok('Export to Excel downloads the report with the four sheets, the ALM appendix and the screen counts (OUT-2, DEC-039, DEC-100)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions|Values to fix (ALM)' && cnt('≠ Differs') === 5 && cnt('= Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
   await axe(p, 'ledger light');
   await p.fill('#q', 'FAL-2.3');
   await p.locator('[data-key="FAL-2.3"]').click();
@@ -267,7 +267,10 @@ let openBrowser = null;
   await p.waitForTimeout(100);
   ok('Cancelling the update confirmation returns focus to the button that opened it', /^Update all 5 Differs in TFS/.test(await p.evaluate(() => document.activeElement?.textContent ?? '')));
   await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
-  await p.getByRole('button', { name: 'Update 5 work items', exact: true }).click();
+  // DEC-100: TFS's dry run finds the item changed behind our back before anything is sent; only four are offered.
+  await p.getByRole('button', { name: 'Update 4 work items', exact: true }).waitFor();
+  ok('The confirmation\'s check lists the changed item under "Would fail", and offers to update the other four', (await p.locator('#check-fail').innerText()).includes('51017') && (await p.locator('#check-fail').innerText()).includes('changed in TFS after you compared'));
+  await p.getByRole('button', { name: 'Update 4 work items', exact: true }).click();
   await p.waitForSelector('#update-results');
   const upd = await p.locator('#update-results').textContent();
   ok('Update all writes four and refuses the one changed after the comparison, per item', upd.includes('4 work items updated') && upd.includes('1 not updated') && upd.includes('51017') && upd.includes('changed in TFS after you compared'), upd.slice(0, 140));
@@ -905,7 +908,7 @@ let openBrowser = null;
     ok('A Test Phase code with no valid mapping makes its row an Exception (DEC-098)', (await st.locator('[data-key="FAL-1.2"] .pill.exception').count()) === 1 && (await reason('FAL-1.2')).includes('Test Phase'), (await reason('FAL-1.2')).replace(/\s+/g, ' ').slice(0, 200));
     await st.locator('[data-key="FAL-1.2"]').click();
     ok('Its details name the code and the field, and offer no update to TFS', (await st.locator('#insp').innerText()).includes('Burn-in has no pair in the dictionary for Test Phase') && (await st.locator('#insp .update-box').count()) === 0);
-    ok('A value a cascade rule rules out for this item is an Exception, naming the cascade', (await st.locator('[data-key="FAL-1.5"] .pill.exception').count()) === 1 && await st.locator('[data-key="FAL-1.5"]').click().then(() => st.locator('#insp').innerText()).then((t) => t.includes('Acceptance is not allowed in Test Phase for this item: a cascade rule')));
+    ok('A value a cascade rule rules out for this item is an Exception, naming the cascade', (await st.locator('[data-key="FAL-1.5"] .pill.exception').count()) === 1 && await st.locator('[data-key="FAL-1.5"]').click().then(() => st.locator('#insp').innerText()).then((t) => t.includes('Acceptance is on Test Phase\'s list, but a cascade rule does not allow it for this requirement.') && t.includes('A cascade rule rules it out · Contact the ALM team')));
     ok('Values that pair as sets still match: "QT; ATP" against Qualification;Acceptance (FAL-1.3)', (await st.locator('[data-key="FAL-1.3"] .pill.exception').count()) === 0);
     await axe(st, 'exceptions for unmapped and cascade values');
     await st.screenshot({ path: `${OUT}/dec098-exceptions.png` });
@@ -930,6 +933,107 @@ let openBrowser = null;
     await sp2.context().close();
     const after = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
     await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
+  }
+
+  // DEC-100: values TFS lacks are marked for the ALM team (the red "ALM" chip, mockup M12 B); fields TFS would refuse
+  // are left out; ADO's dry run runs in the confirmation; and what was sent is counted: nothing for exception rows or
+  // for an item the dry run refused.
+  {
+    const XLSX = require('xlsx');
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+    // A saved pair to a value TFS no longer has, compared as it stands.
+    const savedNow = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+    await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...savedNow, valuePairs: { ...savedNow.valuePairs, 'Custom.TestPhase': { ...(savedNow.valuePairs?.['Custom.TestPhase'] ?? {}), QT: 'Burn-in phase' } } }) });
+    const al = await setUp(browser, { start: 'ask' });
+    await al.locator('#pickup-continue').click();
+    await al.waitForSelector('#id-field');
+    await al.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+    await al.waitForSelector('#header-row');
+    ok('Setup: the pair TFS no longer accepts carries the ALM chip', (await al.locator('tr', { has: al.locator('[id="val-Custom.TestPhase-QT"]') }).locator('.alm-chip').count()) === 1);
+    await al.getByRole('button', { name: 'Compare' }).click();
+    await al.waitForSelector('[data-key]');
+    const almRow = al.locator('[data-key]', { has: al.locator('.alm-chip') }).first();
+    ok('Rows whose value TFS lacks are Exceptions with the red ALM chip, its note in words for screen readers', (await almRow.count()) === 1 && (await almRow.locator('.pill.exception').count()) === 1 && (await almRow.locator('.alm-chip').innerText()).includes('TFS lacks this value · Contact the ALM team'));
+    await almRow.click();
+    const block = await al.locator('#insp .alm-block').innerText();
+    ok('Its details say it in words: the chip\'s note, the stale pair, and what to ask the ALM team', block.includes('TFS lacks this value · Contact the ALM team') && block.includes('The dictionary pairs QT with Burn-in phase') && block.includes('Ask the ALM team to add Burn-in phase'), block.replace(/\s+/g, ' ').slice(0, 200));
+    await settle(al);
+    await axe(al, 'results with values TFS lacks (ALM)');
+    await al.screenshot({ path: `${OUT}/alm-results.png` });
+    await al.locator('#insp').screenshot({ path: `${OUT}/alm-details.png` });
+    const [adl] = await Promise.all([al.waitForEvent('download'), al.getByRole('button', { name: 'Export to Excel' }).click()]);
+    const awb = XLSX.read(fs.readFileSync(await adl.path()));
+    const fix = XLSX.utils.sheet_to_json(awb.Sheets['Values to fix (ALM)'], { header: 1, defval: '' });
+    const qt = fix.find((r) => r[0] === 'Test Phase' && r[1] === 'QT');
+    ok('The report\'s "Values to fix (ALM)" sheet lists QT with its reason, rows and the ALM action', !!qt && qt[3] === "The dictionary pairs it with Burn-in phase, which TFS's list no longer has" && /^\d+: /.test(qt[2]) && qt[4].includes('ALM'), JSON.stringify(qt));
+    const asum = XLSX.utils.sheet_to_json(awb.Sheets.Summary, { header: 1 });
+    ok('The report\'s Summary counts the values to fix and the ALM ones', /^\d+ \(ALM: [1-9]\d*\)$/.test(String(asum.find((r) => r[0] === 'Values to fix')?.[1])), String(asum.find((r) => r[0] === 'Values to fix')?.[1]));
+    al.errors = al.errors.filter((e) => !e.includes('404'));
+    ok('No console or page errors (ALM marking)', al.errors.length === 0, al.errors.slice(0, 3).join(' | '));
+    await al.context().close();
+    // G-048: the ALM chip and its details in both themes, at 1,024 px and inside ADO (its colours and font).
+    for (const [scheme, width, host] of [['dark', 1440, 'standalone'], ['light', 1024, 'ado'], ['dark', 1024, 'ado']]) {
+      const g = await setUp(browser, { start: 'ask', scheme, width });
+      if (host === 'ado') await g.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await g.locator('#pickup-continue').click();
+      await g.waitForSelector('#id-field');
+      await g.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+      await g.waitForSelector('#header-row');
+      await g.getByRole('button', { name: 'Compare' }).click();
+      await g.waitForSelector('[data-key]');
+      await g.locator('[data-key]', { has: g.locator('.alm-chip') }).first().click();
+      await settle(g);
+      const tag = `${host}, ${scheme}, ${width} px`;
+      await axe(g, `ALM chip and details (${tag})`);
+      const ic = await g.evaluate(ICON_CONTRAST);
+      ok(`Icon contrast >= 3:1 with the ALM chip (${tag})`, ic.bad.length === 0, ic.bad.slice(0, 4).join(' | '));
+      const of = await g.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      ok(`No page overflow with the ALM chip (${tag})`, of <= 0, `${of}px`);
+      await g.screenshot({ path: `${OUT}/alm-${host}-${scheme}-${width}.png` });
+      await g.context().close();
+    }
+    const after = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+    await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
+
+    // TFS's rules, as the stub plays them: State is required on FAL-2.2's work item, and Verification Level is read-only.
+    await fetch('http://localhost:8090/_stub/rules', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify([{ field: 'System.State', name: 'State', workItems: [51015] }]) });
+    await fetch('http://localhost:8090/_stub/field-flags', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ 'Custom.Level': { readOnly: true } }) });
+    const dr = await setUp(browser);
+    await fillSetup(dr);
+    await compare(dr);
+    await dr.fill('#q', 'FAL-2.4');
+    await dr.locator('[data-key="FAL-2.4"]').click();
+    const insp24 = await dr.locator('#insp').innerText();
+    ok('A field TFS marks read-only is left out of the update, saying which and why', insp24.includes('Verification Level is not written: TFS marks this field read-only.') && (await dr.locator('#insp .update-box').count()) === 0, insp24.replace(/\s+/g, ' ').slice(0, 200));
+    await dr.fill('#q', '');
+    await fetch('http://localhost:8090/_stub/patches', { method: 'DELETE', headers: STUB_AUTH });
+    await dr.getByRole('button', { name: /^Update all 4 Differs in TFS/ }).click();
+    await dr.getByRole('button', { name: 'Update 3 work items', exact: true }).waitFor();
+    const failList = await dr.locator('#check-fail').innerText();
+    ok('The dry run finds the rule refusal before anything is sent: "Would fail" names it, with the ALM chip', failList.includes('51015') && failList.includes("TFS's rules refuse the value of State.") && (await dr.locator('#check-fail .alm-chip').count()) === 1, failList.replace(/\s+/g, ' ').slice(0, 200));
+    ok('When the check ends, the focus is on Update', (await dr.evaluate(() => document.activeElement?.textContent ?? '')).includes('Update 3 work items'));
+    await axe(dr, 'confirmation after the dry run');
+    await dr.locator('dialog[open]').screenshot({ path: `${OUT}/dry-run-confirm.png` });
+    const dry = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
+    // The dev server's React StrictMode starts the check twice on open (the first is cancelled); the build checks once.
+    ok('Before confirming, only dry runs were sent, for exactly the items offered', dry.every((x) => x.validateOnly) && JSON.stringify([...new Set(dry.map((x) => x.id))].sort()) === '[51014,51015,51016,51018]', JSON.stringify(dry));
+    await dr.getByRole('button', { name: 'Update 3 work items', exact: true }).click();
+    await dr.waitForSelector('#update-results');
+    const sent = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
+    const writes = sent.filter((x) => !x.validateOnly).map((x) => x.id).sort();
+    ok('Only the items that passed are written: none for exception rows, the refused item or the read-only field', JSON.stringify(writes) === '[51014,51016,51018]' && sent.every((x) => [51014, 51015, 51016, 51018].includes(x.id)), JSON.stringify(sent));
+    const res = await dr.locator('#update-results').innerText();
+    ok('The update\'s results list the refusal as not updated, by TFS\'s check', res.includes('3 work items updated') && res.includes('51015') && res.includes("TFS's check refused it"), res.replace(/\s+/g, ' ').slice(0, 200));
+    await dr.waitForFunction(() => !document.querySelector('.callout [role="status"] .spinner, .callout .spinner'));
+    const [ddl] = await Promise.all([dr.waitForEvent('download'), dr.getByRole('button', { name: 'Export to Excel' }).click()]);
+    const dfix = XLSX.utils.sheet_to_json(XLSX.read(fs.readFileSync(await ddl.path())).Sheets['Values to fix (ALM)'], { header: 1, defval: '' });
+    const at = dfix.findIndex((r) => r[0] === "Refused by TFS's rules");
+    ok('The report lists the rule refusal under "Refused by TFS\'s rules"', at > 0 && dfix.slice(at + 2).some((r) => r[0] === 'FAL-2.2' && String(r[3]).includes('the value of State.')), JSON.stringify(dfix.slice(at, at + 3)));
+    // Expected: the dry run's 400 (the rule refusal on purpose).
+    dr.errors = dr.errors.filter((e) => !e.includes('status of 400') && !e.includes('404'));
+    ok('No console or page errors (dry run)', dr.errors.length === 0, dr.errors.slice(0, 3).join(' | '));
+    await dr.context().close();
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
   }
 
   // The footer names the build in use (G-046): version, build and date, on every page, never over the content.

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -188,9 +188,71 @@ describe('the multivalue control and the write guard (DEC-098)', () => {
   it('Update never writes a value outside the list, even through a stale dictionary pair', () => {
     const spec = { field: 'Custom.Method', label: 'Method', kind: 'multi' as const, allowedValues: ['Method 1', 'Method 4'], pairs: { 'Method D': 'Method 4', 'Method G': 'Method 11' }, openValues: true };
     const view = (customer: string) => [{ field: 'Custom.Method', label: 'Method', mark: 'differs' as const, note: '', html: false, customer, tfs: 'Method 1' }];
-    expect(updateWrites('differs', view('Method 1; Method D'), null, null, [spec], { 'Custom.Method': 'Method 1; Method D' })).toEqual([expect.objectContaining({ value: 'Method 1;Method 4' })]);
-    expect(updateWrites('differs', view('Method G'), null, null, [spec], { 'Custom.Method': 'Method G' })).toEqual([]);
-    expect(updateWrites('differs', view('Method alpha'), null, null, [spec], { 'Custom.Method': 'Method alpha' })).toEqual([]);
+    expect(updateWrites('differs', view('Method 1; Method D'), null, null, [spec], { 'Custom.Method': 'Method 1; Method D' }).writes).toEqual([expect.objectContaining({ value: 'Method 1;Method 4' })]);
+    expect(updateWrites('differs', view('Method G'), null, null, [spec], { 'Custom.Method': 'Method G' }).writes).toEqual([]);
+    expect(updateWrites('differs', view('Method alpha'), null, null, [spec], { 'Custom.Method': 'Method alpha' }).writes).toEqual([]);
+  });
+});
+
+describe('writeProblem (DEC-100)', () => {
+  const text = { kind: 'text' as const };
+  it('a read-only field is never written', () => {
+    expect(writeProblem({ ...text, adoType: 'string', readOnly: true }, 'x')).toMatch(/read-only/);
+  });
+  it('a required field is never written empty; an optional one may be cleared', () => {
+    expect(writeProblem({ ...text, adoType: 'string', required: true }, '  ')).toMatch(/requires this field/);
+    expect(writeProblem({ kind: 'html', adoType: 'html', required: true }, '<p>&nbsp;</p>')).toMatch(/requires this field/);
+    expect(writeProblem({ ...text, adoType: 'string' }, '')).toBeNull();
+    expect(writeProblem({ kind: 'number', adoType: 'integer' }, '')).toBeNull();
+  });
+  it('a single-line field keeps at most 255 characters; multi-line fields have no such limit', () => {
+    expect(writeProblem({ ...text, adoType: 'string' }, 'a'.repeat(STRING_FIELD_MAX))).toBeNull();
+    expect(writeProblem({ ...text, adoType: 'string' }, 'a'.repeat(STRING_FIELD_MAX + 1))).toMatch(/at most 255 characters here; the customer value has 256/);
+    expect(writeProblem({ ...text, adoType: 'plainText' }, 'a'.repeat(4000))).toBeNull();
+    expect(writeProblem({ kind: 'html', adoType: 'html' }, `<p>${'a'.repeat(4000)}</p>`)).toBeNull();
+  });
+  it('a whole number field takes only whole numbers within its range', () => {
+    for (const ok of ['3', '-12', '+7', ' 42 ', '2147483647', '-2147483648']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, ok)).toBeNull();
+    for (const bad of ['3.5', '1,000', 'three', '2147483648', '-2147483649', '1e3']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, bad)).toMatch(/whole number/);
+  });
+  it('a decimal field takes plain numbers', () => {
+    for (const ok of ['3.5', '-0.25', '.5', '1e3', '7']) expect(writeProblem({ kind: 'number', adoType: 'double' }, ok)).toBeNull();
+    for (const bad of ['1,5', 'N/A', 'Infinity', '1e999']) expect(writeProblem({ kind: 'number', adoType: 'double' }, bad)).toMatch(/needs a number/);
+  });
+  it('a date field takes dates', () => {
+    expect(writeProblem({ ...text, adoType: 'dateTime' }, '2026-12-08')).toBeNull();
+    expect(writeProblem({ ...text, adoType: 'dateTime' }, 'next week')).toMatch(/needs a date/);
+  });
+  it('a field with no known type is left to ADO', () => {
+    expect(writeProblem(text, 'a'.repeat(1000))).toBeNull();
+  });
+});
+
+describe('updateWrites: values TFS would refuse (DEC-100)', () => {
+  const view = (field: string, customer: string) => [{ field, label: field, mark: 'differs' as const, note: '', html: false, customer, tfs: 'old' }];
+  it('leaves the field out with its reason, and keeps the other writes', () => {
+    const specs = [{ field: 'Custom.Ref', kind: 'text' as const, adoType: 'string', readOnly: true }, { field: 'Custom.Note', kind: 'text' as const, adoType: 'string' }];
+    const fields = [...view('Custom.Ref', 'R-1'), ...view('Custom.Note', 'fine')];
+    const out = updateWrites('differs', fields, null, null, specs, { 'Custom.Ref': 'R-1', 'Custom.Note': 'fine' });
+    expect(out.writes.map((w) => w.field)).toEqual(['Custom.Note']);
+    expect(out.skipped).toEqual([{ field: 'Custom.Ref', label: 'Custom.Ref', reason: 'TFS marks this field read-only.' }]);
+  });
+  it('checks the joined multi-value against the 255-character limit', () => {
+    const many = Array.from({ length: 30 }, (_, n) => `Verification method ${n}`);
+    const spec = { field: 'Custom.Method', kind: 'multi' as const, adoType: 'string', allowedValues: many };
+    const out = updateWrites('differs', view('Custom.Method', many.join('; ')), null, null, [spec], { 'Custom.Method': many.join('; ') });
+    expect(out.writes).toEqual([]);
+    expect(out.skipped[0].reason).toMatch(/at most 255/);
+  });
+  it('rows that are not Differs write and skip nothing', () => {
+    expect(updateWrites('matches', view('Custom.Note', 'x'), null, null, [{ field: 'Custom.Note', kind: 'text', readOnly: true }], {})).toEqual({ writes: [], skipped: [] });
+  });
+});
+
+describe('buildFieldSpecs: write facts (DEC-100)', () => {
+  it('carries the ADO type, read-only and always-required flags into the spec', () => {
+    const cols: ColumnInfo[] = [{ referenceName: 'Custom.Ref', name: 'Ref', def: { referenceName: 'Custom.Ref', name: 'Ref', type: 'string', readOnly: true }, sample: [], required: true }];
+    expect(buildFieldSpecs(cols, ['Custom.Ref'], {})[0]).toMatchObject({ adoType: 'string', readOnly: true, required: true });
   });
 });
 

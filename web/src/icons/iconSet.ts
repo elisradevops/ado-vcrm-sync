@@ -5,7 +5,7 @@ const FILES = import.meta.glob('./**/*.svg', { query: '?raw', import: 'default',
 
 export type IconName =
   | 'status-matches' | 'status-differs' | 'status-customer' | 'status-tfs' | 'status-exception'
-  | 'side-customer' | 'side-tfs' | 'vcrm-file' | 'column-pair' | 'ai-read'
+  | 'side-customer' | 'side-tfs' | 'vcrm-file' | 'column-pair' | 'ai-read' | 'alm-stop'
   | 'arrow_download' | 'arrow_sync' | 'edit' | 'question_circle' | 'info' | 'search' | 'dismiss' | 'copy' | 'open'
   | 'chevron_down' | 'filter' | 'arrow_undo' | 'arrow_clockwise' | 'text_bullet_list_tree'
   | 'document_table' | 'arrow_upload' | 'cloud' | 'book_letter' | 'checkmark_circle' | 'warning'

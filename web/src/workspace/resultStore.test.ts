@@ -26,7 +26,13 @@ describe('createResultStore', () => {
     const raw = sessionStorage.getItem('vcrm-sync:results:https://tfs/DefaultCollection|Falcon')!;
     expect(raw).not.toContain('record fault');
     expect(raw).not.toContain('falcon-rev-c');
-    expect(await store.load()).toEqual(results());
+    const back = await store.load();
+    expect({ ...back, view: { ...back!.view, rows: back!.view.rows.map(({ skipped, ...r }) => (expect(skipped).toEqual([]), r)) } }).toEqual(results());
+  });
+  it('rows kept by a build before DEC-100 come back with an empty list of fields left out, so the details open', async () => {
+    const store = createResultStore('p', memoryKeys(), sessionStorage);
+    await store.save(results());
+    expect((await store.load())!.view.rows.every((r) => Array.isArray(r.skipped) && r.skipped.length === 0)).toBe(true);
   });
   it('keeps a large comparison (thousands of rows)', async () => {
     const store = createResultStore('p', memoryKeys(), sessionStorage);

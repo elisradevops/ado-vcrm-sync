@@ -145,6 +145,10 @@ Install the VSIX from `out/`. Its version is the release's; `-e VERSION=1.2.3` s
 
 Out of ADO (`npm run dev -w web`), the page runs in standalone mode with a collection URL, a project and a PAT. That mode is useful for checks 6–8. Check 5 runs only inside ADO.
 
+## Updating TFS (DEC-084, DEC-100)
+
+The only write path. The PM confirms; the confirmation first asks ADO to check each update without saving it (`validateOnly=true`), then lists what will be updated and what would fail, and only the items that passed are written, one JSON Patch each, with `test /rev` and a history note. Fields ADO would refuse by their metadata (read-only, required and empty, too long, not a number or date) are left out with their reason; rows with exceptions are never written. Values TFS lacks are marked for the ALM team on screen and in the report's "Values to fix (ALM)" sheet. In the stub, `POST /_stub/rules`, `POST /_stub/field-flags` and `GET /_stub/patches` play ADO's rules and show what was sent.
+
 ## Rules this code keeps
 
 - No field is hard-coded. Field kinds, allowed values, cascades and the write format all come from ADO metadata (`shared/src/fieldDomain.ts`).

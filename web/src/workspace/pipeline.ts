@@ -78,10 +78,15 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
   }
   const wit = [...types.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const allowed = new Map<string, string[]>();
+  // Fields the type always requires (DEC-100): never written empty. Rules by state are ADO's dry run's to catch.
+  const required = new Set<string>();
   if (wit) {
     try {
-      const r = await ado.get<{ value: { referenceName: string; allowedValues?: string[] }[] }>(`{project}/_apis/wit/workitemtypes/${encodeURIComponent(wit)}/fields?$expand=allowedValues&api-version=${API}`);
-      for (const f of r.value) if (f.allowedValues?.length) allowed.set(f.referenceName, f.allowedValues);
+      const r = await ado.get<{ value: { referenceName: string; allowedValues?: string[]; alwaysRequired?: boolean }[] }>(`{project}/_apis/wit/workitemtypes/${encodeURIComponent(wit)}/fields?$expand=allowedValues&api-version=${API}`);
+      for (const f of r.value) {
+        if (f.allowedValues?.length) allowed.set(f.referenceName, f.allowedValues);
+        if (f.alwaysRequired) required.add(f.referenceName);
+      }
     } catch {
       // Without allowed values every choice field compares as free text; the comparison still runs.
     }
@@ -108,6 +113,7 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
     // Read but not on the form: an ordinary control. Not readable: null, so the data decides (DEC-098).
     control: controls ? controls.get(c.referenceName) ?? { multiValueControl: false } : null,
     sample: retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean),
+    required: required.has(c.referenceName) || undefined,
   }));
   return { retrieval, columns, idFields, manifest };
 }

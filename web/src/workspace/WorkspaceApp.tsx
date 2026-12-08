@@ -20,7 +20,7 @@ import { Trail } from './Trail';
 import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
-import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
+import { ALM_WHY, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
 import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
 import type { SpFile } from '../source/sharepoint';
@@ -43,13 +43,15 @@ import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../stud
 import { aiRouteFor, relayAi, routeScope } from '../study/aiStudy';
 import { runtimeConfig, sharePointOn } from '../runtimeConfig';
 import { canRemember } from '../session/sessionStore';
-import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
-import type { UpdateRun } from './Ledger';
+import { checkAll, historyNote, updateAll, type CheckOutcome, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
+import type { Refusal, UpdateRun } from './Ledger';
+import type { RuleRefusal } from '../report/report';
 import type { StudyResult } from '../study/aiStudy';
 import { AiChip } from '../study/AiChip';
 import { Guide, HelpButton, Info, Tip, Tour } from '../help/Help';
 import { HelpContext, tourSeen } from '../help/helpContext';
 import { Icon, type IconName } from '../icons/Icon';
+import { AlmChip } from './marks';
 
 interface FileState {
   name: string;
@@ -635,6 +637,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     if (!keepUpdateRun) {
       setOutcomes({});
       setLastRun(null);
+      setRuleRefusals([]);
     }
     void saveSetup(false, dict);
   }
@@ -648,6 +651,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     setKept(false);
     setOutcomes({});
     setLastRun(null);
+    setRuleRefusals([]);
   }
   /** "New comparison" (DEC-096): the next customer file, keeping the query, column pairs and dictionary. */
   /** Restored results: the setup reads the query again, since only the results were kept. */
@@ -672,20 +676,39 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [lastRun, setLastRun] = useState<UpdateRun | null>(null);
+  // The rule refusals of the updates since this comparison (DEC-100): the report lists them even after the banner goes.
+  const [ruleRefusals, setRuleRefusals] = useState<RuleRefusal[]>([]);
   const stopUpdate = useRef<AbortController | null>(null);
-  async function runUpdate(items: UpdateItem[]) {
+  const noteRuleRefusals = (done: UpdateRun['items']) =>
+    setRuleRefusals((prev) => [...prev.filter((p) => !done.some((d) => d.customerId === p.customerId)), ...done.flatMap((i) => (i.outcome.kind === 'failed' && i.outcome.rule ? [{ customerId: i.customerId, workItem: i.workItem, reason: i.outcome.reason }] : []))]);
+  const noteFor = (i: UpdateItem) => historyNote(file?.name ?? 'the customer file', formatDateTime(comparedAt.toISOString()), i.writes.map((w) => w.label));
+  /** ADO's dry run for the confirmation (DEC-100): the same patch with validateOnly, nothing saved. */
+  async function runCheck(items: UpdateItem[], onOutcome: (key: string, o: CheckOutcome) => void, signal: AbortSignal) {
+    await checkAll(ado, items, noteFor, (key, o) => onOutcome(key, o), signal);
+  }
+  async function runUpdate(items: UpdateItem[], refused: Refusal[] = []) {
+    const entry = (key: string, outcome: UpdateOutcome) => {
+      const row = view?.rows.find((r) => r.key === key);
+      return { key, outcome, workItem: row?.workItem, customerId: row?.customerId ?? key };
+    };
+    // What the dry run refused is listed with the results, and never sent.
+    const done: UpdateRun['items'] = refused.map((r) => entry(r.key, r.outcome));
+    if (refused.length) setOutcomes((prev) => ({ ...prev, ...Object.fromEntries(refused.map((r) => [r.key, r.outcome])) }));
+    if (!items.length) {
+      setLastRun({ items: done, stopped: false });
+      noteRuleRefusals(done);
+      return;
+    }
     stopUpdate.current = new AbortController();
     setProgress({ done: 0, total: items.length });
-    const when = formatDateTime(comparedAt.toISOString());
-    const done: UpdateRun['items'] = [];
-    await updateAll(ado, items, (i) => historyNote(file?.name ?? 'the customer file', when, i.writes.map((w) => w.label)), (key, o, n) => {
-      const row = view?.rows.find((r) => r.key === key);
-      done.push({ key, outcome: o, workItem: row?.workItem, customerId: row?.customerId ?? key });
+    await updateAll(ado, items, noteFor, (key, o, n) => {
+      done.push(entry(key, o));
       setOutcomes((prev) => ({ ...prev, [key]: o }));
       setProgress({ done: n, total: items.length });
     }, stopUpdate.current.signal);
     setProgress(null);
-    setLastRun({ items: done, stopped: done.length < items.length });
+    setLastRun({ items: done, stopped: done.length - refused.length < items.length });
+    noteRuleRefusals(done);
     const updatedCount = done.filter((d) => d.outcome.kind === 'updated').length;
     if (updatedCount) toast(`${updatedCount} work item${updatedCount === 1 ? '' : 's'} updated in TFS`);
     // U6: read TFS again right away, so updated items show as they are now; refused items keep their outcome.
@@ -1085,6 +1108,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                               <option value="">{stalePair(field, v.value) ? `Not paired (${dictionary[field]![v.value]} is no longer accepted)` : 'Not paired'}</option>
                               {allowed.map((a) => <option key={a} value={a}>{a}</option>)}
                             </select>
+                            {stalePair(field, v.value) && <AlmChip why={ALM_WHY['not-in-tfs']} />}
                           </td>
                         </tr>
                       ))}
@@ -1168,7 +1192,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             blocked={stale ? { label: 'Compare again to update TFS', reason: 'Compare again first: these results use the earlier setup.' }
               : restored ? { label: 'Add the file again to update TFS', reason: "Add the customer file again and compare: the file isn't kept after a reload." } : undefined}
             workItemUrl={(id) => `${ado.collectionUri}${encodeURIComponent(ado.project)}/_workitems/edit/${id}`}
-            updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items) => void runUpdate(items), onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
+            updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items, refused) => void runUpdate(items, refused), onCheck: runCheck, ruleRefusals, onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
             pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, listOf(c.referenceName)])), labels, onAddPair: addPair }}
             savedText={saveNote?.kind === 'ok' ? saveNote.text : saveNote?.kind === 'off' ? 'Setup not saved here' : undefined}
             notice={<>
