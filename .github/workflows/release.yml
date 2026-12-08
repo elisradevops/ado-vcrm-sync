@@ -43,6 +43,9 @@ jobs:
         run: |
           echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The web build needs shared's build output (CI's test step builds it there; the release does not test).
+      - name: 🔨 build shared
+        run: npm run build -w shared
       # The release VSIX with this version and the config.js defaults (no Open WebUI), for test installs.
       - name: 📦 package VSIX
         env:
