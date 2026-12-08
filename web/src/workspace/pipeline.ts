@@ -87,15 +87,17 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
     }
   }
   const [controls, manifest] = await Promise.all([wit ? readFormControls(ado, wit) : Promise.resolve(null), readManifest(ado)]);
-  // A picklist the type did not list values for: its items from the list itself (as the probe does).
+  // Every picklist's items from the list itself (as the probe does): the type's allowed values can be partial for a
+  // suggested list. The list wins; without it the type's values stay, and without either the field compares as free
+  // text. Once per field, for mapping and validation alike (DEC-098).
   await Promise.all(retrieval.columns.map(async (c, n) => {
     const id = defs[n]?.picklistId;
-    if (!id || allowed.has(c.referenceName)) return;
+    if (!id) return;
     try {
       const list = await ado.get<{ items?: string[] }>(`_apis/work/processes/lists/${id}?api-version=${API}`);
       if (list.items?.length) allowed.set(c.referenceName, list.items);
     } catch {
-      /* without the list the field compares as free text, as before */
+      /* the type's allowed values, if any, stand */
     }
   }));
   const columns: ColumnInfo[] = retrieval.columns.map((c, n) => ({

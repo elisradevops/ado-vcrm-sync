@@ -54,6 +54,11 @@ export function buildFieldSpecs(columns: ColumnInfo[], pairedFields: string[], d
   return specs.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)) as FieldSpec);
 }
 
+/** A saved pair whose TFS value the field's list (as fetched from ADO) no longer holds: it needs pairing again (DEC-098). No list known: never stale. */
+export function isStalePair(to: string | undefined, list: string[]): boolean {
+  return !!to && list.length > 0 && !list.some((a) => comparisonForm(a) === comparisonForm(to));
+}
+
 export interface PendingValue {
   value: string;
   rows: number;

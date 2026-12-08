@@ -73,10 +73,11 @@ let lastChat = null;
 // The project's cascade rules (Elisra.CascadeManifest): none by default; POST /_stub/manifest sets them (DEC-098).
 let manifest = null;
 // The form of the requirement type (an inherited process): Test Phase on the DevLabs multivalue control with its own
-// Values, as in production (Phase 0, check 6); the other fields on ordinary controls.
+// Values, as in production (Phase 0, check 6); the other fields on ordinary controls. EMC is in the control's Values
+// only, not in the picklist, so a test can tell which list the app offers (DEC-098: the control's own values win).
 const LAYOUT = { pages: [{ sections: [{ groups: [{ controls: [
   { id: 'System.Title' }, { id: 'System.Description' }, { id: 'Custom.CustomerID' }, { id: 'Custom.VerificationMethod' }, { id: 'Custom.Level' },
-  { isContribution: true, contribution: { contributionId: 'ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control', inputs: { FieldName: 'Custom.TestPhase', Values: 'Qualification;Acceptance;Factory acceptance' } } },
+  { isContribution: true, contribution: { contributionId: 'ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control', inputs: { FieldName: 'Custom.TestPhase', Values: 'Qualification;Acceptance;Factory acceptance;EMC' } } },
 ] }] }] }] };
 const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
   { header: 'Title', field: 'System.Title', confidence: 'high', reason: 'Same name as the field.' },
@@ -178,6 +179,12 @@ http
         return send(res, 200, { count: all.length, value: keys ? all.filter((x) => keys.includes(x.name)) : all });
       }
       if (p.startsWith(`${C}/_apis/projects/`)) return send(res, 404, { message: 'TF200016: The project does not exist.' });
+      // A picklist's items, as ADO's processes/lists route returns them: the fixture field's own list.
+      if (p.startsWith(`${C}/_apis/work/processes/lists/`)) {
+        const id = p.slice(`${C}/_apis/work/processes/lists/`.length);
+        for (const f of fixtures) for (const def of Object.values(f.fields)) if (def.picklistId === id) return send(res, 200, { id, items: f.allowedValues[def.referenceName] ?? [], isSuggested: !!def.isPicklistSuggested });
+        return send(res, 404, { message: 'VS402814: The list does not exist.' });
+      }
       if (p === `${C}/_apis/work/processes/proc-falcon`) return send(res, 200, { name: 'Falcon process', customizationType: 'inherited' });
       if (p === `${C}/_apis/work/processes/proc-falcon/workitemtypes`) return send(res, 200, { value: [{ name: 'Requirement', referenceName: 'FalconProcess.Requirement' }] });
       if (p === `${C}/_apis/work/processes/proc-falcon/workItemTypes/FalconProcess.Requirement/layout`) return send(res, 200, LAYOUT);

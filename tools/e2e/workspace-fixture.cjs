@@ -884,6 +884,8 @@ const axe = async (p, label) => {
     await st.setInputFiles('#vcrm-file', { name: 'falcon-rev-c-burn-in.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file });
     await st.waitForSelector('#header-row');
     ok('Setup asks for a pair for the unknown Test Phase code', await st.locator('[id="val-Custom.TestPhase-Burn-in"]').count().then((n) => n === 1));
+    const tpOptions = await st.locator('[id="val-Custom.TestPhase-Burn-in"] option').allTextContents();
+    ok('The Test Phase picker offers the acceptable values ADO gives: the picklist and the multivalue control\'s own Values (EMC is only in the control)', ['Qualification', 'Acceptance', 'Factory acceptance', 'EMC'].every((v) => tpOptions.includes(v)), JSON.stringify(tpOptions));
     await compare(st);
     const reason = (k) => st.locator(`[data-key="${k}"]`).innerText();
     ok('A Test Phase code with no valid mapping makes its row an Exception (DEC-098)', (await st.locator('[data-key="FAL-1.2"] .pill.exception').count()) === 1 && (await reason('FAL-1.2')).includes('Test Phase'), (await reason('FAL-1.2')).replace(/\s+/g, ' ').slice(0, 200));
@@ -898,6 +900,22 @@ const axe = async (p, label) => {
     await st.context().close();
     await fetch('http://localhost:8090/_stub/manifest', { method: 'POST', headers: STUB_AUTH, body: 'null' });
 
+    // A saved pair to a value ADO no longer accepts is asked again, naming it; it is not used to compare or write.
+    const savedNow = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+    await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...savedNow, valuePairs: { ...savedNow.valuePairs, 'Custom.TestPhase': { ...(savedNow.valuePairs?.['Custom.TestPhase'] ?? {}), QT: 'Burn-in phase' } } }) });
+    const sp2 = await setUp(browser, { start: 'ask' });
+    await sp2.locator('#pickup-continue').click();
+    await sp2.waitForSelector('#id-field');
+    await sp2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+    await sp2.waitForSelector('#header-row');
+    const askQT = sp2.locator('[id="ask-Custom.TestPhase-QT"]');
+    ok('A saved pair ADO no longer accepts is asked again, naming the old value', (await askQT.count()) === 1 && (await sp2.locator('.ask', { has: askQT }).innerText()).includes('was paired with Burn-in phase, which Test Phase no longer accepts in TFS'));
+    ok('Its row in "Choose each one" shows it unpaired, saying why', (await sp2.locator('[id="val-Custom.TestPhase-QT"]').inputValue()) === '' && (await sp2.locator('[id="val-Custom.TestPhase-QT"] option').first().textContent()).includes('Burn-in phase is no longer accepted'));
+    await axe(sp2, 'setup with a pair ADO no longer accepts');
+    await sp2.locator('.ask', { has: askQT }).screenshot({ path: `${OUT}/dec098-stale-pair.png` });
+    await sp2.context().close();
+    const after = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
+    await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
   }
 
   // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),

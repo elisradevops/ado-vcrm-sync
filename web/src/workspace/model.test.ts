@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -194,3 +194,15 @@ describe('the multivalue control and the write guard (DEC-098)', () => {
   });
 });
 
+describe('isStalePair (DEC-098)', () => {
+  const list = ['Method 1', 'Method 4', 'Method 5'];
+  it('a pair to a listed value is valid, whatever the case', () => {
+    expect(isStalePair('Method 4', list)).toBe(false);
+    expect(isStalePair('method 4', list)).toBe(false);
+  });
+  it('a pair to a value ADO no longer lists is stale', () => expect(isStalePair('Method 11', list)).toBe(true));
+  it('no pair, or no known list, is never stale', () => {
+    expect(isStalePair(undefined, list)).toBe(false);
+    expect(isStalePair('Anything', [])).toBe(false);
+  });
+});

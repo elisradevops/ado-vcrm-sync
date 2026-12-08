@@ -121,7 +121,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                           {f.allowed.length ? (
                             <select aria-label={`TFS value for ${code} in ${f.label}`} value={to ?? ''} disabled={gone} onChange={(e) => setPair(f.field, code, e.target.value)}>
                               {!to && <option value="">Not paired</option>}
-                              {to && !f.allowed.includes(to) && <option value={to}>{to}</option>}
+                              {to && !f.allowed.includes(to) && <option value={to}>{`${to} (no longer accepted in TFS)`}</option>}
                               {f.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
                             </select>
                           ) : <span>{to}</span>}

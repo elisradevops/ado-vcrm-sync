@@ -19,7 +19,7 @@ import { Results } from './Ledger';
 import { Trail } from './Trail';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
-import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView } from './model';
+import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
 import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
 import type { SpFile } from '../source/sharepoint';
@@ -478,7 +478,14 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const pairList = Object.entries(pairs).filter(([h, f]) => f && h !== idColumn).map(([header, field]) => ({ header, field }));
   const mapped = useMemo(() => (file && idColumn ? applyMapping(file.grid, { headerRow, idColumn, pairs: pairList }) : null), [file, idColumn, headerRow, JSON.stringify(pairList)]); // eslint-disable-line react-hooks/exhaustive-deps
   const pending = useMemo(() => (mapped ? valuesNeedingPairs(mapped.customer, buildFieldSpecs(columns, pairList.map((p) => p.field), {})) : {}), [mapped, columns]); // eslint-disable-line react-hooks/exhaustive-deps
-  const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => !dictionary[f]?.[v.value]).length, 0);
+  // Each field's acceptable values, as fetched from ADO and resolved once (the picklist, the multivalue control's own
+  // Values): the same list for every picker, suggestion and check, so a value chosen here is never refused later (DEC-098).
+  const fieldLists = useMemo(() => new Map(buildFieldSpecs(columns, columns.map((c) => c.referenceName), {}).map((sp) => [sp.field, sp.allowedValues ?? []])), [columns]);
+  const listOf = (field: string) => fieldLists.get(field) ?? [];
+  /** A saved pair that leads to a value the field's list no longer holds: it needs pairing again. */
+  const stalePair = (field: string, code: string) => isStalePair(dictionary[field]?.[code], listOf(field));
+  const needsPair = (field: string, code: string) => !dictionary[field]?.[code] || stalePair(field, code);
+  const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => needsPair(f, v.value)).length, 0);
   const ready = !!query.data && !!mapped && mapped.customer.length > 0;
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
   /** The setup as it is now, in the parts a comparison depends on (DEC-096). */
@@ -509,8 +516,12 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       .filter((q): q is { header: string; field: string } => !!q.field);
   }, [file, query.data, idColumn, headerRow, headers, pairs, leftOut, freeFieldSpecs]); // eslint-disable-line react-hooks/exhaustive-deps
   const codes = Object.entries(pending).flatMap(([field, vs]) => {
-    const allowed = columns.find((c) => c.referenceName === field)?.allowed ?? [];
-    return vs.filter((v) => !dictionary[field]?.[v.value]).map((v) => ({ field, code: v.value, rows: v.rows, allowed, to: suggestValue(v.value, allowed) }));
+    const allowed = listOf(field);
+    return vs.filter((v) => needsPair(field, v.value)).map((v) => {
+      const stale = stalePair(field, v.value) ? dictionary[field]![v.value] : undefined;
+      // A stale pair is asked again, never re-suggested silently: the PM chose it once.
+      return { field, code: v.value, rows: v.rows, allowed, stale, to: stale ? undefined : suggestValue(v.value, allowed) };
+    });
   });
   const suggestedCodes = codes.filter((c) => c.to);
   const codeQuestions = codes.filter((c) => !c.to);
@@ -1043,7 +1054,9 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               {codeQuestions.map((c) => (
                 <div key={`${c.field}|${c.code}`} className="ask">
                   <label className="inline" htmlFor={`ask-${c.field}-${c.code}`}>
-                    <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) has no likely TFS value. It means</span>
+                    {c.stale
+                      ? <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) was paired with <b>{c.stale}</b>, which {labels[c.field] ?? c.field} no longer accepts in TFS. It means</span>
+                      : <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) has no likely TFS value. It means</span>}
                     <select id={`ask-${c.field}-${c.code}`} value="" onChange={(e) => setValue(c.field, c.code, e.target.value)}>
                       <option value="">Not paired</option>
                       {c.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
@@ -1055,18 +1068,18 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               <summary>Choose each one</summary>
               <p className="muted">Customer codes and the TFS values they mean. {storeOff ? 'Pairs last for this session.' : `Pairs are saved with ${ado.project}'s setup when you compare; the Dictionary lists them all.`}</p>
               {Object.entries(pending).map(([field, values]) => {
-                const allowed = columns.find((c) => c.referenceName === field)?.allowed ?? [];
+                const allowed = listOf(field);
                 return (
                   <table className="pairs values" key={field}>
                     <caption>{labels[field] ?? field}</caption>
                     <tbody>
                       {values.map((v) => (
-                        <tr key={v.value} className={dictionary[field]?.[v.value] ? undefined : 'unpaired'}>
+                        <tr key={v.value} className={needsPair(field, v.value) ? 'unpaired' : undefined}>
                           <td className="value-code"><b>{v.value}</b> <span className="muted">· {plural(v.rows, 'row')}</span></td>
                           <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
                           <td>
-                            <select id={`val-${field}-${v.value}`} aria-label={`TFS value for ${v.value}`} value={dictionary[field]?.[v.value] ?? ''} onChange={(e) => setValue(field, v.value, e.target.value)}>
-                              <option value="">Not paired</option>
+                            <select id={`val-${field}-${v.value}`} aria-label={`TFS value for ${v.value}`} value={stalePair(field, v.value) ? '' : dictionary[field]?.[v.value] ?? ''} onChange={(e) => setValue(field, v.value, e.target.value)}>
+                              <option value="">{stalePair(field, v.value) ? `Not paired (${dictionary[field]![v.value]} is no longer accepted)` : 'Not paired'}</option>
                               {allowed.map((a) => <option key={a} value={a}>{a}</option>)}
                             </select>
                           </td>
@@ -1153,7 +1166,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               : restored ? { label: 'Add the file again to update TFS', reason: "Add the customer file again and compare: the file isn't kept after a reload." } : undefined}
             workItemUrl={(id) => `${ado.collectionUri}${encodeURIComponent(ado.project)}/_workitems/edit/${id}`}
             updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items) => void runUpdate(items), onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
-            pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
+            pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, listOf(c.referenceName)])), labels, onAddPair: addPair }}
             savedText={saveNote?.kind === 'ok' ? saveNote.text : saveNote?.kind === 'off' ? 'Setup not saved here' : undefined}
             notice={<>
               {restored && (
