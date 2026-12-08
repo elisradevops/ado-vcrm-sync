@@ -39,7 +39,7 @@ If your Customer ID field has another display name, regenerate with `node testda
 
 ## 3. Open the app
 
-1. Go to http://localhost:8080 (Docker on this Mac).
+1. Go to http://localhost:8081 (Docker on this Mac).
 2. Sign in with the organization or collection URL and a personal access token with **Work Items (Read & write)** and **Project and Team (Read)**.
 3. Pick the project.
 4. In **TFS query**, check that the step names *CustomerRequirementId* as the project's Customer ID field, then pick the query from the list.

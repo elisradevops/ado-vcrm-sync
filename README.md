@@ -47,7 +47,7 @@ The same app runs outside Azure DevOps, as DocGen does: open the web image, sign
 docker compose -f deploy/compose/docker-compose.standalone.yml --profile stub up -d --build
 ```
 
-Then open http://localhost:8080 and sign in with:
+Then open http://localhost:8081 and sign in with:
 - Collection URL: `http://stub-ado:8090/DefaultCollection`
 - Project: `Falcon`
 - PAT: `stub-pat`
