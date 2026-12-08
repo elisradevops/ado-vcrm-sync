@@ -1,8 +1,10 @@
 # Standalone variant of the web app (requirement DEP-2), as DocGen does it:
 # the same build the VSIX ships, served by nginx, with runtime settings in
 # config.js written at container start.
-# Build from the repo root:  docker build -f web/Dockerfile -t vcrm-web .
-FROM node:22-alpine AS build
+# Build from the repo root:  docker build -f web/Dockerfile [--build-arg APP_COMMIT=<sha>] -t vcrm-web .
+# The build stage runs on the builder's own platform (its output is static files), so a multi-arch build compiles once,
+# natively; only the nginx stage is per-architecture.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
@@ -12,6 +14,9 @@ RUN npm ci --workspace shared --workspace web --include-workspace-root=false --n
 COPY shared/tsconfig.json shared/
 COPY shared/src shared/src
 COPY web/ web/
+# The commit shown in the footer (G-046); the image has no .git to read it from.
+ARG APP_COMMIT=
+ENV VITE_APP_COMMIT=${APP_COMMIT}
 RUN npm run build -w shared && npm run build -w web
 
 FROM nginx:1.27-alpine

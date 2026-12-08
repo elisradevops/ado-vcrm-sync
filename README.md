@@ -110,7 +110,7 @@ The code lives at `github.com/elisradevops/ado-vcrm-sync` (private).
 | `🧪 e2e` | The Playwright e2e against the stub ADO, the relay and the built web app (`sh tools/e2e/ci-run.sh`, which also runs locally); screenshots attached (`e2e-results`) |
 | `🚀 publish` | The three images built, not pushed. The required check of this name resolves on pull requests too, as in the siblings |
 
-**Release** (`.github/workflows/release.yml`), on every push to `main`: the same checks, a version bump in a `[skip ci]` commit, the release VSIX attached to the run, then three images tagged `<version>` and `latest`:
+**Release** (`.github/workflows/release.yml`), on every push to `main`: a version bump in a `[skip ci]` commit and the release VSIX attached to the run (job `🔖 version`), then the three images built in parallel (jobs `🚀 publish (…)`), tagged `<version>` and `latest`. It does not test again: pull requests run every check, and `main` is protected. The image build stages run natively, with only the last stage per architecture, and Docker layers are cached:
 
 | Image | Purpose |
 |---|---|

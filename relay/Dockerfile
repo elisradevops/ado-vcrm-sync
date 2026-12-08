@@ -1,5 +1,7 @@
 # Build from the repo root:  docker build -f relay/Dockerfile -t vcrm-relay .
-FROM node:22-alpine AS build
+# The build stage runs on the builder's own platform: the production dependencies are plain JavaScript (no native
+# modules), so the node_modules it leaves work on every architecture, and only the last stage is per-architecture.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/

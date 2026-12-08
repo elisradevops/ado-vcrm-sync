@@ -918,6 +918,32 @@ const axe = async (p, label) => {
     await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
   }
 
+  // The footer names the build in use (G-046): version, build and date, on every page, never over the content.
+  {
+    const version = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8')).version;
+    const line = new RegExp(`^VCRM Sync ${version.replace(/\./g, '\\.')} · build ([0-9a-f]{7}|dev)( · \\d{4}-\\d\\d-\\d\\d)?$`);
+    const signCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const sign = await signCtx.newPage();
+    await sign.goto('http://localhost:5175/');
+    await sign.getByLabel('Personal access token').waitFor();
+    ok('Footer on the sign-in page names this version and build', line.test((await sign.locator('footer[aria-label="Version"]').innerText()).trim()), await sign.locator('footer[aria-label="Version"]').innerText());
+    await signCtx.close();
+    for (const [scheme, width, host] of [['light', 1440, 'standalone'], ['dark', 1024, 'standalone'], ['light', 1024, 'ado'], ['dark', 1440, 'ado']]) {
+      const fp = await setUp(browser, { scheme, width });
+      if (host === 'ado') await fp.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      const foot = fp.locator('footer.appfoot');
+      if (scheme === 'light' && width === 1440) ok('Footer on setup names this version and build', line.test((await foot.innerText()).trim()), await foot.innerText());
+      await fillSetup(fp);
+      await compare(fp);
+      await settle(fp);
+      const geo = await fp.evaluate(() => { const f = document.querySelector('footer.appfoot').getBoundingClientRect(); const s = document.querySelector('.vcrm .scroll').getBoundingClientRect(); return { below: f.top >= s.bottom - 1, onScreen: f.bottom <= innerHeight + 1, overflow: document.documentElement.scrollWidth - innerWidth }; });
+      ok(`Footer on the results sits below the content, on screen, no overflow (${host}, ${scheme}, ${width} px)`, geo.below && geo.onScreen && geo.overflow <= 0, JSON.stringify(geo));
+      await axe(fp, `results with the footer, ${host} ${scheme} ${width}`);
+      if (scheme === 'light' && width === 1440) await foot.screenshot({ path: `${OUT}/footer.png` });
+      await fp.context().close();
+    }
+  }
+
   // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),
   // in light and dark, standalone and inside ADO, on setup before and after the file and on the results.
   for (const scheme of ['light', 'dark']) for (const host of ['standalone', 'ado']) {

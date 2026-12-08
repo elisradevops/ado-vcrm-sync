@@ -692,3 +692,7 @@ html, body, #root { height: 100%; margin: 0; }
 /* Why TFS can't be updated from these results, under the disabled button (DEC-096). */
 .vcrm .blocked-note { display: flex; gap: 6px; align-items: flex-start; }
 .vcrm .blocked-note .ic { display: inline-flex; margin-top: 1px; color: var(--accent-ink); flex: none; }
+/* The build in use, at the bottom of the frame (G-046): never scrolls away, never covers the page. */
+.vcrm .appfoot { flex: none; padding: 4px 20px; border-top: 1px solid var(--rule); background: var(--canvas); color: var(--ink-2); font-size: 12px; line-height: 18px; }
+.vcrm .appfoot .mono { user-select: all; }
+.vcrm .guide-version { margin-top: 12px; }

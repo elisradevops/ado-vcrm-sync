@@ -3,6 +3,7 @@
 // from the ones the token can see. The sign-in is remembered for 30 days, the
 // token encrypted (DEC-086, session/sessionStore.ts); Sign out removes it.
 import { useState } from 'react';
+import { APP_INFO, appInfoLine } from './appInfo';
 import { m } from 'motion/react';
 import { EASE, T } from './fx/motion';
 import { useShownBusy } from './fx/useShownBusy';
@@ -177,6 +178,10 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
         </CardContent>
       </Card>
       </FxRise>
+      {/* The build in use (G-046), as the workspace footer shows it. */}
+      <Typography component="footer" aria-label="Version" variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2 }}>
+        {appInfoLine(APP_INFO)}
+      </Typography>
     </Box>
   );
 }

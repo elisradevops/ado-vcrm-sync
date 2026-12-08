@@ -17,6 +17,7 @@ import { AdoHttpError, describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { Trail } from './Trail';
+import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
 import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
@@ -1210,6 +1211,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           {showSetup || !view ? setup : results}
         </m.div>
       </div>
+      <AppFooter />
       {helpAt !== null && <Guide at={helpAt} screen={helpScreen} onClose={() => setHelpAt(null)} onTour={() => { setHelpAt(null); setTourOn(true); }} />}
       {tourOn && helpScreen === 'setup' && aiKnown && !aiDialog && (!aiAvailable || aiStatus.state !== 'checking') && <Tour onEnd={() => setTourOn(false)} />}
     </div>

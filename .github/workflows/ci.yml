@@ -19,6 +19,10 @@ concurrency:
 permissions:
   contents: read
 
+# The commit the footer names (G-046): the pull request's head, not GitHub's merge commit.
+env:
+  VITE_APP_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
   build:
     name: 🔨 build, lint & test
@@ -74,8 +78,22 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: 🔨 build
         run: npm run build
+      # Playwright's browser, cached by the locked Playwright version; the system libraries are installed each time.
+      - name: 🌐 browser version
+        id: pw
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: 🌐 browser cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: 🌐 browser
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: 🌐 browser libraries
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       # The stub ADO (:8090), the relay (:8788) and the built web app (:5175), then every check (tools/e2e/ci-run.sh).
       - name: 🧪 e2e
         run: sh tools/e2e/ci-run.sh e2e-out
@@ -103,6 +121,10 @@ jobs:
           file: web/Dockerfile
           platforms: linux/amd64
           push: false
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+          build-args: |
+            APP_COMMIT=${{ env.VITE_APP_COMMIT }}
       - name: 🐳 build relay (no push)
         uses: docker/build-push-action@v6
         with:
@@ -110,6 +132,8 @@ jobs:
           file: relay/Dockerfile
           platforms: linux/amd64
           push: false
+          cache-from: type=gha,scope=relay
+          cache-to: type=gha,mode=max,scope=relay
       - name: 🐳 build VSIX builder (no push)
         uses: docker/build-push-action@v6
         with:
@@ -117,5 +141,8 @@ jobs:
           file: web/deploy/vsix/dockerfile.vsix-builder
           platforms: linux/amd64
           push: false
+          cache-from: type=gha,scope=vsix-builder
+          cache-to: type=gha,mode=max,scope=vsix-builder
           build-args: |
             VERSION=0.0.0
+            APP_COMMIT=${{ env.VITE_APP_COMMIT }}
