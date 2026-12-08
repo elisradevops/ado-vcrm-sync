@@ -212,8 +212,8 @@ describe('writeProblem (DEC-100)', () => {
     expect(writeProblem({ kind: 'html', adoType: 'html' }, `<p>${'a'.repeat(4000)}</p>`)).toBeNull();
   });
   it('a whole number field takes only whole numbers within its range', () => {
-    for (const ok of ['3', '-12', '+7', ' 42 ', '2147483647']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, ok)).toBeNull();
-    for (const bad of ['3.5', '1,000', 'three', '2147483648', '1e3']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, bad)).toMatch(/whole number/);
+    for (const ok of ['3', '-12', '+7', ' 42 ', '2147483647', '-2147483648']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, ok)).toBeNull();
+    for (const bad of ['3.5', '1,000', 'three', '2147483648', '-2147483649', '1e3']) expect(writeProblem({ kind: 'number', adoType: 'integer' }, bad)).toMatch(/whole number/);
   });
   it('a decimal field takes plain numbers', () => {
     for (const ok of ['3.5', '-0.25', '.5', '1e3', '7']) expect(writeProblem({ kind: 'number', adoType: 'double' }, ok)).toBeNull();

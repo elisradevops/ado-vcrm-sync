@@ -7,8 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons/Icon';
 import { AlmChip } from './marks';
-import { ALM_WHY } from './model';
-import { countDictChanges, finalizeDictionary, pairForm, type Dict, type DictDraft } from './model';
+import { ALM_WHY, countDictChanges, finalizeDictionary, isStalePair, pairForm, type Dict, type DictDraft } from './model';
 
 export interface DictField {
   field: string;
@@ -123,11 +122,11 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                           {f.allowed.length ? (
                             <select aria-label={`TFS value for ${code} in ${f.label}`} value={to ?? ''} disabled={gone} onChange={(e) => setPair(f.field, code, e.target.value)}>
                               {!to && <option value="">Not paired</option>}
-                              {to && !f.allowed.includes(to) && <option value={to}>{`${to} (no longer accepted in TFS)`}</option>}
+                              {to && !f.allowed.includes(to) && <option value={to}>{isStalePair(to, f.allowed) ? `${to} (no longer accepted in TFS)` : to}</option>}
                               {f.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
                             </select>
                           ) : <span>{to}</span>}
-                          {to && f.allowed.length > 0 && !f.allowed.includes(to) && !gone && <AlmChip why={ALM_WHY['not-in-tfs']} />}
+                          {to && isStalePair(to, f.allowed) && !gone && <AlmChip why={ALM_WHY['not-in-tfs']} />}
                         </td>
                         {f.usage && <td className="dict-use">{rows ? <span className={to ? 'muted' : 'warn-text'}>{plural(rows, 'row')}{to ? '' : ', not paired'}</span> : <span className="tag">not in this file</span>}</td>}
                         <td className="dict-act">

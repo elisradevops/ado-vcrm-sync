@@ -161,6 +161,12 @@ describe('buildReport: values the ALM team must settle (DEC-100)', () => {
     expect(s.find((r) => r[0] === 'Values to fix')?.[1]).toMatch(/^\d+ \(ALM: 2\)$/);
     expect(s.find((r) => r[0] === 'Refused by TFS')?.[1]).toBe('1 work item: its rules refused a value');
   });
+  it('a filtered export counts the values to fix for the whole comparison in the Summary, as its status counts', () => {
+    const only = view.rows.filter((r) => r.key === 'FAL-1.1');
+    const f = XLSX.read(writeXlsx(buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, { rows: only, filter: 'search "FAL-1.1"' })));
+    const s = XLSX.utils.sheet_to_json<string[]>(f.Sheets.Summary, { header: 1, defval: '' });
+    expect(s.find((r) => r[0] === 'Values to fix')?.[1]).toMatch(/\(ALM: 2\)$/);
+  });
   it('highlights the ALM cells: light red fill, bold red text', () => {
     const xml = parts(bytes);
     expect(xml['xl/styles.xml']).toContain('<fgColor rgb="FFFEEBEC"/>');

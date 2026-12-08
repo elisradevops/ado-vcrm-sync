@@ -136,7 +136,9 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
   const c = countBy(view.rows);
   const shown = scope?.rows ?? view.rows;
   const fixes = valuesToFix(shown);
-  const almCount = fixes.filter((f) => f.alm).length;
+  // The Summary counts the whole comparison, like its status counts; the sheet holds the rows shown.
+  const allFixes = scope ? valuesToFix(view.rows) : fixes;
+  const almCount = allFixes.filter((f) => f.alm).length;
 
   const summary: Cell[][] = [
     [{ text: 'VCRM comparison report', style: 'title' }],
@@ -171,7 +173,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
     [{ text: 'Customer rows', style: 'label' }, view.customerRows],
     [{ text: 'TFS work items', style: 'label' }, view.tfsItems],
     [],
-    [{ text: 'Values to fix', style: 'label' }, almCount ? { runs: [{ text: `${fixes.length} (ALM: ${almCount})`, color: RED, bold: true }] } : `${fixes.length} (ALM: 0)`],
+    [{ text: 'Values to fix', style: 'label' }, almCount ? { runs: [{ text: `${allFixes.length} (ALM: ${almCount})`, color: RED, bold: true }] } : `${allFixes.length} (ALM: 0)`],
     ...(refusals.length ? [[{ text: 'Refused by TFS', style: 'label' } as Cell, { runs: [{ text: `${refusals.length} work item${refusals.length === 1 ? '' : 's'}: its rules refused a value`, color: RED, bold: true }] } as Cell]] : []),
   ];
   if (view.runNotes.length) summary.push([], [{ text: 'Notes', style: 'label' }], ...view.runNotes.map((n) => [EXCEPTION_LABEL[n.kind], n.detail]));

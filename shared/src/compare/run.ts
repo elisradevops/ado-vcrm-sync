@@ -122,7 +122,7 @@ export interface RunException {
    * team's to settle.
    */
   cause?: 'not-in-tfs' | 'cascade';
-  /** For value-not-allowed: the customer value each of `values` came from (a code the dictionary paired, or the value itself). */
+  /** For value-not-allowed: the customer value each of `values` came from (a code the dictionary paired, or the value itself), one per code. */
   customerValues?: string[];
   detail: string;
 }
@@ -246,14 +246,21 @@ export function compareRun(input: RunInput): RunOutput {
       if (f.unpaired.length) {
         rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.label ?? spec.field}.` });
       }
-      // One exception per cause (DEC-100): a value the list lacks, and one a cascade rule rules out for this item.
+      // One exception per cause (DEC-100): a value the list lacks, and one a cascade rule rules out for this item. One
+      // entry per customer code (values[i] is what customerValues[i] pairs to), so two codes paired to the same value
+      // are both named.
       const onList = (v: string) => !!spec.allowedValues?.some((a) => comparisonForm(a) === comparisonForm(v));
       const given = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
-      const fromOf = (m: string) => given.find((v) => { const x = mapValue(v, spec).mapped; return x !== null && comparisonForm(x) === comparisonForm(m); }) ?? m;
-      for (const [cause, values] of [['not-in-tfs', f.notAllowed.filter((v) => !onList(v))], ['cascade', f.notAllowed.filter(onList)]] as const) {
-        if (!values.length) continue;
+      const seen = new Set<string>();
+      const refused = given
+        .map((from) => ({ from, to: mapValue(from, spec).mapped }))
+        .filter((x): x is { from: string; to: string } => x.to !== null && f.notAllowed.some((n) => comparisonForm(n) === comparisonForm(x.to!)))
+        .filter((x) => !seen.has(comparisonForm(x.from)) && !!seen.add(comparisonForm(x.from)));
+      for (const [cause, list] of [['not-in-tfs', refused.filter((x) => !onList(x.to))], ['cascade', refused.filter((x) => onList(x.to))]] as const) {
+        if (!list.length) continue;
         const why = cause === 'cascade' ? ' for this item: a cascade rule narrows it by another field\'s value' : ' in TFS';
-        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values, customerValues: values.map(fromOf), cause, detail: `Row ${row.row}: ${values.join(', ')} is not allowed in ${spec.label ?? spec.field}${why}.` });
+        const named = [...new Set(list.map((x) => x.to))];
+        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: list.map((x) => x.to), customerValues: list.map((x) => x.from), cause, detail: `Row ${row.row}: ${named.join(', ')} is not allowed in ${spec.label ?? spec.field}${why}.` });
       }
       if (spec.isTitle && f.outcome === 'differs' && !isEmpty(c) && !isEmpty(t) && !shareWord(c, t)) {
         rowExceptions.push({ kind: 'same-id-different-requirement', scope: 'row', rows: [row.row], tfsIds: [item.id], detail: `Row ${row.row} and work item ${item.id} share Customer ID ${row.id} but their titles have no word in common. Check that they are the same requirement.` });

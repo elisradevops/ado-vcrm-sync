@@ -106,6 +106,15 @@ describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
   });
 });
 
+describe('a 400 that is not a rule refusal (DEC-100)', () => {
+  it('is refused, but not marked as the ALM team\'s', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new AdoHttpError(400, 'x', '{"message":"TF51535: Cannot find field Custom.Gone."}'); };
+    expect(await checkOne(ado, item('a', 7, 1), 'n')).toMatchObject({ kind: 'refused', rule: false, fields: [] });
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: expect.stringContaining('(400 TF51535)') });
+  });
+});
+
 describe('ruleFields', () => {
   it('reads the refused fields\' names from ADO\'s rule error, and nothing from other bodies', () => {
     expect(ruleFields(RULE_BODY)).toEqual(['Verification Level']);

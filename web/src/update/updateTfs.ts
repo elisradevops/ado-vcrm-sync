@@ -71,6 +71,9 @@ export function ruleFields(body: string): string[] {
   }
 }
 
+/** A 400 is a refusal by TFS's rules only when ADO says so (RuleValidationException, TF401320); other 400s are not the ALM team's. */
+const isRuleError = (err: unknown): err is AdoHttpError => err instanceof AdoHttpError && err.status === 400 && (ruleFields(err.body).length > 0 || /RuleValidationException|TF401320/.test(err.body));
+
 const currentRev = (ado: AdoRest, id: number) =>
   ado.get<{ rev?: number }>(`_apis/wit/workitems/${id}?fields=System.Rev&api-version=${WIT_API}`).then((w) => w.rev).catch(() => undefined);
 
@@ -84,8 +87,8 @@ export async function checkOne(ado: AdoRest, item: UpdateItem, note: string): Pr
     return { kind: 'ok' };
   } catch (err) {
     if (err instanceof AdoHttpError && isRevConflict(err)) return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
-    const rule = err instanceof AdoHttpError && err.status === 400;
-    const fields = rule ? ruleFields((err as AdoHttpError).body) : [];
+    const rule = isRuleError(err);
+    const fields = rule ? ruleFields(err.body) : [];
     return { kind: 'refused', reason: failureText(err, fields), rule, fields };
   }
 }
@@ -107,8 +110,8 @@ export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): P
     if (err instanceof AdoHttpError && isRevConflict(err)) {
       return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
     }
-    const rule = err instanceof AdoHttpError && err.status === 400;
-    return { kind: 'failed', reason: failureText(err, rule ? ruleFields((err as AdoHttpError).body) : []), ...(rule ? { rule } : {}) };
+    const rule = isRuleError(err);
+    return { kind: 'failed', reason: failureText(err, rule ? ruleFields(err.body) : []), ...(rule ? { rule } : {}) };
   }
 }
 

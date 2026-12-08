@@ -13,7 +13,7 @@
 
 | Check | Result |
 |---|---|
-| Unit: shared 160, relay 35, web 217 (new: write checks, the dry run's outcomes, rule field names, causes and customer values, the report's sheet, highlights and summary) | PASS |
+| Unit: shared 161, relay 35, web 220 (new: write checks, the dry run's outcomes, rule field names, causes and customer values, the report's sheet, highlights and summary) | PASS |
 | Lint; build with the bundle check (nothing loads from outside the package) | PASS |
 | e2e, whole suite (299 checks: 26 added for DEC-100, 4 earlier ones updated for the dry run, the fifth sheet and the new details) | PASS, 0 FAIL |
 | axe: results with the ALM chip and details, standalone light and dark, inside ADO light and dark at 1,024 px; the confirmation after the dry run; the setup with a stale pair | 0 violations |
@@ -32,6 +32,21 @@
 - The confirmation named a refused field by its reference name ("System.State"). It now uses the name in ADO's own rule message ("State"), with the reference name only when ADO gives none.
 - React's StrictMode (dev server only) starts the dry run twice when the dialog opens; the first is cancelled, and its late answer is now ignored. The production build checks once; the e2e check counts the distinct items.
 - The DEC-098 e2e check for a cascade looked for the old details wording; the details now show the ALM block, and the check reads it.
+
+## Branch review (2026-12-08), all fixed
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Results kept by an earlier build have no list of left-out fields; selecting a row after a reload would crash the details | Important | Restored rows get an empty list (test) |
+| Every 400 counted as a refusal by TFS's rules, so a missing field (TF51535) would be sent to the ALM team | Important | Only ADO's rule error (RuleValidationException, TF401320) is a rule refusal (test) |
+| Two codes paired to the same value TFS lacks: the second code was lost, and the details had duplicate keys | Important | One entry per customer code; the value once in the detail (test) |
+| The Dictionary marked a pair red that the comparison accepts (exact match against normalised) | Minor | The Dictionary uses the comparison's own match |
+| A failed check could leave the confirmation on "Checking…" | Minor | The unchecked items are listed as not checked, with the reason; nothing is sent for them |
+| Dismissing the update's banner dropped the rule refusals from the next export | Minor | They are kept until the next comparison |
+| A filtered export's Summary counted values to fix for the rows shown only | Minor | The Summary counts the whole comparison, like its status counts (test) |
+| A whole-number field refused -2147483648 | Minor | The full 32-bit range (test) |
+
+After the fixes: unit shared 161, relay 35, web 220; e2e 299 of 299; lint and build pass.
 
 ## Not settled by this build
 

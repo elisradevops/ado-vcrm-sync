@@ -248,6 +248,13 @@ describe('compareRun: cascade rules narrow the allowed values per item, as the f
     expect(byKey(out, 'SYS-1').status).toBe('exception');
     expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['EMC'], cause: 'cascade', detail: expect.stringContaining('cascade rule') }));
   });
+  it('two codes paired to the same value TFS lacks are both named, the value once in the detail (DEC-100)', () => {
+    const stale = { ...phase, pairs: { BI: 'Burn-in', BURN: 'Burn-in' } };
+    const out = compareRun(input({ fields: [level, stale], manifest, customer: [cust(4, 'SYS-1', { 'Custom.Level': 'System', 'Custom.Phase': 'BI; BURN' })], tfs: [item(1, 'SYS-1', { 'Custom.Level': 'System', 'Custom.Phase': 'Qualification' })] }));
+    const na = out.exceptions.find((e) => e.kind === 'value-not-allowed')!;
+    expect([na.values, na.customerValues]).toEqual([['Burn-in', 'Burn-in'], ['BI', 'BURN']]);
+    expect(na.detail).toBe('Row 4: Burn-in is not allowed in Custom.Phase in TFS.');
+  });
   it('a value the list lacks and one the cascade rules out are two exceptions, each with its cause (DEC-100)', () => {
     // BI pairs with Burn-in, which the list no longer has (a stale pair); EMC is on the list, but not for a Unit.
     const stale = { ...phase, pairs: { BI: 'Burn-in' } };

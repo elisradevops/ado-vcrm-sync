@@ -207,7 +207,7 @@ export function writeProblem(spec: Pick<FieldSpec, 'adoType' | 'readOnly' | 'req
   const type = spec.adoType?.toLowerCase();
   const v = value.trim();
   if (type === 'string' && value.length > STRING_FIELD_MAX) return `TFS keeps at most ${STRING_FIELD_MAX} characters here; the customer value has ${value.length}.`;
-  if (type === 'integer' && !(/^[-+]?\d+$/.test(v) && Math.abs(Number(v)) <= 2 ** 31 - 1)) return `TFS needs a whole number here; "${v}" is not one.`;
+  if (type === 'integer' && !(/^[-+]?\d+$/.test(v) && Number(v) >= -(2 ** 31) && Number(v) <= 2 ** 31 - 1)) return `TFS needs a whole number here; "${v}" is not one.`;
   if (type === 'double' && !(/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) && Number.isFinite(Number(v)))) return `TFS needs a number here; "${v}" is not one.`;
   if (type === 'datetime' && Number.isNaN(Date.parse(v))) return `TFS needs a date here; "${v}" is not one.`;
   return null;

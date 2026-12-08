@@ -12,7 +12,7 @@ import { Spinner, WorkingBar } from '../fx/busy';
 import { AlmChip, AlmNote, FieldMark, ValuePair } from './marks';
 import { ALM_WHY, applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
-import { buildReport, reportFileName, type ReportMeta } from '../report/report';
+import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
 import type { CheckOutcome, UpdateItem, UpdateOutcome } from '../update/updateTfs';
 import { Info, Tip } from '../help/Help';
@@ -31,6 +31,8 @@ export interface Updating {
   onUpdate: (items: UpdateItem[], refused: Refusal[]) => void;
   /** ADO's dry run, one item at a time (DEC-100). */
   onCheck?: CheckRunner;
+  /** The rule refusals of the updates since this comparison, for the report; kept when the results banner is dismissed. */
+  ruleRefusals?: RuleRefusal[];
   onDismiss: () => void;
   onCancel: () => void;
 }
@@ -93,7 +95,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     try {
       const name = reportFileName(fileName, report.comparedAt);
       // The last update's rule refusals (dry run or write) go on the "Values to fix (ALM)" sheet (DEC-100).
-      const refusals = (updating?.lastRun?.items ?? []).flatMap((i) => (i.outcome.kind === 'failed' && i.outcome.rule ? [{ customerId: i.customerId, workItem: i.workItem, reason: i.outcome.reason }] : []));
+      const refusals = updating?.ruleRefusals ?? [];
       downloadFile(writeXlsx(buildReport(view, report, filtered ? { rows, filter: filterText } : undefined, refusals)), name, XLSX_TYPE);
       toast(`Exported ${name}`);
     } catch (err) {
@@ -487,7 +489,7 @@ function AlmBlock({ e, row }: { e: RunException; row: ViewRow }) {
           ? 'Ask the ALM team to review the cascade rule, or check this requirement\'s other fields.'
           : paired ? `Ask the ALM team to add ${v} to the list, or pair ${from} with another value in the Dictionary.` : `Ask the ALM team to add ${v} to the list.`;
         return (
-          <Fragment key={v}>
+          <Fragment key={`${from}\u0000${n}`}>
             <p>{rowNo !== undefined && <>Row {rowNo}: </>}{what}</p>
             <p className="note">{ask}</p>
           </Fragment>
@@ -643,7 +645,14 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
     const opener = document.activeElement as HTMLElement | null;
     if (dialog && !dialog.open) dialog.showModal();
     const stop = new AbortController();
-    if (onCheck) void onCheck(items, (key, o) => { if (!stop.signal.aborted) setChecked((c) => ({ ...c, [key]: o })); }, stop.signal);
+    if (onCheck) {
+      onCheck(items, (key, o) => { if (!stop.signal.aborted) setChecked((c) => ({ ...c, [key]: o })); }, stop.signal).catch((err: unknown) => {
+        // The check itself failed: what was not checked is not sent, and says why (never stuck on "Checking").
+        if (stop.signal.aborted) return;
+        const reason = `TFS could not check it: ${err instanceof Error ? err.message : String(err)}`;
+        setChecked((c) => ({ ...Object.fromEntries(items.map((i) => [i.key, { kind: 'refused', reason, rule: false, fields: [] } as CheckOutcome])), ...c }));
+      });
+    }
     return () => {
       stop.abort();
       // Close it first (the page behind a modal dialog is inert), then give focus back to the button that opened it.

@@ -50,7 +50,8 @@ export function createResultStore(scope: string, keys: KeyStore = indexedDbKeySt
       if (!raw) return null;
       try {
         const r = JSON.parse(await unseal(keys, JSON.parse(raw))) as StoredResults;
-        if (r?.version === 1 && Array.isArray(r.view?.rows)) return r;
+        // Kept by an earlier build: rows from before DEC-100 have no list of fields left out.
+        if (r?.version === 1 && Array.isArray(r.view?.rows)) return { ...r, view: { ...r.view, rows: r.view.rows.map((row) => ({ ...row, skipped: row.skipped ?? [] })) } };
       } catch {
         /* falls through: removed below */
       }
