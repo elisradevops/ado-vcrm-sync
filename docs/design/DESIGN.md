@@ -85,7 +85,7 @@ Dial: ENERGY 4 / RHYTHM 2 / MOTION 3 (raised by DEC-070 and DEC-073)
 ## 6. Layout and interaction
 
 - **Structure:** a workspace with a virtualized comparison matrix and a **persistent, resizable inspector on the right** (owner 2026-12-06; PF-02). Inside the inspector, the two-source pairing shows as Customer and TFS columns. Selection, filters and scroll position are kept.
-  - Navigation between setup, matrix, exceptions and report: **OPEN (proposal later)**, Q-002.
+  - Navigation between setup and results, a new comparison and a returning user: **DEC-096** (a Setup › Results trail, out-of-date results marked, Continue or Start fresh). Exceptions and the report stay inside the results page. In-ADO deep links wait for V-014 (Q-002).
 - **Minimum supported width: 1024 px** (owner 2026-12-06; DEC-022, Q-017). Below 1,280 px the inspector may narrow; below 1,024 px it stacks under the matrix. No horizontal page overflow at or above 1,024 px. Phones are out of scope. Check it against the real hub width in V-002.
 - **Overlays stay inside the frame:** they flip at edges, and Escape closes them (finding E5; R-32).
 - **Run integrity** is always visible, and incomplete runs are never presented as authoritative (PF-04).

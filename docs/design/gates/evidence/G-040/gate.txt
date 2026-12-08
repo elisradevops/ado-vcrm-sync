@@ -1,0 +1,127 @@
+PASS R-39/R-25 axe results-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-standalone-light, 17 icons)
+PASS Every icon is decorative or named (results-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-b-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-standalone-light, 17 icons)
+PASS Every icon is decorative or named (results-b-standalone-light): 0 unnamed
+PASS R-39/R-25 axe newfile-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (newfile-a-standalone-light, 9 icons)
+PASS Every icon is decorative or named (newfile-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe stale-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (stale-a-standalone-light, 19 icons)
+PASS Every icon is decorative or named (stale-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe stale-b-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (stale-b-standalone-light, 19 icons)
+PASS Every icon is decorative or named (stale-b-standalone-light): 0 unnamed
+PASS R-39/R-25 axe setup-stale-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (setup-stale-a-standalone-light, 13 icons)
+PASS Every icon is decorative or named (setup-stale-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe pickup-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (pickup-a-standalone-light, 3 icons)
+PASS Every icon is decorative or named (pickup-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe pickup-b-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (pickup-b-standalone-light, 5 icons)
+PASS Every icon is decorative or named (pickup-b-standalone-light): 0 unnamed
+PASS R-39/R-25 axe switch-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (switch-a-standalone-light, 17 icons)
+PASS Every icon is decorative or named (switch-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-standalone-dark, 17 icons)
+PASS Every icon is decorative or named (results-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-standalone-dark, 17 icons)
+PASS Every icon is decorative or named (results-b-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe newfile-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (newfile-a-standalone-dark, 9 icons)
+PASS Every icon is decorative or named (newfile-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe stale-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (stale-a-standalone-dark, 19 icons)
+PASS Every icon is decorative or named (stale-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe stale-b-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (stale-b-standalone-dark, 19 icons)
+PASS Every icon is decorative or named (stale-b-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe setup-stale-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (setup-stale-a-standalone-dark, 13 icons)
+PASS Every icon is decorative or named (setup-stale-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe pickup-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (pickup-a-standalone-dark, 3 icons)
+PASS Every icon is decorative or named (pickup-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe pickup-b-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (pickup-b-standalone-dark, 5 icons)
+PASS Every icon is decorative or named (pickup-b-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe switch-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (switch-a-standalone-dark, 17 icons)
+PASS Every icon is decorative or named (switch-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-ado-light, 17 icons)
+PASS Every icon is decorative or named (results-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-b-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-ado-light, 17 icons)
+PASS Every icon is decorative or named (results-b-ado-light): 0 unnamed
+PASS R-39/R-25 axe newfile-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (newfile-a-ado-light, 9 icons)
+PASS Every icon is decorative or named (newfile-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe stale-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (stale-a-ado-light, 19 icons)
+PASS Every icon is decorative or named (stale-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe stale-b-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (stale-b-ado-light, 19 icons)
+PASS Every icon is decorative or named (stale-b-ado-light): 0 unnamed
+PASS R-39/R-25 axe setup-stale-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (setup-stale-a-ado-light, 13 icons)
+PASS Every icon is decorative or named (setup-stale-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe pickup-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (pickup-a-ado-light, 3 icons)
+PASS Every icon is decorative or named (pickup-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe pickup-b-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (pickup-b-ado-light, 5 icons)
+PASS Every icon is decorative or named (pickup-b-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-ado-dark, 17 icons)
+PASS Every icon is decorative or named (results-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-ado-dark, 17 icons)
+PASS Every icon is decorative or named (results-b-ado-dark): 0 unnamed
+PASS R-39/R-25 axe newfile-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (newfile-a-ado-dark, 9 icons)
+PASS Every icon is decorative or named (newfile-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe stale-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (stale-a-ado-dark, 19 icons)
+PASS Every icon is decorative or named (stale-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe stale-b-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (stale-b-ado-dark, 19 icons)
+PASS Every icon is decorative or named (stale-b-ado-dark): 0 unnamed
+PASS R-39/R-25 axe setup-stale-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (setup-stale-a-ado-dark, 13 icons)
+PASS Every icon is decorative or named (setup-stale-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe pickup-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (pickup-a-ado-dark, 3 icons)
+PASS Every icon is decorative or named (pickup-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe pickup-b-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (pickup-b-ado-dark, 5 icons)
+PASS Every icon is decorative or named (pickup-b-ado-dark): 0 unnamed
+PASS Trail: one current page, Setup
+PASS Trail: Results is not a control before the first comparison
+PASS Returning user: the setup steps wait for a choice
+PASS Returning user: both choices are named buttons
+PASS Returning user B: both choices are buttons whose names start with the choice
+PASS Out of date: said in words in the trail and in a callout
+PASS Out of date: one primary action, Compare again
+PASS Out of date: no update to TFS from the earlier setup
+PASS Setup after a change: "Back to the earlier results", Compare primary
+PASS New comparison: says what is kept, with a way back
+PASS Switch project: a modal dialog whose safe choice has focus
+PASS Switch project: Escape closes it
+PASS R-03 no page overflow at 1,024 px (results-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (results-b, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (stale-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (pickup-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (pickup-b, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (newfile-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (results-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (results-b, ado): 0px
+PASS R-03 no page overflow at 1,024 px (stale-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (pickup-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (pickup-b, ado): 0px
+PASS R-03 no page overflow at 1,024 px (newfile-a, ado): 0px
+PASS No console or page errors
