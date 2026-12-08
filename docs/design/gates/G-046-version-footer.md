@@ -13,10 +13,16 @@
 
 | Check | Result |
 |---|---|
-| e2e | 269/269 PASS (was 259). New: the footer on the sign-in page and on setup names this version (from `package.json`) and a 7-character build; on the results it sits below the content, on screen, with no page overflow, in light and dark, standalone and inside ADO, at 1,440 and 1,024 px; axe 0 violations on those four results pages |
+| e2e | 273/273 PASS (was 259), locally and in CI (pull request #1). New: the footer on the sign-in page and on setup names this version (from `package.json`) and a 7-character build; on the results it sits below the content, on screen, with no page overflow, in light and dark, standalone and inside ADO, at 1,440 and 1,024 px; axe 0 violations on those four results pages; "Read the query" stays beside the query picker in the same four setups |
 | Unit tests | web 193 (new: the line with version, build and date; "dev" without a commit; this build carries the root `package.json`'s version) |
 | Docker builds | The web image and the VSIX builder carry the commit passed as `APP_COMMIT` (seen in the built bundle) |
 | Lint, type check, build | 0 errors, 0 warnings; build passes with the bundle check |
+
+## Found and fixed during the build (CI's first runs)
+
+- Inside ADO the page uses ADO's font, Segoe UI. Where it is missing (the Linux CI runner, a Mac), the wider fallback pushed "Read the query" under the query picker in the two-column setup, and the picker's list then covered it. G-039 had narrowed the picker for the same wrap. The query row now never wraps: the picker shrinks (down to 120 px) and the button keeps its text on one line.
+- The e2e relied on timing in three places: a background setup save, a wait for a quiet network, and a fixed 4 s wait for the first-time AI dialog. The slower runner broke them. It now waits on the app's own state (the "Setup saved" note, `data-saved` on the setup page, the AI chip leaving "checking"), and a failed run photographs every open page.
+- `ubuntu-latest` became 26.04, where the locked Playwright has no Chromium; the e2e job runs on `ubuntu-24.04` until Playwright is upgraded.
 
 ## Not settled by this gate
 
