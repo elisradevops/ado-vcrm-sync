@@ -1,0 +1,70 @@
+/* M10 only (DEC-095): icons on the product's pages. Layout classes come from M09 and the product's workspace.css. */
+.m10 .ic { display: inline-flex; flex: none; line-height: 0; }
+.m10 .ic svg { display: block; }
+.m10 .m10-iconbtn { display: inline-flex; align-items: center; gap: 6px; }
+.m10 .m10-line > .ic { display: inline-flex; vertical-align: -.22em; margin-right: 6px; }
+.m10 span.m10-line, .m10 label.m10-line, .m10 div.m10-line { display: inline-flex; align-items: center; gap: 6px; }
+.m10 span.m10-line > .ic, .m10 label.m10-line > .ic, .m10 div.m10-line > .ic { margin-right: 0; }
+/* A long note with its icon hanging to the left of the text. */
+.m10 .m10-hang { display: flex; align-items: flex-start; gap: 8px; }
+.m10 .m10-hang > .ic { margin-top: 2px; }
+.m10 .m10-stack { display: grid; gap: 10px; }
+.m10 .m9-card .m10-indent { margin-left: 34px; }
+.m10.lv2 .m9-card .m10-indent { margin-left: 64px; }
+.m10 .m10-stephead { display: flex; align-items: center; gap: 10px; }
+.m10 .m10-stephead h2 { margin: 0; font-size: 16px; font-weight: 800; }
+/* Step states: Fluent's checkmark and warning, filled, in the brand and warning colours. */
+.m10 .m10-done { color: var(--brand); }
+.m10 .m10-warn { color: var(--warn); }
+.m10 .m10-stepicon { color: var(--ink-2); }
+.m10 .m10-accent { color: var(--accent-ink); }
+/* The info mark with icons: Fluent's info glyph, no hand-made ring. */
+.m10 .m10-info { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-ink); }
+.m10 .m10-info:hover { background: var(--select); }
+/* An icon-only control (DEC-095: only small repeated ones), with a tooltip and a name. */
+.m10 .m10-iconly { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink-2); }
+.m10 .m10-iconly:hover { background: var(--surface-2); border-color: var(--rule); color: var(--ink); }
+.m10 .m10-filechip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--add-bg); color: var(--add-ink); font-size: 11.5px; font-weight: 800; letter-spacing: .02em; }
+.m10 .m10-drop { grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; padding: 18px; }
+.m10 .m10-drop .m10-dropicon { grid-row: span 2; color: var(--accent-ink); }
+.m10 .m10-aibox { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface-2); }
+.m10 .m10-aibox p { margin: 0; }
+.m10 .m9-src.m10-tag { display: inline-flex; align-items: center; gap: 4px; }
+.m10 .m10-th { margin-right: 6px; vertical-align: -3px; color: var(--ink-2); }
+.m10 .m10-pill .ic { margin-left: -2px; }
+.m10 .m10-legend { display: inline-flex; align-items: center; gap: 5px; }
+/* Status colours on the bare shapes, one meaning per colour (DEC-092). */
+.m10 .m10-st { display: inline-flex; align-items: center; gap: 4px; }
+.m10 .m10-st.matches { color: var(--add-ink); }
+.m10 .m10-st.differs { color: var(--neg-ink); }
+.m10 .m10-st.customer { color: var(--cust-accent); }
+.m10 .m10-st.tfs { color: var(--tfs-accent); }
+.m10 .m10-st.exception { color: var(--warn); }
+.m10 .m10-search { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); }
+.m10 .m10-search input[type="search"] { border: 0; height: 30px; padding: 0; background: none; width: 180px; }
+.m10 .m10-search input[type="search"]:focus-visible { outline: none; }
+.m10 .m10-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Results with the details panel on the right, as the product. */
+.m10 .m10-split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; align-items: start; }
+.m10 .m10-sel { background: var(--select); }
+.m10 .m10-details { padding: 14px 16px; display: grid; gap: 12px; }
+.m10 .m10-details p { margin: 0; }
+.m10 .m10-dhead { display: flex; align-items: center; gap: 4px; }
+.m10 .m10-dhead .m10-line { gap: 10px; }
+.m10 .m10-sides { display: grid; gap: 12px; }
+.m10 .m10-sidehead { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 12px; font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--rule); padding-bottom: 6px; }
+.m10 .m10-field { display: grid; gap: 6px; }
+.m10 .m10-fname { font-weight: 700; font-size: 13px; }
+.m10 .m10-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
+.m10 .m10-pair p { padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+.m10 del { color: var(--del-ink); background: var(--del-bg); }
+.m10 ins { color: var(--add-ink); background: var(--add-bg); }
+@media (max-width: 1180px) { .m10 .m10-split { grid-template-columns: 1fr; } }
+/* The icon sheet */
+.m10 .m10-sheet { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 12px; }
+.m10 .m10-sheet h1 { margin: 0; font-size: 24px; }
+.m10 .m10-sheet h2 { margin: 12px 0 0; font-size: 16px; }
+.m10 .m10-sheet p { margin: 0; }
+.m10 .m10-sheet td { vertical-align: middle; }
+.m10 .m10-srcbadge { display: inline-block; margin-top: 4px; padding: 0 7px; border-radius: 999px; font: 700 11px/18px var(--ui); background: var(--surface-2); color: var(--ink-2); }
+.m10 .m10-srcbadge.own { background: var(--tfs-side); color: var(--accent-ink); }

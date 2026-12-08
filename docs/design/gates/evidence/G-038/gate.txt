@@ -1,0 +1,134 @@
+PASS R-39/R-25 axe 0-before-standalone-light: 0 violations
+PASS R-39/R-25 axe 0-after-standalone-light: 0 violations
+PASS R-39/R-25 axe 0-results-standalone-light: 0 violations
+PASS R-39/R-25 axe A-before-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (A-before-standalone-light, 7 icons)
+PASS Every icon is decorative or named (A-before-standalone-light): 0 unnamed
+PASS R-39/R-25 axe A-after-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (A-after-standalone-light, 27 icons)
+PASS Every icon is decorative or named (A-after-standalone-light): 0 unnamed
+PASS R-39/R-25 axe A-results-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (A-results-standalone-light, 14 icons)
+PASS Every icon is decorative or named (A-results-standalone-light): 0 unnamed
+PASS R-39/R-25 axe B-before-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (B-before-standalone-light, 12 icons)
+PASS Every icon is decorative or named (B-before-standalone-light): 0 unnamed
+PASS R-39/R-25 axe B-after-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (B-after-standalone-light, 34 icons)
+PASS Every icon is decorative or named (B-after-standalone-light): 0 unnamed
+PASS R-39/R-25 axe B-results-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (B-results-standalone-light, 16 icons)
+PASS Every icon is decorative or named (B-results-standalone-light): 0 unnamed
+PASS R-39/R-25 axe C-before-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (C-before-standalone-light, 12 icons)
+PASS Every icon is decorative or named (C-before-standalone-light): 0 unnamed
+PASS R-39/R-25 axe C-after-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (C-after-standalone-light, 36 icons)
+PASS Every icon is decorative or named (C-after-standalone-light): 0 unnamed
+PASS R-39/R-25 axe C-results-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (C-results-standalone-light, 42 icons)
+PASS Every icon is decorative or named (C-results-standalone-light): 0 unnamed
+PASS R-39/R-25 axe 0-before-standalone-dark: 0 violations
+PASS R-39/R-25 axe 0-after-standalone-dark: 0 violations
+PASS R-39/R-25 axe 0-results-standalone-dark: 0 violations
+PASS R-39/R-25 axe A-before-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-before-standalone-dark, 7 icons)
+PASS Every icon is decorative or named (A-before-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe A-after-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-after-standalone-dark, 27 icons)
+PASS Every icon is decorative or named (A-after-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe A-results-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-results-standalone-dark, 14 icons)
+PASS Every icon is decorative or named (A-results-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe B-before-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-before-standalone-dark, 12 icons)
+PASS Every icon is decorative or named (B-before-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe B-after-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-after-standalone-dark, 34 icons)
+PASS Every icon is decorative or named (B-after-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe B-results-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-results-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (B-results-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe C-before-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-before-standalone-dark, 12 icons)
+PASS Every icon is decorative or named (C-before-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe C-after-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-after-standalone-dark, 36 icons)
+PASS Every icon is decorative or named (C-after-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe C-results-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-results-standalone-dark, 42 icons)
+PASS Every icon is decorative or named (C-results-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe 0-before-ado-light: 0 violations
+PASS R-39/R-25 axe 0-after-ado-light: 0 violations
+PASS R-39/R-25 axe 0-results-ado-light: 0 violations
+PASS R-39/R-25 axe A-before-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (A-before-ado-light, 7 icons)
+PASS Every icon is decorative or named (A-before-ado-light): 0 unnamed
+PASS R-39/R-25 axe A-after-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (A-after-ado-light, 27 icons)
+PASS Every icon is decorative or named (A-after-ado-light): 0 unnamed
+PASS R-39/R-25 axe A-results-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (A-results-ado-light, 14 icons)
+PASS Every icon is decorative or named (A-results-ado-light): 0 unnamed
+PASS R-39/R-25 axe B-before-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (B-before-ado-light, 12 icons)
+PASS Every icon is decorative or named (B-before-ado-light): 0 unnamed
+PASS R-39/R-25 axe B-after-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (B-after-ado-light, 34 icons)
+PASS Every icon is decorative or named (B-after-ado-light): 0 unnamed
+PASS R-39/R-25 axe B-results-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (B-results-ado-light, 16 icons)
+PASS Every icon is decorative or named (B-results-ado-light): 0 unnamed
+PASS R-39/R-25 axe C-before-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (C-before-ado-light, 12 icons)
+PASS Every icon is decorative or named (C-before-ado-light): 0 unnamed
+PASS R-39/R-25 axe C-after-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (C-after-ado-light, 36 icons)
+PASS Every icon is decorative or named (C-after-ado-light): 0 unnamed
+PASS R-39/R-25 axe C-results-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (C-results-ado-light, 42 icons)
+PASS Every icon is decorative or named (C-results-ado-light): 0 unnamed
+PASS R-39/R-25 axe 0-before-ado-dark: 0 violations
+PASS R-39/R-25 axe 0-after-ado-dark: 0 violations
+PASS R-39/R-25 axe 0-results-ado-dark: 0 violations
+PASS R-39/R-25 axe A-before-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-before-ado-dark, 7 icons)
+PASS Every icon is decorative or named (A-before-ado-dark): 0 unnamed
+PASS R-39/R-25 axe A-after-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-after-ado-dark, 27 icons)
+PASS Every icon is decorative or named (A-after-ado-dark): 0 unnamed
+PASS R-39/R-25 axe A-results-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (A-results-ado-dark, 14 icons)
+PASS Every icon is decorative or named (A-results-ado-dark): 0 unnamed
+PASS R-39/R-25 axe B-before-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-before-ado-dark, 12 icons)
+PASS Every icon is decorative or named (B-before-ado-dark): 0 unnamed
+PASS R-39/R-25 axe B-after-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-after-ado-dark, 34 icons)
+PASS Every icon is decorative or named (B-after-ado-dark): 0 unnamed
+PASS R-39/R-25 axe B-results-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (B-results-ado-dark, 16 icons)
+PASS Every icon is decorative or named (B-results-ado-dark): 0 unnamed
+PASS R-39/R-25 axe C-before-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-before-ado-dark, 12 icons)
+PASS Every icon is decorative or named (C-before-ado-dark): 0 unnamed
+PASS R-39/R-25 axe C-after-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-after-ado-dark, 36 icons)
+PASS Every icon is decorative or named (C-after-ado-dark): 0 unnamed
+PASS R-39/R-25 axe C-results-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (C-results-ado-dark, 42 icons)
+PASS Every icon is decorative or named (C-results-ado-dark): 0 unnamed
+PASS R-39/R-25 axe icon sheet light: 0 violations
+PASS Icon contrast >= 3:1 (icon sheet light, 104 icons)
+PASS R-39/R-25 axe icon sheet dark: 0 violations
+PASS Icon contrast >= 3:1 (icon sheet dark, 104 icons)
+PASS Icon-only buttons are only copy, open in TFS and close, each named with a matching tooltip: [{"name":"Copy the Customer ID","tip":"Copy the Customer ID"},{"name":"Open work item 51014 in TFS","tip":"Open work item 51014 in TFS"},{"name":"Close the details","tip":"Close the details"}]
+PASS An icon-only button shows its tooltip on keyboard focus
+PASS C: five statuses, five different shapes (a status reads without colour)
+PASS C: greyscale screenshot taken for the colour-blind read
+PASS Today: no icons on the page
+PASS R-03 no page overflow at 1,024 px (C, standalone, after): 0px
+PASS R-03 no page overflow at 1,024 px (C, standalone, results): 0px
+PASS R-03 no page overflow at 1,024 px (C, ado, after): 0px
+PASS R-03 no page overflow at 1,024 px (C, ado, results): 0px
+PASS No console or page errors
