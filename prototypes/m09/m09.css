@@ -1,0 +1,122 @@
+/* M09 only. Everything else is the product's workspace.css and palette.css. */
+html, body, #root { height: 100%; margin: 0; }
+.m9 .mock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 16px; background: var(--surface-2); border-bottom: 1px dashed var(--edge); font-size: 12px; color: var(--ink-2); }
+.m9 .mock strong { color: var(--ink); }
+.m9 .mock select { height: 26px; }
+.m9 .spacer { flex: 1; }
+.m9 .m9-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Inside ADO (DEC-094): ADO's blue for actions, focus, selection and the TFS side; ADO's font; flat panels. The Elbit
+   colours stay on the mark. ADO's chrome around it is an approximation for judging the fit, not the real host. */
+.vcrm.m9-ado {
+  --ui: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --canvas: #ffffff; --surface: #ffffff;
+  --brand: #0078d4; --brand-strong: #106ebe; --on-brand: #ffffff;
+  --accent-ink: #005a9e; --focus: #0078d4; --orphan: #005a9e; --tfs-accent: #005a9e; /* ADO's darker blue: AA as text on white and on the pale blue */
+  --select: #deecf9; --t-orphan: #deecf9; --tfs-side: #deecf9; --tfs-tint: #eff6fc;
+  --shadow: none; --r: 4px; --r-sm: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vcrm.m9-ado { --canvas: #1e1e1e; --surface: #252526; --brand: #0078d4; --brand-strong: #2b88d8; --accent-ink: #6cb8f6; --focus: #6cb8f6; --orphan: #6cb8f6; --tfs-accent: #6cb8f6; --select: #0f2c47; --t-orphan: #0f2c47; --tfs-side: #0f2c47; --tfs-tint: #14202c; }
+}
+:root[data-theme="dark"] .vcrm.m9-ado { --canvas: #1e1e1e; --surface: #252526; --brand: #0078d4; --brand-strong: #2b88d8; --accent-ink: #6cb8f6; --focus: #6cb8f6; --orphan: #6cb8f6; --tfs-accent: #6cb8f6; --select: #0f2c47; --t-orphan: #0f2c47; --tfs-side: #0f2c47; --tfs-tint: #14202c; }
+.m9-ado .m9-adohead { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: var(--surface); font-size: 14px; flex: none; }
+.m9-ado .m9-adohead span { color: var(--ink-2); }
+.m9-ado .m9-adologo { width: 20px; height: 20px; background: #0078d4; border-radius: 3px; }
+.m9-ado .m9-adosearch { border: 1px solid var(--edge); border-radius: 2px; padding: 4px 10px; width: 220px; }
+.m9-ado .m9-adoavatar { width: 28px; height: 28px; border-radius: 50%; background: var(--edge); }
+.m9-ado .m9-adobody { flex: 1; min-height: 0; display: flex; }
+.m9-ado .m9-adonav { width: 220px; flex: none; display: grid; align-content: start; padding: 10px 0; background: var(--surface-2); border-right: 1px solid var(--rule); font-size: 14px; }
+.m9-ado .m9-adonav span { padding: 8px 20px; border-left: 3px solid transparent; }
+.m9-ado .m9-adonav span.on { background: var(--select); border-left-color: var(--brand); font-weight: 600; }
+.m9-ado .m9-adomain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 1100px) { .m9-ado .m9-adonav { width: 56px; font-size: 0; } }
+
+/* The AI chip: the model in use, always in view */
+.m9 .m9-aichip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); font: 600 12.5px/1 var(--ui); white-space: nowrap; }
+.m9 .m9-aichip:hover { border-color: var(--edge); }
+.m9 .m9-aichip.off { color: var(--ink-2); }
+.m9 .m9-aiok { color: var(--add-ink); font-weight: 800; }
+.m9 .m9-aichip.on-bar { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .38); color: #ffffff; }
+.m9 .m9-aichip.on-bar .m9-aiok { color: #ffffff; }
+.m9 .m9-aichip.on-bar:focus-visible, .m9 .m9-helpbtn.on-bar:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.m9 .m9-helpbtn.on-bar { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .38); color: #ffffff; }
+.m9 .m9-helpbtn.on-bar:hover:not(:disabled) { background: rgb(255 255 255 / .24); }
+
+/* Direction A: DocGen's guide button. Elevated because it floats over the page. */
+.m9 .m9-fab { position: fixed; right: 28px; bottom: 28px; z-index: 30; width: 56px; height: 56px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.m9 .m9-fab:hover { background: var(--brand-strong); }
+
+/* The guide: a side panel over the page's right edge, as ADO's own panels. */
+.m9 .m9-guide { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(400px, 100vw); display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--rule); box-shadow: -8px 0 24px rgb(0 0 0 / .14); }
+.m9 .m9-guide-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.m9 .m9-guide-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 800; }
+.m9 .m9-guide-body { flex: 1; overflow: auto; padding: 8px 18px 18px; display: grid; align-content: start; gap: 2px; }
+.m9 .m9-topic { border-bottom: 1px solid var(--rule); }
+.m9 .m9-topic > summary { padding: 11px 0; font-weight: 700; }
+.m9 .m9-topic-body { padding: 0 0 12px; font-size: 13.5px; display: grid; gap: 8px; }
+.m9 .m9-topic-body p { margin: 0; }
+.m9 .m9-dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; margin: 0; align-items: baseline; }
+.m9 .m9-dl dd { margin: 0; }
+
+/* Info marks and tooltips */
+.m9 .m9-info { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid currentColor; background: none; color: var(--accent-ink); font: 800 11px/1 var(--ui); vertical-align: middle; }
+.m9 .m9-tipwrap { position: relative; display: inline-flex; }
+.m9 .m9-tip { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 50; width: max-content; max-width: 260px; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--canvas); font: 500 12.5px/1.4 var(--ui); text-align: left; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 110ms ease; }
+.m9 .m9-tipwrap:hover > .m9-tip, .m9 .m9-tipwrap:focus-within > .m9-tip { opacity: 1; visibility: visible; transition-delay: 300ms; }
+.m9 .m9-tipwrap.m9-tip-hidden > .m9-tip { opacity: 0; visibility: hidden; }
+
+/* Setup */
+.m9 .m9-setup { max-width: 940px; margin: 0 auto; padding: 28px 24px 0; display: grid; gap: 14px; width: 100%; box-sizing: border-box; }
+.m9 .m9-head h1 { margin: 0 0 4px; font-size: 28px; }
+.m9 .m9-head p { margin: 0; }
+.m9 .m9-card { display: grid; gap: 10px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); }
+.m9 .m9-card h2 { margin: 0; font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.m9 .m9-card p { margin: 0; }
+.m9 .m9-tick, .m9 .m9-n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 800; flex: none; }
+.m9 .m9-tick { background: var(--brand); color: var(--on-brand); }
+.m9 .m9-n { background: var(--select); color: var(--accent-ink); }
+.m9 .m9-n.warn { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn-edge); }
+.m9 .m9-linkish { color: var(--accent-ink); text-decoration: underline; }
+.m9 .m9-linkbtn { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-ink); font-weight: 700; text-decoration: underline; }
+.m9 .m9-ai-note { padding: 8px 12px; border-radius: var(--r-sm); background: var(--tfs-tint); color: var(--ink); }
+.m9 .m9-ailine { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.m9 .m9-pairs { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.m9 .m9-pairs th { text-align: left; font-size: 12px; color: var(--ink-2); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+.m9 .m9-pairs td { padding: 7px 8px; border-bottom: 1px solid var(--rule); }
+.m9 .m9-src { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); }
+.m9 .m9-src.ai { background: var(--tfs-side); color: var(--accent-ink); }
+.m9 .m9-details > summary { color: var(--accent-ink); font-weight: 700; font-size: 13px; }
+.m9 .m9-details[open] > summary { margin-bottom: 6px; }
+.m9 .m9-reading { display: grid; gap: 10px; }
+.m9 .m9-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.m9 .m9-stages li { display: flex; gap: 8px; align-items: baseline; color: var(--ink-2); }
+.m9 .m9-stages li.done span { color: var(--add-ink); font-weight: 800; }
+.m9 .m9-stages li.now { color: var(--ink); }
+.m9 .m9-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--brand); animation: m9spin 800ms linear infinite; align-self: center; flex: none; }
+@keyframes m9spin { to { transform: rotate(360deg); } }
+.m9 .m9-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.m9 .m9-gfield { display: inline-block; min-width: 150px; color: var(--ink-2); font-weight: 700; }
+.m9 .m9-actionbar { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 14px 0 28px; }
+
+/* Results */
+.m9 .m9-results { padding: 16px 20px; display: grid; gap: 10px; align-content: start; }
+.m9 .m9-counts { display: flex; align-items: center; gap: 8px; }
+.m9 .m9-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.m9 .m9-field { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-left: 8px; }
+.m9 .m9-table-wrap { overflow: auto; }
+.m9 .m9-table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.m9 .m9-table th { text-align: left; font-size: 12px; color: var(--ink-2); font-weight: 700; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+.m9 .m9-table td { padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.m9 .m9-table td:nth-child(3) { white-space: nowrap; }
+.m9 .m9-clip { display: inline-block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.m9 .mono { font-family: var(--mono); }
+
+/* Direction C: the first-use tour */
+.m9 .m9-tour { position: fixed; inset: 0; z-index: 60; }
+.m9 .m9-ring { position: fixed; border-radius: var(--r); box-shadow: 0 0 0 3px var(--focus), 0 0 0 9999px rgb(0 0 0 / .35); pointer-events: none; }
+.m9 .m9-tourcard { position: fixed; width: 360px; display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--rule); box-shadow: 0 12px 32px rgb(0 0 0 / .25); }
+.m9 .m9-tourcard h2 { margin: 0; font-size: 15px; font-weight: 800; }
+.m9 .m9-tourcard p { margin: 0; font-size: 13.5px; }
+
+@media (prefers-reduced-motion: reduce) { .m9 .m9-spin { animation: none; } .m9 .m9-tip { transition: none; } }

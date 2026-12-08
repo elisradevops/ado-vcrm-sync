@@ -1,0 +1,69 @@
+PASS R-39/R-25 axe setup A-standalone-light: 0 violations
+PASS R-39/R-25 axe guide open A-standalone-light: 0 violations
+PASS Escape closes the guide (A-standalone-light)
+PASS R-39/R-25 axe results A-standalone-light: 0 violations
+PASS R-39/R-25 axe setup B-standalone-light: 0 violations
+PASS R-39/R-25 axe guide open B-standalone-light: 0 violations
+PASS Escape closes the guide (B-standalone-light)
+PASS R-39/R-25 axe results B-standalone-light: 0 violations
+PASS R-39/R-25 axe setup C-standalone-light: 0 violations
+PASS R-39/R-25 axe guide open C-standalone-light: 0 violations
+PASS Escape closes the guide (C-standalone-light)
+PASS R-39/R-25 axe results C-standalone-light: 0 violations
+PASS R-39/R-25 axe setup A-standalone-dark: 0 violations
+PASS R-39/R-25 axe guide open A-standalone-dark: 0 violations
+PASS Escape closes the guide (A-standalone-dark)
+PASS R-39/R-25 axe results A-standalone-dark: 0 violations
+PASS R-39/R-25 axe setup B-standalone-dark: 0 violations
+PASS R-39/R-25 axe guide open B-standalone-dark: 0 violations
+PASS Escape closes the guide (B-standalone-dark)
+PASS R-39/R-25 axe results B-standalone-dark: 0 violations
+PASS R-39/R-25 axe setup C-standalone-dark: 0 violations
+PASS R-39/R-25 axe guide open C-standalone-dark: 0 violations
+PASS Escape closes the guide (C-standalone-dark)
+PASS R-39/R-25 axe results C-standalone-dark: 0 violations
+PASS R-39/R-25 axe setup A-ado-light: 0 violations
+PASS R-39/R-25 axe guide open A-ado-light: 0 violations
+PASS Escape closes the guide (A-ado-light)
+PASS R-39/R-25 axe results A-ado-light: 0 violations
+PASS R-39/R-25 axe setup B-ado-light: 0 violations
+PASS R-39/R-25 axe guide open B-ado-light: 0 violations
+PASS Escape closes the guide (B-ado-light)
+PASS R-39/R-25 axe results B-ado-light: 0 violations
+PASS R-39/R-25 axe setup C-ado-light: 0 violations
+PASS R-39/R-25 axe guide open C-ado-light: 0 violations
+PASS Escape closes the guide (C-ado-light)
+PASS R-39/R-25 axe results C-ado-light: 0 violations
+PASS R-39/R-25 axe setup A-ado-dark: 0 violations
+PASS R-39/R-25 axe guide open A-ado-dark: 0 violations
+PASS Escape closes the guide (A-ado-dark)
+PASS R-39/R-25 axe results A-ado-dark: 0 violations
+PASS R-39/R-25 axe setup B-ado-dark: 0 violations
+PASS R-39/R-25 axe guide open B-ado-dark: 0 violations
+PASS Escape closes the guide (B-ado-dark)
+PASS R-39/R-25 axe results B-ado-dark: 0 violations
+PASS R-39/R-25 axe setup C-ado-dark: 0 violations
+PASS R-39/R-25 axe guide open C-ado-dark: 0 violations
+PASS Escape closes the guide (C-ado-dark)
+PASS R-39/R-25 axe results C-ado-dark: 0 violations
+PASS B: the info mark next to the counts opens "Why the numbers differ"
+PASS Status filters explain themselves on focus, and Escape hides the tip
+PASS R-39/R-25 axe tour step 1: 0 violations
+PASS C: the tour has four steps, the AI chip among them, and ends: 1 of 4 · The TFS query | 2 of 4 · The customer file | 3 of 4 · AI | 4 of 4 · Compare
+PASS AI on, before: visible and says what it does
+PASS R-39/R-25 axe AI on before: 0 violations
+PASS AI on, reading: visible and says what it does
+PASS R-39/R-25 axe AI on reading: 0 violations
+PASS AI on, after: visible and says what it does
+PASS R-39/R-25 axe AI on after: 0 violations
+PASS AI off, after: visible and says what it does
+PASS R-39/R-25 axe AI off after: 0 violations
+PASS AI none, after: visible and says what it does
+PASS R-39/R-25 axe AI none after: 0 violations
+PASS The AI chip opens AI settings with the model choice
+PASS R-39/R-25 axe AI settings: 0 violations
+PASS R-03 no page overflow at 1,024 px (standalone, after): 0px
+PASS R-03 no page overflow at 1,024 px (standalone, results): 0px
+PASS R-03 no page overflow at 1,024 px (ado, after): 0px
+PASS R-03 no page overflow at 1,024 px (ado, results): 0px
+PASS No console or page errors
