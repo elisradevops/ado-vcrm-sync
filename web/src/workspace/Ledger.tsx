@@ -155,7 +155,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k">Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
         <div className="src tfs"><span className="k">TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
-        <div className="sum-beam"><Beam counts={counts} /><span className="s">{fmt(counts.matches)} of {fmt(counts.all)} match<span role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}>{` · ${savedText}`}</span>}</span></span></div>
+        <div className="sum-beam"><Beam counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}>{savedText}</span>}</span></div>
         <div className="sum-actions">
           <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>
             <span className="lbl-long">{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</span>
@@ -331,7 +331,8 @@ function Beam({ counts }: { counts: Record<Filter, number> }) {
   }, [grown]);
   const g = (n: number) => ({ flexGrow: grown ? n : 0 });
   return (
-    <div className="beam" role="img" aria-label={`Customer only ${counts.customer}, in both ${both}, TFS only ${counts.tfs}`}>
+    // The legend below says the same in words, so the bar itself is not read out.
+    <div className="beam" aria-hidden="true">
       <span className="b-cust" style={g(counts.customer)} />
       <span className="b-both" style={g(both)}>
         <span className="b-diff" style={g(counts.differs)} />
@@ -340,6 +341,18 @@ function Beam({ counts }: { counts: Record<Filter, number> }) {
       </span>
       <span className="b-tfs" style={g(counts.tfs)} />
     </div>
+  );
+}
+
+/** The bar's key, in the bar's order and with the filters' names; a status with no rows has no segment, so no entry. */
+const BEAM_ORDER: ViewStatus[] = ['customer', 'differs', 'exception', 'matches', 'tfs'];
+function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
+  return (
+    <ul className="beam-legend" aria-label="Rows by status">
+      {BEAM_ORDER.filter((s) => counts[s] > 0).map((s) => (
+        <li key={s}><i className={`k-${s}`} aria-hidden="true" />{STATUS_LABEL[s]} <b>{fmt(counts[s])}</b></li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,9 +1,13 @@
-// Generates src/workspace/palette.css: palette P1, Slate + Indigo (DEC-076),
-// from Radix Colors (MIT) by the rules in DEC-075. Run: node scripts/make-palette.mjs
+// Generates src/workspace/palette.css: Slate neutrals and status colors from Radix Colors (MIT) by the rules in DEC-075,
+// with the Elbit Systems brand blue and yellow (DEC-092) in place of P1's indigo. Run: node scripts/make-palette.mjs
 import * as rx from '@radix-ui/colors';
 import { writeFileSync } from 'node:fs';
 
-const P = { neutral: 'slate', accent: 'indigo', neg: 'red', pos: 'green', caution: 'amber' };
+const P = { neutral: 'slate', neg: 'red', pos: 'green', caution: 'amber' };
+// The brand colors, as in Elbit Systems' own logo file (elbitsystems.com/themes/elbit/images/logo-elbit.svg), DEC-092.
+export const BRAND = { blue: '#1B458F', yellow: '#FDE134' };
+/** a and b mixed: t = 0 is a, 1 is b. */
+const mix = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 const lum = (hex) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -16,7 +20,18 @@ const step = (scale, dark, n) => rx[`${scale}${dark ? 'Dark' : ''}`][`${scale}${
 
 export function tokens(dark) {
   const N = (n) => step(P.neutral, dark, n);
-  const A = (n) => step(P.accent, dark, n);
+  // The brand blue's tints, mixed on the neutral surface; its ink is the blue itself in light, and in dark the lightest
+  // mix toward white that meets 4.5:1 on every surface and tint.
+  const tint = (t) => mix(N(1), BRAND.blue, t);
+  const A2 = dark ? tint(0.18) : tint(0.04);
+  const A3 = dark ? tint(0.3) : tint(0.09);
+  const blueInk = (bgs) => {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const c = mix(BRAND.blue, '#ffffff', t);
+      if (bgs.every((b) => contrast(c, b) >= 4.5)) return c;
+    }
+    return '#ffffff';
+  };
   const R = (n) => step(P.neg, dark, n);
   const G = (n) => step(P.pos, dark, n);
   const C = (n) => step(P.caution, dark, n);
@@ -32,26 +47,38 @@ export function tokens(dark) {
     return [step(scale, dark, 11), onSolid(step(scale, dark, 11))];
   };
   const surfaces = [N(1), N(2), N(3)];
-  const [brand, onBrand] = solid(P.accent);
+  // Buttons: the brand blue itself in light; in dark, the first mix toward white that stands 3:1 from the page and still
+  // carries white text at 4.5:1, so a filled button does not sink into the dark canvas.
+  const brand = dark ? (() => {
+    for (let t = 0; t <= 0.6; t += 0.02) {
+      const c = mix(BRAND.blue, '#ffffff', t);
+      if (contrast(c, N(2)) >= 3 && contrast('#ffffff', c) >= 4.5) return c;
+    }
+    return BRAND.blue;
+  })() : BRAND.blue;
+  const onBrand = onSolid(brand);
+  const accentInk = blueInk([...surfaces, A2, A3]);
   const [differs, onDiffers] = solid(P.neg);
+  // The Matches colour in the summary bar: the first green step that is a shape (3:1) on both surfaces.
+  const match = [9, 10, 11].map(G).find((c) => contrast(c, N(1)) >= 3 && contrast(c, N(2)) >= 3) ?? G(11);
   return {
     '--canvas': N(2), '--surface': N(1), '--surface-2': N(3), '--rule': N(6), '--edge': N(8), '--ink': N(12), '--ink-2': N(11),
-    '--focus': A(11), '--select': A(3), '--brand': brand, '--on-brand': onBrand, '--brand-strong': A(11),
-    '--accent-ink': ink(P.accent, [...surfaces, A(2), A(3)]),
+    '--focus': accentInk, '--select': A3, '--brand': brand, '--on-brand': onBrand, '--brand-strong': accentInk,
+    '--accent-ink': accentInk, '--brand-2': BRAND.yellow, '--brand-logo': BRAND.blue, '--on-brand-2': onSolid(BRAND.yellow),
     '--differs': differs, '--on-differs': onDiffers, '--neg-ink': ink(P.neg, [...surfaces, R(3)]), '--del-ink': ink(P.neg, [R(3)]), '--del-bg': R(3),
-    '--add-ink': ink(P.pos, [G(3)]), '--add-bg': G(3),
-    '--orphan': ink(P.accent, [...surfaces, A(2), A(3)]),
+    '--add-ink': ink(P.pos, [G(3)]), '--add-bg': G(3), '--match': match,
+    '--orphan': accentInk,
     '--warn': ink(P.caution, [...surfaces, C(3)]), '--warn-bg': C(3), '--warn-edge': C(11),
-    '--t-differs': R(3), '--t-orphan': A(3), '--t-warn': C(3), '--t-match': N(3),
-    '--cust-tint': N(2), '--tfs-tint': A(2), '--cust-side': N(3), '--tfs-side': A(3),
-    '--cust-accent': ink(P.neutral, [N(2), N(3)]), '--tfs-accent': ink(P.accent, [A(2), A(3)]), '--bar-neutral': N(9),
+    '--t-differs': R(3), '--t-orphan': A3, '--t-warn': C(3), '--t-match': N(3),
+    '--cust-tint': N(2), '--tfs-tint': A2, '--cust-side': N(3), '--tfs-side': A3,
+    '--cust-accent': ink(P.neutral, [N(2), N(3)]), '--tfs-accent': accentInk, '--bar-neutral': N(9),
   };
 }
 
 if (process.argv[1]?.endsWith('make-palette.mjs')) {
   const block = (sel, t, dark) => `${sel} {\n${Object.entries(t).map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n  color-scheme: ${dark ? 'dark' : 'light'};\n}\n`;
   const css = [
-    '/* Generated by scripts/make-palette.mjs: palette P1, Slate + Indigo (DEC-075, DEC-076). Do not edit by hand. */',
+    '/* Generated by scripts/make-palette.mjs: Slate + the Elbit brand blue and yellow (DEC-075, DEC-092). Do not edit by hand. */',
     block('.vcrm', tokens(false), false),
     `@media (prefers-color-scheme: dark) {\n${block('  :root:not([data-theme="light"]) .vcrm', tokens(true), true)}}`,
     block(':root[data-theme="dark"] .vcrm', tokens(true), true),

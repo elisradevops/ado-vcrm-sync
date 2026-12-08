@@ -32,20 +32,59 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .vcrm select, .vcrm input:not([type]), .vcrm input[type="text"], .vcrm input[type="search"], .vcrm input[type="number"], .vcrm input[type="password"], .vcrm input[type="url"] { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); transition: border-color 110ms ease; }
 .vcrm select:hover, .vcrm input:hover { border-color: var(--edge); }
+/* Select boxes in the app's own style (owner, 2026-12-07; DEC-093). The closed box everywhere: no native chrome, our chevron.
+   Chrome/Edge 135+ (customizable select, appearance: base-select) also draw the open list in our style; other browsers
+   show their own list. Native <select> stays underneath: keyboard, typing to jump, screen readers and forms as built-in. */
+.vcrm select {
+  appearance: none;
+  padding-right: 32px;
+  background-color: var(--surface);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+.vcrm select:disabled { opacity: .55; cursor: not-allowed; }
+@supports (appearance: base-select) {
+  .vcrm select, .vcrm select::picker(select) { appearance: base-select; }
+  .vcrm select { display: inline-flex; align-items: center; gap: 8px; background-image: none; padding-right: 10px; }
+  .vcrm select::picker-icon { content: ""; width: 7px; height: 7px; margin-left: auto; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); transform: translateY(-2px) rotate(45deg); transition: transform var(--fx-t2, 180ms) var(--fx-std, ease); }
+  .vcrm select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
+  .vcrm select:open { border-color: var(--focus); }
+  .vcrm select::picker(select) {
+    margin-top: 4px; padding: 4px; min-width: anchor-size(width); max-height: min(360px, 60vh); overflow: auto;
+    border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
+    box-shadow: 0 10px 28px rgb(16 24 40 / .18);
+  }
+  .vcrm select option { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 4px; font-size: 13.5px; cursor: pointer; }
+  .vcrm select option:hover, .vcrm select option:focus-visible { background: var(--select); outline: none; }
+  .vcrm select option:checked { font-weight: 700; color: var(--accent-ink); }
+  .vcrm select option::checkmark { content: "✓"; color: var(--accent-ink); order: 1; margin-left: auto; }
+  .vcrm select option:disabled { color: var(--ink-2); cursor: default; }
+}
+@media (prefers-reduced-motion: reduce) { .vcrm select::picker-icon { transition: none; } }
 .vcrm label.field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 
 /* Standalone only: who is signed in, the theme and sign out */
 /* The product header (standalone; M06, mark A): mark and wordmark, where you are, the account menu. The two-segment rule under it is the pairing motif (customer half, TFS half). */
-.vcrm .brandbar { position: relative; display: flex; align-items: center; gap: 14px; padding: 9px 20px; background: var(--surface); border-bottom: 1px solid var(--rule); }
-.vcrm .brandbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, var(--bar-neutral) 0 50%, var(--brand) 50% 100%); opacity: .55; }
+.vcrm .brandbar { position: relative; display: flex; align-items: center; gap: 14px; padding: 9px 20px; background: var(--brand-logo); color: #ffffff; }
+/* The header in the Elbit blue (owner's pick, 2026-12-07, DEC-092): white wordmark, "Sync" and the avatar in the brand yellow. */
 .vcrm .brandbar .brand { display: inline-flex; align-items: center; gap: 10px; flex: none; }
 .vcrm .brandbar .word { font-size: 18px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
-.vcrm .brandbar .word b { color: var(--accent-ink); font-weight: 800; }
-.vcrm .brandbar .org { font-size: 12.5px; color: var(--ink-2); padding: 3px 10px; border-radius: 999px; background: var(--surface-2); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vcrm .brandbar .proj select { height: 30px; font-weight: 600; }
+.vcrm .brandbar .word b { color: var(--brand-2); font-weight: 800; }
+.vcrm .brandbar .org { font-size: 12.5px; color: #e6ecf6; padding: 3px 10px; border-radius: 999px; background: rgb(255 255 255 / .14); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcrm .brandbar .proj select { height: 30px; font-weight: 600; color: #ffffff; background-color: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .38); background-image: linear-gradient(45deg, transparent 50%, #ffffff 50%), linear-gradient(135deg, #ffffff 50%, transparent 50%); }
+.vcrm .brandbar .proj select:hover { border-color: rgb(255 255 255 / .7); }
+.vcrm .brandbar .proj select::picker-icon { border-color: #ffffff; }
+.vcrm .brandbar .proj select::picker(select) { color: var(--ink); }
+/* Focus inside the blue bar: the brand yellow (7.3:1 on the blue); the usual blue ring would not show. */
+.vcrm .brandbar > :focus-visible, .vcrm .brandbar .proj select:focus-visible, .vcrm .brandbar .avatar:focus-visible { outline-color: var(--brand-2); }
+/* The mark on the blue bar: its TFS half turns white so it does not disappear. */
+.vcrm .brandbar .brand-mark rect:nth-child(2) { fill: #ffffff; }
 .vcrm .brandbar .spacer { flex: 1; }
-.vcrm .brandbar .signed { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.vcrm .brandbar .avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0; background: var(--brand); color: var(--on-brand); font-weight: 800; font-size: 12.5px; anchor-name: --acct; }
+.vcrm .brandbar .signed { font-size: 12px; color: #d5deee; white-space: nowrap; }
+.vcrm .brandbar .avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 0; background: var(--brand-2); color: var(--on-brand-2); font-weight: 800; font-size: 12.5px; anchor-name: --acct; }
 .vcrm .account-menu { inset: auto; position-anchor: --acct; top: anchor(bottom); right: anchor(right); margin: 8px 0 0; padding: 14px; min-width: 260px; display: none; gap: 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: 0 8px 24px rgb(16 24 40 / .16); }
 .vcrm .account-menu:popover-open { display: grid; }
 .vcrm .account-menu .acct { margin: 0; display: grid; gap: 2px; }
@@ -107,14 +146,29 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .sum-beam { flex: 1 1 140px; display: grid; gap: 4px; }
 .vcrm .sum-beam .s { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vcrm .sum-actions { display: flex; gap: 8px; }
-.vcrm .beam { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--rule); }
+/* The summary bar (owner's pick, 2026-12-07): thin rounded segments with gaps, matches in a calm green, the two sides at the ends. */
+.vcrm .beam { display: flex; gap: 3px; height: 8px; }
+.vcrm .beam span { border-radius: 4px; }
+.vcrm .beam > span[style*="flex-grow: 0"], .vcrm .b-both > span[style*="flex-grow: 0"] { display: none; }
 .vcrm .beam span { transition: flex-grow 500ms var(--ease); }
-.vcrm .b-both { display: flex; }
+.vcrm .b-both { display: flex; gap: 3px; border-radius: 0 !important; }
+/* One meaning per color, the same in the bar, its legend, the filters, the pills and the report: grey the customer side,
+   blue the TFS side, red Differs, amber Exception, green Matches. Yellow is the brand only, never a status. Each segment
+   is at least 3:1 against the summary surface in both themes. */
 .vcrm .b-cust { background: var(--bar-neutral); }
-.vcrm .b-tfs { background: var(--brand); }
+.vcrm .b-tfs { background: var(--tfs-accent); }
 .vcrm .b-diff { background: var(--differs); }
-.vcrm .b-exc { background: var(--warn-edge); }
-.vcrm .b-match { background: var(--rule); filter: brightness(.92); }
+.vcrm .b-exc { background: color-mix(in srgb, var(--warn-edge) 85%, var(--surface)); }
+.vcrm .b-match { background: var(--match); }
+.vcrm .beam-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+.vcrm .beam-legend li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.vcrm .beam-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.vcrm .beam-legend b { color: var(--ink); }
+.vcrm .beam-legend .k-customer { background: var(--bar-neutral); }
+.vcrm .beam-legend .k-tfs { background: var(--tfs-accent); }
+.vcrm .beam-legend .k-differs { background: var(--differs); }
+.vcrm .beam-legend .k-exception { background: color-mix(in srgb, var(--warn-edge) 85%, var(--surface)); }
+.vcrm .beam-legend .k-matches { background: var(--match); }
 .vcrm .callout { display: flex; gap: 10px; align-items: baseline; margin: 0; padding: 8px 14px; border-radius: var(--r-sm); font-size: 13px; }
 .vcrm .callout > b:first-child { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; flex: none; }
 /* Information is a quiet line (H1): no band, a small mark; bands are kept for problems (warn). */
@@ -129,7 +183,9 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .vcrm .seg .cnt { margin-left: 6px; font-variant-numeric: tabular-nums; font-weight: 800; }
 .vcrm .seg .differs .cnt { color: var(--neg-ink); }
-.vcrm .seg .customer .cnt, .vcrm .seg .tfs .cnt { color: var(--accent-ink); }
+.vcrm .seg .customer .cnt { color: var(--cust-accent); }
+.vcrm .seg .tfs .cnt { color: var(--tfs-accent); }
+.vcrm .seg .matches .cnt { color: var(--add-ink); }
 .vcrm .seg .exception .cnt { color: var(--warn); }
 .vcrm .field-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .vcrm .search { margin-left: auto; }
@@ -167,7 +223,9 @@ html, body, #root { height: 100%; margin: 0; }
 /* Status pill and changed-field chips */
 .vcrm .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--t-match); color: var(--ink-2); white-space: nowrap; flex: none; }
 .vcrm .pill.differs { background: var(--t-differs); color: var(--neg-ink); }
-.vcrm .pill.customer, .vcrm .pill.tfs { background: var(--t-orphan); color: var(--accent-ink); }
+.vcrm .pill.matches { background: var(--add-bg); color: var(--add-ink); }
+.vcrm .pill.customer { background: var(--cust-side); color: var(--cust-accent); }
+.vcrm .pill.tfs { background: var(--tfs-side); color: var(--tfs-accent); }
 .vcrm .pill.exception { background: var(--t-warn); color: var(--warn); }
 .vcrm .chips, .vcrm .reason { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .vcrm .chip { color: var(--ink-2); }

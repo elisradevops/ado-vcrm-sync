@@ -10,7 +10,8 @@ import type { Cell, Run, Sheet } from './xlsx';
 /** Palette P1 light values (palette.css): the diff and status inks. */
 const RED = 'ce2c31';
 const GREEN = '193b2d';
-const BLUE = '3a5bc7';
+const BLUE = '1b458f'; // the Elbit brand blue (DEC-092): the TFS side
+const GREY = '60646c'; // the customer side
 const AMBER = '4f3422';
 
 export interface ReportMeta {
@@ -50,7 +51,7 @@ export function reportFileName(fileName: string, at: Date): string {
 const statusCell = (row: ViewRow): Cell => {
   const s = row.status;
   const glyph = s === 'differs' ? '≠ ' : s === 'exception' ? '! ' : s === 'matches' ? '= ' : '';
-  const color = s === 'differs' ? RED : s === 'exception' ? AMBER : s === 'matches' ? undefined : BLUE;
+  const color = s === 'differs' ? RED : s === 'exception' ? AMBER : s === 'matches' ? undefined : s === 'customer' ? GREY : BLUE;
   return { runs: [{ text: `${glyph}${STATUS_LABEL[s]}`, color, bold: s !== 'matches' }] };
 };
 
@@ -112,7 +113,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
     [{ text: 'Status', style: 'label' }, { text: 'Requirements', style: 'label' }],
     ['Matches', c.matches],
     [{ runs: [{ text: '≠ Differs', color: RED, bold: true }] }, c.differs],
-    [{ runs: [{ text: 'Customer only', color: BLUE, bold: true }] }, c.customer],
+    [{ runs: [{ text: 'Customer only', color: GREY, bold: true }] }, c.customer],
     [{ runs: [{ text: 'TFS only', color: BLUE, bold: true }] }, c.tfs],
     [{ runs: [{ text: '! Exception', color: AMBER, bold: true }] }, c.exception],
     [{ text: 'Total', style: 'label' }, c.all],
