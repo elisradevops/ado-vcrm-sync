@@ -49,15 +49,20 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai
   await p.waitForSelector('#query-ref, .choose');
   if (ai === 'later') await aiLater(p);
   if (start === 'fresh') await chooseFresh(p);
-  else await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
+  else await savedSettled(p);
   return p;
 }
 
 /** With a saved setup, choose "Start fresh" (DEC-096), so the section fills the setup itself. */
 async function chooseFresh(p) {
-  await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
+  await savedSettled(p);
   if (await p.locator('#pickup-fresh').count()) await p.locator('#pickup-fresh').click();
   await p.waitForSelector('#query-ref');
+}
+
+/** The saved setup has loaded, or there is none: only then is it known whether the returning user's choice shows. */
+async function savedSettled(p) {
+  await p.waitForSelector('main.steps[data-saved]:not([data-saved="loading"])', { timeout: 15000 });
 }
 
 // The relay has AI, so the first sign-in asks to set it up (DEC-090); most sections answer "Not now".
@@ -828,7 +833,7 @@ const axe = async (p, label) => {
   const otherTab = await lv.context().newPage();
   await otherTab.goto('http://localhost:5175/');
   await otherTab.waitForSelector('#query-ref, .choose');
-  await otherTab.waitForLoadState('networkidle');
+  await savedSettled(otherTab);
   ok('Another tab (or the tab closed and opened again) starts without them', (await otherTab.locator('[data-key]').count()) === 0);
   await otherTab.close();
   await lv.selectOption('#project-choice', 'Empty example');
@@ -845,7 +850,7 @@ const axe = async (p, label) => {
   ok('"Switch project" opens the other project', (await lv.inputValue('#project-choice')) === 'Empty example' && (await lv.locator('[data-key]').count()) === 0);
   await lv.selectOption('#project-choice', 'Falcon');
   await lv.waitForSelector('#query-ref, .choose');
-  await lv.waitForLoadState('networkidle');
+  await savedSettled(lv);
   ok('Back in the first project, its results were cleared as the question said', (await lv.locator('[data-key]').count()) === 0);
   await lv.context().close();
   // The returning user's choice, in both themes (axe), and Start fresh.

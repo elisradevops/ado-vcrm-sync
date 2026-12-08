@@ -744,7 +744,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     kind === 'id-column-not-found' ? `There is no "${header}" column in row ${headerRow}.` : kind === 'header-ambiguous' ? `"${header}" appears twice in row ${headerRow}; it is not compared.` : `There is no "${header}" column any more.`;
 
   const setup = (
-    <main className="steps">
+    // data-saved: whether the saved setup has loaded ("loading", "none", "loaded", "error"); tests wait on it.
+    <main className="steps" data-saved={savedInfo.kind}>
       <Trail at="setup" results={!view ? 'none' : stale ? 'stale' : 'current'} onSetup={() => undefined} onResults={() => setShowSetup(false)} />
       <header className="steps-head">
         <h1>Compare a customer VCRM with TFS</h1>
