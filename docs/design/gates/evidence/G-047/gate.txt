@@ -1,0 +1,158 @@
+PASS R-39/R-25 axe results-a-stale-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-stale-standalone-light, 16 icons)
+PASS Every icon is decorative or named (results-a-stale-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-b-stale-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-stale-standalone-light, 16 icons)
+PASS Every icon is decorative or named (results-b-stale-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-a-cascade-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-cascade-standalone-light, 16 icons)
+PASS Every icon is decorative or named (results-a-cascade-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-b-cascade-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-cascade-standalone-light, 16 icons)
+PASS Every icon is decorative or named (results-b-cascade-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-a-unpaired-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-unpaired-standalone-light, 16 icons)
+PASS Every icon is decorative or named (results-a-unpaired-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-a-skipped-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-skipped-standalone-light, 17 icons)
+PASS Every icon is decorative or named (results-a-skipped-standalone-light): 0 unnamed
+PASS R-39/R-25 axe pairs-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (pairs-a-standalone-light, 5 icons)
+PASS Every icon is decorative or named (pairs-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe pairs-b-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (pairs-b-standalone-light, 5 icons)
+PASS Every icon is decorative or named (pairs-b-standalone-light): 0 unnamed
+PASS R-39/R-25 axe checking-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (checking-a-standalone-light, 16 icons)
+PASS Every icon is decorative or named (checking-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe checked-a-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (checked-a-standalone-light, 20 icons)
+PASS Every icon is decorative or named (checked-a-standalone-light): 0 unnamed
+PASS R-39/R-25 axe checked-b-standalone-light: 0 violations
+PASS Icon contrast >= 3:1 (checked-b-standalone-light, 20 icons)
+PASS Every icon is decorative or named (checked-b-standalone-light): 0 unnamed
+PASS R-39/R-25 axe results-a-stale-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-stale-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-stale-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-stale-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-stale-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (results-b-stale-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-cascade-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-cascade-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-cascade-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-cascade-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-cascade-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (results-b-cascade-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-unpaired-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-unpaired-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-unpaired-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-skipped-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-skipped-standalone-dark, 17 icons)
+PASS Every icon is decorative or named (results-a-skipped-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe pairs-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (pairs-a-standalone-dark, 5 icons)
+PASS Every icon is decorative or named (pairs-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe pairs-b-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (pairs-b-standalone-dark, 5 icons)
+PASS Every icon is decorative or named (pairs-b-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe checking-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (checking-a-standalone-dark, 16 icons)
+PASS Every icon is decorative or named (checking-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe checked-a-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (checked-a-standalone-dark, 20 icons)
+PASS Every icon is decorative or named (checked-a-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe checked-b-standalone-dark: 0 violations
+PASS Icon contrast >= 3:1 (checked-b-standalone-dark, 20 icons)
+PASS Every icon is decorative or named (checked-b-standalone-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-stale-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-stale-ado-light, 16 icons)
+PASS Every icon is decorative or named (results-a-stale-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-b-stale-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-stale-ado-light, 16 icons)
+PASS Every icon is decorative or named (results-b-stale-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-a-cascade-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-cascade-ado-light, 16 icons)
+PASS Every icon is decorative or named (results-a-cascade-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-b-cascade-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-b-cascade-ado-light, 16 icons)
+PASS Every icon is decorative or named (results-b-cascade-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-a-unpaired-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-unpaired-ado-light, 16 icons)
+PASS Every icon is decorative or named (results-a-unpaired-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-a-skipped-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (results-a-skipped-ado-light, 17 icons)
+PASS Every icon is decorative or named (results-a-skipped-ado-light): 0 unnamed
+PASS R-39/R-25 axe pairs-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (pairs-a-ado-light, 5 icons)
+PASS Every icon is decorative or named (pairs-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe pairs-b-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (pairs-b-ado-light, 5 icons)
+PASS Every icon is decorative or named (pairs-b-ado-light): 0 unnamed
+PASS R-39/R-25 axe checking-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (checking-a-ado-light, 16 icons)
+PASS Every icon is decorative or named (checking-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe checked-a-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (checked-a-ado-light, 20 icons)
+PASS Every icon is decorative or named (checked-a-ado-light): 0 unnamed
+PASS R-39/R-25 axe checked-b-ado-light: 0 violations
+PASS Icon contrast >= 3:1 (checked-b-ado-light, 20 icons)
+PASS Every icon is decorative or named (checked-b-ado-light): 0 unnamed
+PASS R-39/R-25 axe results-a-stale-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-stale-ado-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-stale-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-stale-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-stale-ado-dark, 16 icons)
+PASS Every icon is decorative or named (results-b-stale-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-cascade-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-cascade-ado-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-cascade-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-b-cascade-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-b-cascade-ado-dark, 16 icons)
+PASS Every icon is decorative or named (results-b-cascade-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-unpaired-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-unpaired-ado-dark, 16 icons)
+PASS Every icon is decorative or named (results-a-unpaired-ado-dark): 0 unnamed
+PASS R-39/R-25 axe results-a-skipped-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (results-a-skipped-ado-dark, 17 icons)
+PASS Every icon is decorative or named (results-a-skipped-ado-dark): 0 unnamed
+PASS R-39/R-25 axe pairs-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (pairs-a-ado-dark, 5 icons)
+PASS Every icon is decorative or named (pairs-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe pairs-b-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (pairs-b-ado-dark, 5 icons)
+PASS Every icon is decorative or named (pairs-b-ado-dark): 0 unnamed
+PASS R-39/R-25 axe checking-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (checking-a-ado-dark, 16 icons)
+PASS Every icon is decorative or named (checking-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe checked-a-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (checked-a-ado-dark, 20 icons)
+PASS Every icon is decorative or named (checked-a-ado-dark): 0 unnamed
+PASS R-39/R-25 axe checked-b-ado-dark: 0 violations
+PASS Icon contrast >= 3:1 (checked-b-ado-dark, 20 icons)
+PASS Every icon is decorative or named (checked-b-ado-dark): 0 unnamed
+PASS A: each value TFS lacks says "Contact the ALM team" in the row
+PASS A: the stop shape on every ALM marking
+PASS Unpaired code: amber reason, no ALM marking in its row
+PASS Details: the action for the ALM team is said in words
+PASS Unpaired details: the two-way hint
+PASS B: the chip has an accessible name carrying the note
+PASS B: the note shows on keyboard focus (WCAG 1.4.13)
+PASS B: Escape hides the note
+PASS A field left out says which and why
+PASS Checking: a modal dialog, Update off until the check ends, Cancel focused
+PASS Checking: progress said in words
+PASS Checking: Escape closes it
+PASS Checked: the button counts only the items that pass
+PASS Checked: what would fail is listed with its reason, and the rule refusal names the ALM team
+PASS Checked: a changed item is not sent to the ALM team
+PASS R-03 no page overflow at 1,024 px (results-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (results-b, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (pairs-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (checked-a, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (checked-b, standalone): 0px
+PASS R-03 no page overflow at 1,024 px (results-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (results-b, ado): 0px
+PASS R-03 no page overflow at 1,024 px (pairs-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (checked-a, ado): 0px
+PASS R-03 no page overflow at 1,024 px (checked-b, ado): 0px
+PASS No console or page errors

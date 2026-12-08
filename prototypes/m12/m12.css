@@ -1,0 +1,50 @@
+/* M12 only (DEC-100): the ALM marking, a field left out, and the dry run in the confirmation. Layout classes come from
+   the product's workspace.css and M11's table. Red is the product's red (--neg-ink for text, --differs for the chip);
+   the stop shape, not the colour, tells it apart from Differs (≠ in a circle). */
+.m12 .m12-stop { color: var(--neg-ink); }
+.m12 .m12-stop-bar { fill: var(--surface); }
+/* A: red text with the stop shape, inline. */
+.m12 .m12-alm { display: inline-flex; align-items: center; gap: 5px; color: var(--neg-ink); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.m12 .m12-alm.long { white-space: normal; font-size: 14px; }
+/* B: a solid red chip; the note is in its tooltip (hover and focus) and in the details. */
+.m12 .m12-almchip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 5px; border-radius: 4px; background: var(--differs); color: var(--on-differs); font-size: 12px; font-weight: 800; letter-spacing: .02em; cursor: default; }
+.m12 .m12-almchip .m12-stop { color: var(--on-differs); }
+.m12 .m12-almchip .m12-stop-bar { fill: var(--differs); }
+.m12 .m12-almlong { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m12 .m12-almlong .m12-alm .m12-stop { display: none; }
+.m12 .m12-almchip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.m12 .m12-cmp { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m12 .m12-table tr.on td { background: var(--select); }
+.m12 .m12-table td { vertical-align: top; }
+/* The summary's line about values to fix. */
+.m12 .m12-tofix .s { display: inline-flex; align-items: center; gap: 6px; }
+/* Results beside the details, as in the product. */
+.m12 .m12-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
+.m12 .m12-insp { border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); }
+.m12 .m12-almbox { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid color-mix(in srgb, var(--neg-ink) 45%, var(--rule)); background: var(--surface); }
+.m12 .m12-almbox p { margin: 0; font-size: 13.5px; }
+.m12 .m12-almhead { font-size: 14px; }
+.m12 .m12-pairnow { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.m12 .m12-skipped { display: flex; gap: 6px; align-items: baseline; margin: 0; font-size: 13px; color: var(--ink); }
+.m12 .m12-skipped .ic { color: var(--accent-ink); align-self: center; }
+.m12 .m12-fieldsnote { font-size: 13px; }
+/* The Dictionary. */
+.m12 .m12-pairs { max-width: 760px; }
+.m12 .m12-h1 { margin: 0; font-size: 20px; font-weight: 800; }
+.m12 .m12-pairs .pairs td { padding: 6px 10px 6px 0; vertical-align: middle; }
+.m12 .m12-pairsnote { display: flex; gap: 6px; align-items: center; }
+/* The confirmation with the check's results. */
+.m12 .m12-group { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; font-size: 14px; font-weight: 800; }
+.m12 .m12-group .ic { color: var(--accent-ink); }
+.m12 .m12-fail { color: var(--neg-ink); }
+.m12 .m12-faillist li { margin-bottom: 4px; }
+.m12 .m12-confirm { max-width: 640px; }
+.m12 .m12-progress { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 1180px) { .m12 .m12-split { grid-template-columns: 1fr; } }
+/* On the selected row's tint the red text steps toward the ink, for AA (DESIGN.md: a step-12 fallback); 5.75:1 light. */
+.vcrm.m12 { --alm-on-select: #aa2a2e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .vcrm.m12 { --alm-on-select: var(--neg-ink); } }
+:root[data-theme="dark"] .vcrm.m12 { --alm-on-select: var(--neg-ink); }
+.m12 .m12-table tr.on .m12-alm, .m12 .m12-table tr.on .m12-alm .m12-stop { color: var(--alm-on-select); }
+.m12 .m12-group.m12-fail .m12-stop { color: var(--neg-ink); }
+.m12 .m12-pairs select { min-width: 300px; }

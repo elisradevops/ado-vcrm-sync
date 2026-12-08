@@ -16,7 +16,8 @@ export interface Run {
 }
 
 export type CellStyle = 'title' | 'label' | 'header';
-export type Cell = string | number | null | { runs: Run[] } | { text: string; style: CellStyle };
+/** fill 'alm': a light red fill for a value the ALM team must settle (DEC-100). */
+export type Cell = string | number | null | { runs: Run[]; fill?: 'alm' } | { text: string; style: CellStyle };
 
 export interface Sheet {
   /** At most 31 characters, none of []:*?/\ */
@@ -65,7 +66,7 @@ export function fitRuns(runs: Run[]): Run[] {
   return out;
 }
 
-const STYLE_INDEX: Record<CellStyle | 'body', number> = { body: 1, header: 2, label: 3, title: 4 };
+const STYLE_INDEX: Record<CellStyle | 'body' | 'alm', number> = { body: 1, header: 2, label: 3, title: 4, alm: 5 };
 
 function runXml(r: Run): string {
   const props = `${r.bold ? '<b/>' : ''}${r.strike ? '<strike/>' : ''}${r.underline ? '<u/>' : ''}<sz val="11"/>${r.color ? `<color rgb="FF${r.color.toUpperCase()}"/>` : ''}<rFont val="${FONT}"/>`;
@@ -94,7 +95,7 @@ class SharedStrings {
 function cellXml(cell: Cell, ref: string, headerRow: boolean, sst: SharedStrings): string {
   if (cell === null || cell === '') return '';
   if (typeof cell === 'number') return Number.isFinite(cell) ? `<c r="${ref}" s="${STYLE_INDEX.body}"><v>${cell}</v></c>` : '';
-  const style = headerRow ? 'header' : typeof cell === 'object' && 'style' in cell ? cell.style : 'body';
+  const style = headerRow ? 'header' : typeof cell === 'object' && 'style' in cell ? cell.style : typeof cell === 'object' && 'fill' in cell && cell.fill === 'alm' ? 'alm' : 'body';
   const runs = typeof cell === 'string' ? [{ text: cell }] : 'runs' in cell ? cell.runs : [{ text: cell.text }];
   const fitted = fitRuns(runs);
   const plain = fitted.length === 1 && !fitted[0].color && !fitted[0].bold && !fitted[0].strike && !fitted[0].underline;
@@ -119,15 +120,16 @@ function sheetXml(sheet: Sheet, sst: SharedStrings): string {
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="3"><font><sz val="11"/><name val="${FONT}"/></font><font><b/><sz val="11"/><name val="${FONT}"/></font><font><b/><sz val="14"/><name val="${FONT}"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F3"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEEBEC"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFB9BBC6"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="5">
+<cellXfs count="6">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;

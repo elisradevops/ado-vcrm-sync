@@ -9,14 +9,15 @@ import { Count } from '../fx/fx';
 import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
-import { FieldMark, ValuePair } from './marks';
-import { applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { AlmChip, AlmNote, FieldMark, ValuePair } from './marks';
+import { ALM_WHY, applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
-import type { UpdateItem, UpdateOutcome } from '../update/updateTfs';
+import type { CheckOutcome, UpdateItem, UpdateOutcome } from '../update/updateTfs';
 import { Info, Tip } from '../help/Help';
 import { Icon } from '../icons/Icon';
+import type { RunException } from '@vcrm-sync/shared';
 
 /** Updating TFS from the results (DEC-084, DEC-085: from the inspector, plus "update all"). */
 export interface Updating {
@@ -26,10 +27,16 @@ export interface Updating {
   comparing: boolean;
   /** The last update, summed up once TFS has been read again. */
   lastRun: UpdateRun | null;
-  onUpdate: (items: UpdateItem[]) => void;
+  /** The items TFS's dry run passed, and the refusals it found (DEC-100), which are listed but never sent. */
+  onUpdate: (items: UpdateItem[], refused: Refusal[]) => void;
+  /** ADO's dry run, one item at a time (DEC-100). */
+  onCheck?: CheckRunner;
   onDismiss: () => void;
   onCancel: () => void;
 }
+
+export type CheckRunner = (items: UpdateItem[], onOutcome: (key: string, o: CheckOutcome) => void, signal: AbortSignal) => Promise<void>;
+export interface Refusal { key: string; outcome: UpdateOutcome }
 
 export interface UpdateRun {
   items: { key: string; outcome: UpdateOutcome; workItem?: number; customerId: string }[];
@@ -85,7 +92,9 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     setExportError('');
     try {
       const name = reportFileName(fileName, report.comparedAt);
-      downloadFile(writeXlsx(buildReport(view, report, filtered ? { rows, filter: filterText } : undefined)), name, XLSX_TYPE);
+      // The last update's rule refusals (dry run or write) go on the "Values to fix (ALM)" sheet (DEC-100).
+      const refusals = (updating?.lastRun?.items ?? []).flatMap((i) => (i.outcome.kind === 'failed' && i.outcome.rule ? [{ customerId: i.customerId, workItem: i.workItem, reason: i.outcome.reason }] : []));
+      downloadFile(writeXlsx(buildReport(view, report, filtered ? { rows, filter: filterText } : undefined, refusals)), name, XLSX_TYPE);
       toast(`Exported ${name}`);
     } catch (err) {
       setExportError(`The report could not be created: ${err instanceof Error ? err.message : String(err)}`);
@@ -221,7 +230,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       )}
       {updating?.comparing && <p className="callout info" role="status"><Spinner /> <span>Reading TFS again, so the results show the updated items as they are now…</span></p>}
       {updating?.lastRun && !updating.progress && !updating.comparing && <Outcomes run={updating.lastRun} onDismiss={updating.onDismiss} />}
-      {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCancel={() => setConfirm(null)} onConfirm={() => { updating?.onUpdate(confirm); setConfirm(null); }} />}
+      {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCheck={updating?.onCheck} onCancel={() => setConfirm(null)} onConfirm={(pass, refused) => { updating?.onUpdate(pass, refused); setConfirm(null); }} />}
 
       {!view.complete && (
         <p className="callout warn" role="alert">
@@ -414,13 +423,16 @@ function shortReason(row: ViewRow): string {
 /** The fields that differ, as chips; for an exception with nothing to list, its reason. */
 function Changes({ row }: { row: ViewRow }) {
   const changed = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
-  if (row.status === 'exception' && row.exceptions[0] && !changed.length) return <span className="reason" title={row.exceptions[0].detail}>{shortReason(row)}</span>;
+  // A value TFS lacks or a cascade rules out comes first, as the red ALM chip (DEC-100).
+  const alm = row.exceptions.find((e) => e.kind === 'value-not-allowed' && e.cause);
+  const chip = alm && <AlmChip why={ALM_WHY[alm.cause!]} />;
+  if (row.status === 'exception' && row.exceptions[0] && !changed.length) return <>{chip}<span className="reason" title={row.exceptions[0].detail}>{shortReason(row)}</span></>;
   const all = [...(titleDiffers(row) ? ['Title'] : []), ...changed.map((f) => f.label)];
   return (
-    <span className="chips" title={all.join(', ')}>
+    <>{chip}<span className="chips" title={all.join(', ')}>
       {titleDiffers(row) && <span className="chip differs">Title</span>}
       {changed.map((f) => <span key={f.field} className={`chip ${f.mark}`} title={f.label}>{f.mark === 'unpaired' && <Icon name="status-exception" size={16} />}{f.label}</span>)}
-    </span>
+    </span></>
   );
 }
 
@@ -447,6 +459,44 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
   );
 }
 
+/** Fields of a Differs row left out of the update because TFS would refuse the value (DEC-100), each with its reason. */
+function Skipped({ row }: { row: ViewRow }) {
+  if (!row.skipped.length) return null;
+  return (
+    <ul className="skipped-list" aria-label="Not written to TFS">
+      {row.skipped.map((s) => <li key={s.field}><Icon name="info" size={16} /><span><b>{s.label}</b> is not written: {s.reason}</span></li>)}
+    </ul>
+  );
+}
+
+/** A value the ALM team must settle (DEC-100): the chip and its note, what happened in words, and what to ask for. */
+function AlmBlock({ e, row }: { e: RunException; row: ViewRow }) {
+  const label = row.fields.find((f) => f.field === e.field)?.label ?? e.field ?? 'this field';
+  const rowNo = e.rows?.[0];
+  return (
+    <div className="alm-block">
+      <p className="alm-head"><AlmNote why={ALM_WHY[e.cause!]} /></p>
+      {(e.values ?? []).map((v, n) => {
+        const from = e.customerValues?.[n] ?? v;
+        const paired = from !== v;
+        const what = e.cause === 'cascade'
+          ? <><b>{v}</b> is on {label}'s list, but a cascade rule does not allow it for this requirement.</>
+          : paired ? <>The dictionary pairs <b>{from}</b> with <b>{v}</b>, and {label}'s list in TFS does not have {v}.</>
+          : <>{label}'s list in TFS does not have <b>{v}</b>.</>;
+        const ask = e.cause === 'cascade'
+          ? 'Ask the ALM team to review the cascade rule, or check this requirement\'s other fields.'
+          : paired ? `Ask the ALM team to add ${v} to the list, or pair ${from} with another value in the Dictionary.` : `Ask the ALM team to add ${v} to the list.`;
+        return (
+          <Fragment key={v}>
+            <p>{rowNo !== undefined && <>Row {rowNo}: </>}{what}</p>
+            <p className="note">{ask}</p>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 /** "Pair Sim with [TFS value]": one line per customer value the dictionary does not cover. */
 function PairValue({ field, value, pairing }: { field: string; value: string; pairing: Pairing }) {
   const [to, setTo] = useState('');
@@ -468,7 +518,7 @@ function PairValue({ field, value, pairing }: { field: string; value: string; pa
 function OutcomeLine({ row, outcome }: { row: ViewRow; outcome: UpdateOutcome }) {
   if (outcome.kind === 'updated') return <p className="callout info"><Icon name="checkmark_circle" filled size={16} /> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
   if (outcome.kind === 'changed') return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
-  return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: {outcome.reason}</span></p>;
+  return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated{outcome.checked ? ', TFS\'s check refused it' : ''}: {outcome.reason}{outcome.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</span></p>;
 }
 
 function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
@@ -532,6 +582,7 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
               <span><b>{w.label}</b>: <span className="update-next" dir="auto">{w.shown}</span></span>
             </label>
           ))}
+          <Skipped row={row} />
           <button type="button" className="btn primary" disabled={!update.picked.length || update.busy} onClick={update.onUpdate}>
             <Icon name="arrow_sync" />
             Update {update.picked.length} field{update.picked.length === 1 ? '' : 's'} in TFS…
@@ -539,10 +590,11 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
           {update.blocked && <p className="note blocked-note" id="update-blocked"><Icon name="info" size={16} /><span>{update.blocked}</span></p>}
         </section>
       )}
+      {!update && !outcome && row.skipped.length > 0 && <Skipped row={row} />}
       {row.provisional && <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
-      {row.exceptions.map((e, i) => (
+      {row.exceptions.map((e, i) => e.kind === 'value-not-allowed' && e.cause ? <AlmBlock key={i} e={e} row={row} /> : (
         <div key={i} className="exc-block">
-          <p className="callout warn"><Icon name="warning" filled size={16} /> <span>{e.detail}</span></p>
+          <p className="callout warn"><Icon name="warning" filled size={16} /> <span>{e.detail}{e.kind === 'value-not-in-dictionary' && ' Pair it in the dictionary; if TFS has no such value, contact the ALM team.'}</span></p>
           {pairing && e.kind === 'value-not-in-dictionary' && e.field && (e.values ?? []).map((v) => <PairValue key={v} field={e.field!} value={v} pairing={pairing} />)}
         </div>
       ))}
@@ -575,38 +627,99 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
   );
 }
 
-/** The confirmation (DEC-085): every work item and field, what happens to each, and what happens to items changed meanwhile. */
-function ConfirmUpdate({ items, rows, fileName, onCancel, onConfirm }: { items: UpdateItem[]; rows: ViewRow[]; fileName: string; onCancel: () => void; onConfirm: () => void }) {
+/**
+ * The confirmation (DEC-085, DEC-100). It opens by asking TFS to check each update without saving it (validateOnly):
+ * then it lists what will be updated and what would fail, and only the items that pass are updated. An item TFS
+ * refuses here is never sent for real.
+ */
+function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: { items: UpdateItem[]; rows: ViewRow[]; fileName: string; onCheck?: CheckRunner; onCancel: () => void; onConfirm: (pass: UpdateItem[], refused: Refusal[]) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const updateRef = useRef<HTMLButtonElement>(null);
+  const [checked, setChecked] = useState<Record<string, CheckOutcome>>(() => (onCheck ? {} : Object.fromEntries(items.map((i) => [i.key, { kind: 'ok' } as CheckOutcome]))));
+  const done = Object.keys(checked).length;
+  const checking = done < items.length;
   useEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement as HTMLElement | null;
     if (dialog && !dialog.open) dialog.showModal();
+    const stop = new AbortController();
+    if (onCheck) void onCheck(items, (key, o) => { if (!stop.signal.aborted) setChecked((c) => ({ ...c, [key]: o })); }, stop.signal);
     return () => {
+      stop.abort();
       // Close it first (the page behind a modal dialog is inert), then give focus back to the button that opened it.
       if (dialog?.open) dialog.close();
       requestAnimationFrame(() => opener?.focus());
     };
+    // The check runs once, for the items the dialog opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const fields = items.reduce((n, i) => n + i.writes.length, 0);
-  const many = items.length === 1 ? 'work item' : 'work items';
+  // When the check ends, the choice is Update (the lists above it scroll, so they would take the focus first).
+  useEffect(() => {
+    if (!checking) updateRef.current?.focus();
+  }, [checking]);
+  const pass = items.filter((i) => checked[i.key]?.kind === 'ok');
+  const fail = items.filter((i) => checked[i.key] && checked[i.key].kind !== 'ok');
+  const fields = pass.reduce((n, i) => n + i.writes.length, 0);
+  const many = (n: number) => (n === 1 ? 'work item' : 'work items');
+  const rowOf = (i: UpdateItem) => rows.find((x) => x.key === i.key);
+  const confirm = () => onConfirm(pass, fail.map((i) => ({ key: i.key, outcome: refusalOutcome(checked[i.key]) })));
   return (
-    <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" onCancel={(e) => { e.preventDefault(); onCancel(); }}>
-      <h2 id="confirm-title">Update {fmt(items.length)} {many} in TFS?</h2>
-      <p>{plural(fields, 'field')} will get the customer's values. Each work item gets a new revision and a history note naming {fileName}.</p>
-      <ul className="confirm-list" tabIndex={0} aria-label="Work items to update">
-        {items.map((i) => {
-          const r = rows.find((x) => x.key === i.key);
-          return <li key={i.key}><span className="mono">{i.workItem}</span> <bdi className="mono">{r?.customerId}</bdi>: {i.writes.map((w) => w.label).join(', ')}</li>;
-        })}
-      </ul>
-      <p className="note">A work item changed in TFS after you compared is not updated; it is listed, and nothing is written to it.</p>
+    <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" aria-busy={checking} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
+      {checking ? (
+        <>
+          <h2 id="confirm-title">Checking {fmt(items.length)} {many(items.length)} with TFS…</h2>
+          <p>TFS checks each update against its rules, without saving anything. Then you choose whether to update.</p>
+          <p className="callout info check-progress" role="status">
+            <span className="bar" aria-hidden="true"><span style={{ width: `${(done / items.length) * 100}%` }} /></span>
+            <span>{fmt(done)} of {fmt(items.length)} checked</span>
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 id="confirm-title">{pass.length ? `Update ${fmt(pass.length)} ${many(pass.length)} in TFS?` : `TFS would refuse ${items.length === 1 ? 'this work item' : `all ${fmt(items.length)} work items`}`}</h2>
+          <p>TFS checked each one without saving anything.{pass.length > 0 && ` ${plural(fields, 'field')} will get the customer's values. Each work item gets a new revision and a history note naming ${fileName}.`}</p>
+          {pass.length > 0 && (
+            <>
+              <h3 className="check-group"><Icon name="checkmark_circle" size={16} />Will be updated ({fmt(pass.length)})</h3>
+              <ul className="confirm-list" tabIndex={0} aria-label="Work items to update">
+                {pass.map((i) => {
+                  const r = rowOf(i);
+                  return <li key={i.key}><span className="mono">{i.workItem}</span> <bdi className="mono">{r?.customerId}</bdi>: {i.writes.map((w) => w.label).join(', ')}{r?.skipped.length ? <span className="muted"> ({r.skipped.map((x) => x.label).join(', ')} left out: TFS would refuse {r.skipped.length === 1 ? 'it' : 'them'})</span> : null}</li>;
+                })}
+              </ul>
+            </>
+          )}
+          {fail.length > 0 && (
+            <>
+              <h3 className="check-group check-fail"><Icon name="alm-stop" filled size={16} />Would fail ({fmt(fail.length)}): nothing is sent for {fail.length === 1 ? 'it' : 'these'}</h3>
+              <ul className="confirm-list" tabIndex={0} aria-label="Work items TFS would refuse" id="check-fail">
+                {fail.map((i) => {
+                  const o = checked[i.key];
+                  return (
+                    <li key={i.key}>
+                      <span className="mono">{i.workItem}</span> <bdi className="mono">{rowOf(i)?.customerId}</bdi>:{' '}
+                      {o.kind === 'changed' ? `changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}. Compare again to include it.` : o.kind === 'refused' ? <>{o.reason}{o.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </>
+      )}
       <div className="confirm-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn primary" autoFocus onClick={onConfirm}><Icon name="arrow_sync" />Update {fmt(items.length)} {many}</button>
+        <button type="button" className="btn" autoFocus={checking} onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn primary" ref={updateRef} disabled={checking || !pass.length} onClick={confirm}>
+          <Icon name="arrow_sync" />{checking ? 'Update work items' : `Update ${fmt(pass.length)} ${many(pass.length)}`}
+        </button>
       </div>
     </dialog>
   );
+}
+
+/** A dry-run refusal as the update's outcome: listed with the update's results, never sent. */
+function refusalOutcome(o: CheckOutcome): UpdateOutcome {
+  return o.kind === 'changed' ? o : { kind: 'failed', reason: o.kind === 'refused' ? o.reason : '', rule: o.kind === 'refused' && o.rule, checked: true };
 }
 
 /** The last update, summed up (H5): one line, the refused items listed, every item on request. */
@@ -618,7 +731,7 @@ function Outcomes({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void })
     return (
       <li key={i.key}>
         <span className="mono">{i.workItem}</span> <bdi className="mono">{i.customerId}</bdi>:{' '}
-        {o.kind === 'updated' ? `revision ${o.from} → ${o.to}` : o.kind === 'changed' ? `not updated, it changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}` : `not updated: ${o.reason}`}
+        {o.kind === 'updated' ? `revision ${o.from} → ${o.to}` : o.kind === 'changed' ? `not updated, it changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}` : <>{`not updated${o.checked ? ', TFS\'s check refused it' : ''}: ${o.reason}`}{o.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</>}
       </li>
     );
   };

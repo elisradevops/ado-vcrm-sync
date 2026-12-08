@@ -221,7 +221,7 @@ describe('compareRun: a customer value with no valid mapping is an exception, in
   it('a pair leading to a value the list does not hold is "not allowed", also for a suggested list', () => {
     const stale = { ...multi, pairs: { ...pairs, 'Method G': 'Method 11' } };
     const out = run(stale, 'Method G', 'Method 1');
-    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['Method 11'] }));
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['Method 11'], cause: 'not-in-tfs' }));
   });
   it('F-3 still holds for TFS: a value TFS already has outside the list is compared, never reported', () => {
     const out = run(multi, 'Method 1', 'Method 1;Legacy method');
@@ -246,7 +246,14 @@ describe('compareRun: cascade rules narrow the allowed values per item, as the f
   it('a value the cascade narrows out for this item is "not allowed", naming the cascade', () => {
     const out = run({ 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification; EMC' }, { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' });
     expect(byKey(out, 'SYS-1').status).toBe('exception');
-    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['EMC'], detail: expect.stringContaining('cascade rule') }));
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'value-not-allowed', values: ['EMC'], cause: 'cascade', detail: expect.stringContaining('cascade rule') }));
+  });
+  it('a value the list lacks and one the cascade rules out are two exceptions, each with its cause (DEC-100)', () => {
+    // BI pairs with Burn-in, which the list no longer has (a stale pair); EMC is on the list, but not for a Unit.
+    const stale = { ...phase, pairs: { BI: 'Burn-in' } };
+    const out = compareRun(input({ fields: [level, stale], manifest, customer: [cust(4, 'SYS-1', { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification; EMC; BI' })], tfs: [item(1, 'SYS-1', { 'Custom.Level': 'Unit', 'Custom.Phase': 'Qualification' })] }));
+    const na = out.exceptions.filter((e) => e.kind === 'value-not-allowed');
+    expect(na.map((e) => [e.cause, e.values, e.customerValues])).toEqual([['not-in-tfs', ['Burn-in'], ['BI']], ['cascade', ['EMC'], ['EMC']]]);
   });
   it("the item's resulting state counts: the customer's Level when it is compared, TFS's otherwise", () => {
     expect(byKey(run({ 'Custom.Level': 'System', 'Custom.Phase': 'EMC' }, { 'Custom.Level': 'Unit', 'Custom.Phase': 'EMC' }), 'SYS-1').status).not.toBe('exception');

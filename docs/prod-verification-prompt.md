@@ -128,6 +128,8 @@ The extension's probe page is under **Boards → VCRM Sync**. Each check has a b
 
 - **B7. Check 3, SharePoint directly from the page (DEC-097):** only if I confirm that SharePoint Online is reachable and allowed from production, and that I may use a Graph Explorer token there. Ask me to paste a sharing link to a test workbook and a token, then click **Resolve and download directly**. Record whether Graph answered, whether the link resolved, and whether the file downloaded (yes/no and the byte count, not the file name). Otherwise mark it "not run" with the reason.
 
+- **B8. ADO's dry run before an update (DEC-100):** only if I confirm a test project and query where I may edit test work items. Ask me to compare a test VCRM file in the workspace, click **Update all … in TFS…**, wait until the dialog stops checking, and then click **Cancel** (nothing is written). Record: how many items were checked, how many were listed under "Will be updated" and under "Would fail", and for each refusal its kind (a rule, changed since the comparison, permission) and the TF code, not field values or names. Then ask me to open one checked work item's history and confirm that no new revision was added.
+
 Do not ask for checks 2 or 7, or for check 3 **through the relay**: they belong to future features.
 
 ## Part C: V-017 Standalone (only if the standalone stack is deployed)
@@ -184,6 +186,7 @@ Date: <YYYY-MM-DD>  Ran by: owner
 | V-012 Extension headers (B2b) | | |
 | DEC-097 AI directly (B5) | | |
 | DEC-097 SharePoint directly (B7) | | |
+| DEC-100 Dry run before an update (B8) | | |
 | V-005 / V-013 Extension Data (B6) | | |
 | V-017 Standalone (C) | | |
 

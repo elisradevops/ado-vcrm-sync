@@ -18,7 +18,8 @@ export interface UpdateItem {
 export type UpdateOutcome =
   | { kind: 'updated'; from: number; to: number }
   | { kind: 'changed'; compared: number; now?: number }
-  | { kind: 'failed'; reason: string };
+  /** rule: TFS's rules refused a value (the ALM team's); checked: refused by the dry run, so never sent (DEC-100). */
+  | { kind: 'failed'; reason: string; rule?: boolean; checked?: boolean };
 
 const WIT_API = '7.0';
 
@@ -39,14 +40,63 @@ export function patchFor(item: UpdateItem, note: string): unknown[] {
 // ADO answers a failed "test /rev" with a conflict or a precondition failure; older servers with 400 and a TF code.
 const isRevConflict = (err: AdoHttpError) => err.status === 409 || err.status === 412 || (err.status === 400 && /TF26071|VS403351|\btest\b.*\brev\b|\brev\b.*\bfail/i.test(err.body));
 
-function failureText(err: unknown): string {
+function failureText(err: unknown, fields: string[] = []): string {
   if (!(err instanceof AdoHttpError)) return err instanceof TypeError ? 'Azure DevOps could not be reached.' : (err as Error).message;
   const code = `(${adoErrorCode(err)})`;
   if (err.status === 401) return `Azure DevOps did not accept your sign-in. ${code}`;
   if (err.status === 403) return `You do not have permission to edit this work item. ${code}`;
   if (err.status === 404) return `The work item no longer exists or you cannot see it. ${code}`;
+  if (err.status === 400 && fields.length) return `TFS's rules refuse the value of ${fields.join(', ')}. Nothing was written. ${code}`;
   if (err.status === 400) return `Azure DevOps refused a value, for example one its rules do not allow. Nothing was written. ${code}`;
   return `Azure DevOps could not update it. ${code}`;
+}
+
+export type CheckOutcome =
+  | { kind: 'ok' }
+  | { kind: 'changed'; compared: number; now?: number }
+  /** rule: TFS's process rules or lists refused a value, something the ALM team owns; otherwise access or reach. */
+  | { kind: 'refused'; reason: string; rule: boolean; fields: string[] };
+
+/**
+ * The fields ADO's rule check refused (RuleValidationErrors), by the name people know: the field name from ADO's own
+ * message ("Rule Error for field Verification Level"), else the reference name. Empty when it names none.
+ */
+export function ruleFields(body: string): string[] {
+  try {
+    const errs = (JSON.parse(body) as { customProperties?: { RuleValidationErrors?: { fieldReferenceName?: string; errorMessage?: string }[] } }).customProperties?.RuleValidationErrors ?? [];
+    const names = errs.map((e) => /for field (.+?)\.(?: Error code|$)/.exec(e.errorMessage ?? '')?.[1]?.trim() || e.fieldReferenceName).filter((f): f is string => !!f);
+    return [...new Set(names)];
+  } catch {
+    return [];
+  }
+}
+
+const currentRev = (ado: AdoRest, id: number) =>
+  ado.get<{ rev?: number }>(`_apis/wit/workitems/${id}?fields=System.Rev&api-version=${WIT_API}`).then((w) => w.rev).catch(() => undefined);
+
+/**
+ * ADO's dry run (DEC-100): the same JSON Patch with validateOnly=true. ADO applies every rule of the process (required
+ * by state, lists, read-only) and the "test /rev", and saves nothing. Read-only: no history note, no revision.
+ */
+export async function checkOne(ado: AdoRest, item: UpdateItem, note: string): Promise<CheckOutcome> {
+  try {
+    await ado.send('PATCH', `_apis/wit/workitems/${item.workItem}?validateOnly=true&api-version=${WIT_API}`, patchFor(item, note), 'application/json-patch+json');
+    return { kind: 'ok' };
+  } catch (err) {
+    if (err instanceof AdoHttpError && isRevConflict(err)) return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
+    const rule = err instanceof AdoHttpError && err.status === 400;
+    const fields = rule ? ruleFields((err as AdoHttpError).body) : [];
+    return { kind: 'refused', reason: failureText(err, fields), rule, fields };
+  }
+}
+
+/** Checks the items one by one with ADO's dry run, reporting each outcome as it lands. Stops early only when cancelled. */
+export async function checkAll(ado: AdoRest, items: UpdateItem[], note: (item: UpdateItem) => string, onOutcome: (key: string, o: CheckOutcome, done: number) => void, signal?: AbortSignal): Promise<void> {
+  let done = 0;
+  for (const item of items) {
+    if (signal?.aborted) return;
+    onOutcome(item.key, await checkOne(ado, item, note(item)), ++done);
+  }
 }
 
 export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): Promise<UpdateOutcome> {
@@ -55,13 +105,10 @@ export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): P
     return { kind: 'updated', from: item.rev, to: out?.rev ?? item.rev + 1 };
   } catch (err) {
     if (err instanceof AdoHttpError && isRevConflict(err)) {
-      const now = await ado
-        .get<{ rev?: number }>(`_apis/wit/workitems/${item.workItem}?fields=System.Rev&api-version=${WIT_API}`)
-        .then((w) => w.rev)
-        .catch(() => undefined);
-      return { kind: 'changed', compared: item.rev, now };
+      return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
     }
-    return { kind: 'failed', reason: failureText(err) };
+    const rule = err instanceof AdoHttpError && err.status === 400;
+    return { kind: 'failed', reason: failureText(err, rule ? ruleFields((err as AdoHttpError).body) : []), ...(rule ? { rule } : {}) };
   }
 }
 

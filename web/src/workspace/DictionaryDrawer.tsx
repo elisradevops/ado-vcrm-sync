@@ -6,6 +6,8 @@
 // its version check. The draft lives in the workspace, so closing keeps it.
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons/Icon';
+import { AlmChip } from './marks';
+import { ALM_WHY } from './model';
 import { countDictChanges, finalizeDictionary, pairForm, type Dict, type DictDraft } from './model';
 
 export interface DictField {
@@ -125,6 +127,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                               {f.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
                             </select>
                           ) : <span>{to}</span>}
+                          {to && f.allowed.length > 0 && !f.allowed.includes(to) && !gone && <AlmChip why={ALM_WHY['not-in-tfs']} />}
                         </td>
                         {f.usage && <td className="dict-use">{rows ? <span className={to ? 'muted' : 'warn-text'}>{plural(rows, 'row')}{to ? '' : ', not paired'}</span> : <span className="tag">not in this file</span>}</td>}
                         <td className="dict-act">

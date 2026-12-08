@@ -2,11 +2,14 @@
 // revision first; a changed item is refused and reported, never overwritten.
 import { describe, expect, it } from 'vitest';
 import { AdoHttpError, type AdoRest } from '../probe/adoRest';
-import { historyNote, patchFor, updateAll, updateOne, type UpdateItem } from './updateTfs';
+import { checkAll, checkOne, historyNote, patchFor, ruleFields, updateAll, updateOne, type UpdateItem } from './updateTfs';
 
 /** Work items with revisions; PATCH honors "test /rev" as ADO does (409 on a mismatch). */
-function fakeAdo(items: Record<number, { rev: number; fields: Record<string, unknown> }>, deny: number[] = []): AdoRest & { patches: { id: number; body: unknown[]; type?: string }[] } {
-  const patches: { id: number; body: unknown[]; type?: string }[] = [];
+// A rule refusal as ADO returns it (RuleValidationException), for the dry run's tests.
+const RULE_BODY = JSON.stringify({ message: 'TF401320: Rule Error for field Verification Level. Error code: Required, InvalidEmpty.', customProperties: { RuleValidationErrors: [{ fieldReferenceName: 'Custom.Level', fieldStatusFlags: 'required, invalidEmpty', errorMessage: 'TF401320: Rule Error for field Verification Level. Error code: Required, InvalidEmpty.' }] } });
+
+function fakeAdo(items: Record<number, { rev: number; fields: Record<string, unknown> }>, deny: number[] = [], ruled: number[] = []): AdoRest & { patches: { id: number; body: unknown[]; type?: string; path: string }[] } {
+  const patches: { id: number; body: unknown[]; type?: string; path: string }[] = [];
   return {
     collectionUri: 'https://tfs/', project: 'Falcon', patches,
     async get<T>(path: string) {
@@ -15,11 +18,13 @@ function fakeAdo(items: Record<number, { rev: number; fields: Record<string, unk
     },
     async send<T>(_m: 'POST' | 'PATCH', path: string, body: unknown, type?: string) {
       const id = Number(/workitems\/(\d+)/.exec(path)![1]);
-      patches.push({ id, body: body as unknown[], type });
+      patches.push({ id, body: body as unknown[], type, path });
       if (deny.includes(id)) throw new AdoHttpError(403, path, '{"message":"TF237111: no permission"}');
       const ops = body as { op: string; path: string; value: unknown }[];
       const test = ops.find((o) => o.op === 'test');
       if (test && test.value !== items[id].rev) throw new AdoHttpError(409, path, '{"message":"VS403351: The revision has changed"}');
+      if (ruled.includes(id)) throw new AdoHttpError(400, path, RULE_BODY);
+      if (path.includes('validateOnly=true')) return { id, rev: items[id].rev } as T;
       for (const o of ops) if (o.op === 'add') items[id].fields[o.path.replace('/fields/', '')] = o.value;
       items[id].rev++;
       return { id, rev: items[id].rev } as T;
@@ -66,5 +71,54 @@ describe('updateOne / updateAll', () => {
     const seen: string[] = [];
     await updateAll(ado, [item('a', 1, 1), item('b', 2, 1)], () => 'n', (k) => { seen.push(k); ctl.abort(); }, ctl.signal);
     expect(seen).toEqual(['a']);
+  });
+});
+
+describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
+  it('sends the same patch with validateOnly=true and changes nothing', async () => {
+    const items = { 7: { rev: 3, fields: { 'Custom.TestPhase': 'Qualification' } as Record<string, unknown> } };
+    const ado = fakeAdo(items);
+    expect(await checkOne(ado, item('a', 7, 3), 'n')).toEqual({ kind: 'ok' });
+    expect(ado.patches[0].path).toContain('validateOnly=true');
+    expect(ado.patches[0].body).toEqual(patchFor(item('a', 7, 3), 'n'));
+    expect(items[7]).toEqual({ rev: 3, fields: { 'Custom.TestPhase': 'Qualification' } });
+  });
+  it('an item changed since the comparison is reported as changed', async () => {
+    expect(await checkOne(fakeAdo({ 7: { rev: 5, fields: {} } }), item('a', 7, 3), 'n')).toEqual({ kind: 'changed', compared: 3, now: 5 });
+  });
+  it('a rule refusal names the fields and is marked as a rule (the ALM team\'s)', async () => {
+    const out = await checkOne(fakeAdo({ 7: { rev: 1, fields: {} } }, [], [7]), item('a', 7, 1), 'n');
+    expect(out).toEqual({ kind: 'refused', rule: true, fields: ['Verification Level'], reason: "TFS's rules refuse the value of Verification Level. Nothing was written. (400 TF401320)" });
+  });
+  it('no permission is a refusal, but not a rule', async () => {
+    const out = await checkOne(fakeAdo({ 7: { rev: 1, fields: {} } }, [7]), item('a', 7, 1), 'n');
+    expect(out).toMatchObject({ kind: 'refused', rule: false, fields: [] });
+  });
+  it('checks every item in order and stops when cancelled', async () => {
+    const ado = fakeAdo({ 1: { rev: 1, fields: {} }, 2: { rev: 1, fields: {} }, 3: { rev: 1, fields: {} } }, [], [2]);
+    const seen: string[] = [];
+    await checkAll(ado, [item('a', 1, 1), item('b', 2, 1), item('c', 3, 1)], () => 'n', (k, o, done) => seen.push(`${done}:${k}:${o.kind}`));
+    expect(seen).toEqual(['1:a:ok', '2:b:refused', '3:c:ok']);
+    const ctl = new AbortController();
+    const once: string[] = [];
+    await checkAll(ado, [item('a', 1, 1), item('b', 2, 1)], () => 'n', (k) => { once.push(k); ctl.abort(); }, ctl.signal);
+    expect(once).toEqual(['a']);
+  });
+});
+
+describe('ruleFields', () => {
+  it('reads the refused fields\' names from ADO\'s rule error, and nothing from other bodies', () => {
+    expect(ruleFields(RULE_BODY)).toEqual(['Verification Level']);
+    // Without ADO's message, the reference name.
+    expect(ruleFields(JSON.stringify({ customProperties: { RuleValidationErrors: [{ fieldReferenceName: 'Custom.Level' }] } }))).toEqual(['Custom.Level']);
+    expect(ruleFields('{"message":"TF237111"}')).toEqual([]);
+    expect(ruleFields('<html>')).toEqual([]);
+  });
+});
+
+describe('updateOne: a rule refusal at write time names the fields', () => {
+  it('reports the refused fields', async () => {
+    const out = await updateOne(fakeAdo({ 7: { rev: 1, fields: {} } }, [], [7]), item('a', 7, 1), 'n');
+    expect(out).toEqual({ kind: 'failed', rule: true, reason: "TFS's rules refuse the value of Verification Level. Nothing was written. (400 TF401320)" });
   });
 });

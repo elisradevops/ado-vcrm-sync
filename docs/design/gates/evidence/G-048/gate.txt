@@ -1,0 +1,42 @@
+PASS Export to Excel downloads the report with the four sheets, the ALM appendix and the screen counts (OUT-2, DEC-039, DEC-100): vcrm-comparison-falcon-rev-c-2026-12-08.xlsx: Summary, Differences, One side only, Exceptions, Values to fix (ALM)
+PASS The confirmation's check lists the changed item under "Would fail", and offers to update the other four
+PASS Calm: the page opens with what you get and one next step
+PASS Calm: a read query becomes one summary line with Change
+PASS Calm: after the query and file, about half of the old page (26 controls, 2.2 screens): {"controls":13,"screens":1.3}
+PASS Calm: what was worked out is one sentence; only the unpaired column is asked
+PASS Calm: the bar names that question
+PASS R-39/R-25 axe calm setup with questions: 0 violations
+PASS Calm: likely value pairs are offered, not applied
+PASS Calm: then only the code with no likely value is asked
+PASS Calm: with nothing left to decide, Compare is the one primary action
+PASS Calm: with the suggestions accepted, no row is an exception for a value without a pair
+PASS No console or page errors (calm setup)
+PASS Calm: a returning user is offered the last setup first
+PASS Calm: Continue reads that query at once
+PASS Reading the query also reads the form layout and the project properties (the multivalue control, the cascade rules): ["properties","properties","layout"]
+PASS A value a cascade rule rules out for this item is an Exception, naming the cascade
+PASS Setup: the pair TFS no longer accepts carries the ALM chip
+PASS Rows whose value TFS lacks are Exceptions with the red ALM chip, its note in words for screen readers
+PASS Its details say it in words: the chip's note, the stale pair, and what to ask the ALM team: ALM TFS lacks this value · Contact the ALM team Row 4: The dictionary pairs QT with Burn-in phase, and Test Phase's list in TFS does not have Burn-in phase. Ask the ALM team to add Burn-in phase to th
+PASS R-39/R-25 axe results with values TFS lacks (ALM): 0 violations
+PASS The report's "Values to fix (ALM)" sheet lists QT with its reason, rows and the ALM action: ["Test Phase","QT","23: 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 27, 28, 31, 32","The dictionary pairs it with Burn-in phase, which TFS's list no longer has","Fix the pair in the dictionary, or ALM: add Burn-in phase to the list"]
+PASS The report's Summary counts the values to fix and the ALM ones: 2 (ALM: 1)
+PASS No console or page errors (ALM marking)
+PASS R-39/R-25 axe ALM chip and details (standalone, dark, 1440 px): 0 violations
+PASS Icon contrast >= 3:1 with the ALM chip (standalone, dark, 1440 px)
+PASS No page overflow with the ALM chip (standalone, dark, 1440 px): 0px
+PASS R-39/R-25 axe ALM chip and details (ado, light, 1024 px): 0 violations
+PASS Icon contrast >= 3:1 with the ALM chip (ado, light, 1024 px)
+PASS No page overflow with the ALM chip (ado, light, 1024 px): 0px
+PASS R-39/R-25 axe ALM chip and details (ado, dark, 1024 px): 0 violations
+PASS Icon contrast >= 3:1 with the ALM chip (ado, dark, 1024 px)
+PASS No page overflow with the ALM chip (ado, dark, 1024 px): 0px
+PASS A field TFS marks read-only is left out of the update, saying which and why: Differs The system shall log every operator command FAL-2.4 Row 22 in the customer file Work item 51017 Revision 3, 2026-11-02 15:15 Verification Level is not written: TFS marks this field read-only. 
+PASS The dry run finds the rule refusal before anything is sent: "Would fail" names it, with the ALM chip: 51015 FAL-2.2: TFS's rules refuse the value of State. Nothing was written. (400 TF401320) ALM : A rule in TFS refuses it · Contact the ALM team
+PASS When the check ends, the focus is on Update
+PASS R-39/R-25 axe confirmation after the dry run: 0 violations
+PASS Before confirming, only dry runs were sent, for exactly the items offered: [{"id":51014,"validateOnly":true},{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true}]
+PASS Only the items that passed are written: none for exception rows, the refused item or the read-only field: [{"id":51014,"validateOnly":true},{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true},{"id":51014,"validateOnly":false},{"id":51016,"validateOnly":false},{"id":51018,"validateOnly":false}]
+PASS The update's results list the refusal as not updated, by TFS's check: 3 work items updated, 1 not updated. TFS was read again, so the results show them as they are now. 51015 FAL-2.2: not updated, TFS's check refused it: TFS's rules refuse the value of State. Nothing wa
+PASS The report lists the rule refusal under "Refused by TFS's rules": [["Refused by TFS's rules","","","",""],["Customer ID","Work item","","Reason","Action"],["FAL-2.2",51015,"","TFS's rules refuse the value of State. Nothing was written. (400 TF401320)","ALM: review the rule, or the value it refuses"]]
+PASS No console or page errors (dry run)

@@ -72,6 +72,25 @@ let owuiKey = OWUI_KEY;
 let lastChat = null;
 // The project's cascade rules (Elisra.CascadeManifest): none by default; POST /_stub/manifest sets them (DEC-098).
 let manifest = null;
+// Process rules and field flags (DEC-100), none by default so other tests see no change:
+// - POST /_stub/rules [{ field, name, workItems? }]: the field is required; a write leaving it empty is refused with
+//   ADO's rule error (on every item, or only on the listed work items, as a rule by state would);
+// - POST /_stub/field-flags { ref: { readOnly?, alwaysRequired? } }: readOnly on the field's definition, alwaysRequired
+//   on the work item type's field list; a write to a read-only field is refused as ADO does.
+let rules = [];
+let fieldFlags = {};
+// Every work item PATCH as it arrives, dry runs included (GET /_stub/patches), so a test can prove what was sent.
+let patchLog = [];
+const ruleError = (field, name, flags) => ({
+  $id: '1',
+  innerException: null,
+  message: `TF401320: Rule Error for field ${name}. Error code: ${flags}.`,
+  typeName: 'Microsoft.TeamFoundation.WorkItemTracking.Server.RuleValidationException, Microsoft.TeamFoundation.WorkItemTracking.Server',
+  typeKey: 'RuleValidationException',
+  errorCode: 0,
+  customProperties: { RuleValidationErrors: [{ fieldReferenceName: field, fieldStatusFlags: flags.toLowerCase(), errorMessage: `TF401320: Rule Error for field ${name}. Error code: ${flags}.`, fieldStatusCode: 0, ruleValidationErrors: null }] },
+});
+const withFlags = (f) => (fieldFlags[f.referenceName]?.readOnly ? { ...f, readOnly: true } : f);
 // The form of the requirement type (an inherited process): Test Phase on the DevLabs multivalue control with its own
 // Values, as in production (Phase 0, check 6); the other fields on ordinary controls. EMC is in the control's Values
 // only, not in the picklist, so a test can tell which list the app offers (DEC-098: the control's own values win).
@@ -136,6 +155,9 @@ http
         history.clear();
         owuiKey = OWUI_KEY;
         manifest = null;
+        rules = [];
+        fieldFlags = {};
+        patchLog = [];
         return send(res, 204, '');
       }
       if (p === '/_stub/owui-key' && req.method === 'POST') {
@@ -168,6 +190,18 @@ http
       }
       if (p === `${C}/_apis/projects`) return send(res, 200, { count: 2, value: [{ id: 'proj-1', name: 'Falcon' }, { id: 'proj-2', name: 'Empty example' }] });
       if (p === `${C}/_apis/projects/Falcon`) return send(res, 200, { id: 'proj-1', name: 'Falcon' });
+      if (p === '/_stub/patches') {
+        if (req.method === 'DELETE') patchLog = [];
+        return req.method === 'DELETE' ? send(res, 204, '') : send(res, 200, patchLog);
+      }
+      if (p === '/_stub/rules' && req.method === 'POST') {
+        rules = JSON.parse(body || '[]');
+        return send(res, 204, '');
+      }
+      if (p === '/_stub/field-flags' && req.method === 'POST') {
+        fieldFlags = JSON.parse(body || '{}');
+        return send(res, 204, '');
+      }
       if (p === '/_stub/manifest' && req.method === 'POST') {
         manifest = JSON.parse(body || 'null');
         return send(res, 204, '');
@@ -257,12 +291,25 @@ http
       // A JSON Patch update, as ADO applies it: "test /rev" first; a mismatch writes nothing.
       if (p.startsWith(`${C}/_apis/wit/workitems/`) && req.method === 'PATCH') {
         const id = Number(p.slice(`${C}/_apis/wit/workitems/`.length));
+        patchLog.push({ id, validateOnly: url.searchParams.get('validateOnly') === 'true' });
         const hit = readable.find((i) => i.id === id);
         if (!hit) return send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
         if (!(req.headers['content-type'] ?? '').includes('application/json-patch+json')) return send(res, 415, { message: 'Use application/json-patch+json.' });
         const ops = JSON.parse(body || '[]');
         const test = ops.find((o) => o.op === 'test' && o.path === '/rev');
         if (test && test.value !== (hit.fields['System.Rev'] ?? 1)) return send(res, 409, { message: `VS403351: The work item ${id} has changed since revision ${test.value}.` });
+        // The rules, on the item as the patch would leave it (DEC-100). validateOnly=true checks without saving.
+        const after = { ...hit.fields };
+        for (const o of ops) if (o.op === 'add' || o.op === 'replace') after[o.path.replace('/fields/', '')] = o.value;
+        for (const o of ops) {
+          const f = o.path.replace('/fields/', '');
+          if ((o.op === 'add' || o.op === 'replace') && fieldFlags[f]?.readOnly) return send(res, 400, ruleError(f, fields[f]?.name ?? f, 'ReadOnly'));
+        }
+        for (const r of rules) {
+          if (r.workItems && !r.workItems.includes(id)) continue;
+          if (String(after[r.field] ?? '').trim() === '') return send(res, 400, ruleError(r.field, r.name ?? fields[r.field]?.name ?? r.field, 'Required, InvalidEmpty'));
+        }
+        if (url.searchParams.get('validateOnly') === 'true') return send(res, 200, withRev({ ...hit, fields: after }));
         for (const o of ops) {
           if (o.op !== 'add' && o.op !== 'replace') continue;
           const f = o.path.replace('/fields/', '');
@@ -275,13 +322,13 @@ http
       }
       if (p.startsWith(`${C}/_apis/wit/fields/`)) {
         const f = fields[p.slice(`${C}/_apis/wit/fields/`.length)];
-        return f ? send(res, 200, f) : send(res, 404, { message: 'TF51535: Cannot find field.' });
+        return f ? send(res, 200, withFlags(f)) : send(res, 404, { message: 'TF51535: Cannot find field.' });
       }
       if (p === `${C}/Falcon/_apis/wit/workitemtypes/Requirement/fields`) {
         // With $expand=allowedValues, picklist fields carry their allowed values, as ADO returns them.
         const allowed = Object.assign({}, ...fixtures.map((f) => f.allowedValues ?? {}));
         const expand = url.searchParams.get('$expand') === 'allowedValues';
-        return send(res, 200, { value: Object.values(fields).map((f) => (expand && allowed[f.referenceName] ? { ...f, allowedValues: allowed[f.referenceName] } : f)) });
+        return send(res, 200, { value: Object.values(fields).map((f) => ({ ...f, ...(expand && allowed[f.referenceName] ? { allowedValues: allowed[f.referenceName] } : {}), ...(fieldFlags[f.referenceName]?.alwaysRequired ? { alwaysRequired: true } : {}) })) });
       }
       if (p === `${C}/Falcon/_apis/wit/wiql` && req.method === 'POST') {
         const q = JSON.parse(body || '{}').query ?? '';

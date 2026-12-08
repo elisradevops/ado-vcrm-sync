@@ -17,6 +17,10 @@ export interface FieldSpec extends ValueMapping {
   isTitle?: boolean;
   /** The field's display name (the query column's name), used in messages; the reference name when absent. */
   label?: string;
+  /** Write checks only (DEC-100), never used by the comparison: ADO's field type, its read-only flag, and whether the work item type always requires it. */
+  adoType?: string;
+  readOnly?: boolean;
+  required?: boolean;
 }
 
 export interface CustomerRow {
@@ -112,6 +116,14 @@ export interface RunException {
   tfsIds?: number[];
   field?: string;
   values?: string[];
+  /**
+   * For value-not-allowed (DEC-100): 'not-in-tfs' when the field's list has no such value (TFS lacks it, or a stale
+   * pair points to it), 'cascade' when the list has it but a cascade rule rules it out for this item. Both are the ALM
+   * team's to settle.
+   */
+  cause?: 'not-in-tfs' | 'cascade';
+  /** For value-not-allowed: the customer value each of `values` came from (a code the dictionary paired, or the value itself). */
+  customerValues?: string[];
   detail: string;
 }
 
@@ -234,10 +246,14 @@ export function compareRun(input: RunInput): RunOutput {
       if (f.unpaired.length) {
         rowExceptions.push({ kind: 'value-not-in-dictionary', scope: 'row', ...where, values: f.unpaired, detail: `Row ${row.row}: ${f.unpaired.join(', ')} has no pair in the dictionary for ${spec.label ?? spec.field}.` });
       }
-      if (f.notAllowed.length) {
-        const narrowed = spec.allowedValues && f.notAllowed.some((v) => spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(v)));
-        const why = narrowed ? ' for this item: a cascade rule narrows it by another field\'s value' : ' in TFS';
-        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values: f.notAllowed, detail: `Row ${row.row}: ${f.notAllowed.join(', ')} is not allowed in ${spec.label ?? spec.field}${why}.` });
+      // One exception per cause (DEC-100): a value the list lacks, and one a cascade rule rules out for this item.
+      const onList = (v: string) => !!spec.allowedValues?.some((a) => comparisonForm(a) === comparisonForm(v));
+      const given = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
+      const fromOf = (m: string) => given.find((v) => { const x = mapValue(v, spec).mapped; return x !== null && comparisonForm(x) === comparisonForm(m); }) ?? m;
+      for (const [cause, values] of [['not-in-tfs', f.notAllowed.filter((v) => !onList(v))], ['cascade', f.notAllowed.filter(onList)]] as const) {
+        if (!values.length) continue;
+        const why = cause === 'cascade' ? ' for this item: a cascade rule narrows it by another field\'s value' : ' in TFS';
+        rowExceptions.push({ kind: 'value-not-allowed', scope: 'row', ...where, values, customerValues: values.map(fromOf), cause, detail: `Row ${row.row}: ${values.join(', ')} is not allowed in ${spec.label ?? spec.field}${why}.` });
       }
       if (spec.isTitle && f.outcome === 'differs' && !isEmpty(c) && !isEmpty(t) && !shareWord(c, t)) {
         rowExceptions.push({ kind: 'same-id-different-requirement', scope: 'row', rows: [row.row], tfsIds: [item.id], detail: `Row ${row.row} and work item ${item.id} share Customer ID ${row.id} but their titles have no word in common. Check that they are the same requirement.` });

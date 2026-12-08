@@ -29,6 +29,8 @@ export interface ColumnInfo {
   control?: FormControlInfo | null;
   /** Values the field holds in the query's items (data probe for multi-value). */
   sample: string[];
+  /** The work item type always requires the field (alwaysRequired), so it can never be written empty (DEC-100). */
+  required?: boolean;
 }
 
 /** Comparison settings for the paired fields, from each field's definition, allowed values and TFS values. */
@@ -41,7 +43,7 @@ export function buildFieldSpecs(columns: ColumnInfo[], pairedFields: string[], d
     const def = col?.def ?? { referenceName: field, name: col?.name ?? field, type: 'string' };
     const cls = comparisonClass(def);
     if (cls === 'excluded') continue;
-    const base = { field, label: col?.name, isTitle: field === 'System.Title' || undefined, pairs: dictionary[field] };
+    const base = { field, label: col?.name, isTitle: field === 'System.Title' || undefined, pairs: dictionary[field], adoType: col?.def ? def.type : undefined, readOnly: def.readOnly || undefined, required: col?.required || undefined };
     if (cls === 'number') {
       specs.push({ ...base, kind: 'number' });
       continue;
@@ -180,15 +182,54 @@ export function textToHtml(text: string): string {
   return text.trim().split(/\n\s*\n/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
 }
 
+/** Why a value is the ALM team's to settle (DEC-100): the field's list in TFS lacks it, or a cascade rule rules it out. */
+export const ALM_WHY = { 'not-in-tfs': 'TFS lacks this value', cascade: 'A cascade rule rules it out' } as const;
+export const almNote = (why: string) => `${why} · Contact the ALM team`;
+
+/** A differing field left out of the update, and why (DEC-100). */
+export interface SkippedWrite {
+  field: string;
+  label: string;
+  reason: string;
+}
+
+/** The most characters ADO keeps in a single-line (string) field. */
+export const STRING_FIELD_MAX = 255;
+
+/**
+ * Why ADO would refuse writing this value to the field, from the field's own metadata (DEC-100); null when nothing
+ * known stops it. Rules that depend on the work item (its state, other fields) are left to ADO's dry run.
+ */
+export function writeProblem(spec: Pick<FieldSpec, 'adoType' | 'readOnly' | 'required' | 'kind'>, value: string): string | null {
+  if (spec.readOnly) return 'TFS marks this field read-only.';
+  const text = spec.kind === 'html' ? plain(value) ?? '' : value;
+  if (!text.trim()) return spec.required ? 'TFS requires this field, and the customer value is empty.' : null;
+  const type = spec.adoType?.toLowerCase();
+  const v = value.trim();
+  if (type === 'string' && value.length > STRING_FIELD_MAX) return `TFS keeps at most ${STRING_FIELD_MAX} characters here; the customer value has ${value.length}.`;
+  if (type === 'integer' && !(/^[-+]?\d+$/.test(v) && Math.abs(Number(v)) <= 2 ** 31 - 1)) return `TFS needs a whole number here; "${v}" is not one.`;
+  if (type === 'double' && !(/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) && Number.isFinite(Number(v)))) return `TFS needs a number here; "${v}" is not one.`;
+  if (type === 'datetime' && Number.isNaN(Date.parse(v))) return `TFS needs a date here; "${v}" is not one.`;
+  return null;
+}
+
 /**
  * What updating a Differs row writes: the customer value of each differing
  * field (and the title), as a TFS value. A field with a value the dictionary
- * does not cover is never written. Other statuses write nothing.
+ * does not cover is never written (its exception says why). A value ADO would
+ * refuse by the field's metadata is left out with its reason (DEC-100). Other
+ * statuses write nothing.
  */
-export function updateWrites(status: ViewStatus, fields: FieldView[], customerTitle: string | null, tfsTitle: string | null, specs: FieldSpec[], rawCustomer: Record<string, string>): FieldWrite[] {
-  if (status !== 'differs') return [];
+export function updateWrites(status: ViewStatus, fields: FieldView[], customerTitle: string | null, tfsTitle: string | null, specs: FieldSpec[], rawCustomer: Record<string, string>): { writes: FieldWrite[]; skipped: SkippedWrite[] } {
   const out: FieldWrite[] = [];
-  if (customerTitle !== null && tfsTitle !== null && customerTitle !== tfsTitle && customerTitle.trim()) out.push({ field: 'System.Title', label: 'Title', now: tfsTitle, value: customerTitle, shown: customerTitle });
+  const skipped: SkippedWrite[] = [];
+  if (status !== 'differs') return { writes: out, skipped };
+  const add = (spec: FieldSpec | undefined, w: FieldWrite) => {
+    const reason = spec ? writeProblem(spec, w.value) : null;
+    if (reason) skipped.push({ field: w.field, label: w.label, reason });
+    else out.push(w);
+  };
+  if (customerTitle !== null && tfsTitle !== null && customerTitle !== tfsTitle && customerTitle.trim()) add(specs.find((s) => s.field === 'System.Title'), { field: 'System.Title', label: 'Title', now: tfsTitle, value: customerTitle, shown: customerTitle });
   for (const f of fields) {
     if (f.mark !== 'differs' || f.customer === null) continue;
     const spec = specs.find((s) => s.field === f.field);
@@ -201,14 +242,14 @@ export function updateWrites(status: ViewStatus, fields: FieldView[], customerTi
       // Second safety net (DEC-098): only values on the field's list reach TFS, whatever the comparison said.
       if (spec.allowedValues && mapped.some((m) => !spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(m!)))) continue;
       const value = (mapped as string[]).join(';');
-      out.push({ field: f.field, label: f.label, now, value, shown: (mapped as string[]).join('; ') });
+      add(spec, { field: f.field, label: f.label, now, value, shown: (mapped as string[]).join('; ') });
     } else if (spec.kind === 'html') {
-      out.push({ field: f.field, label: f.label, now, value: textToHtml(raw), shown: raw.trim() });
+      add(spec, { field: f.field, label: f.label, now, value: textToHtml(raw), shown: raw.trim() });
     } else {
-      out.push({ field: f.field, label: f.label, now, value: raw.trim(), shown: raw.trim() });
+      add(spec, { field: f.field, label: f.label, now, value: raw.trim(), shown: raw.trim() });
     }
   }
-  return out;
+  return { writes: out, skipped };
 }
 
 export interface ViewRow {
@@ -228,6 +269,8 @@ export interface ViewRow {
   exceptions: RunException[];
   /** For Differs rows: what an update to TFS would write (DEC-084). */
   writes: FieldWrite[];
+  /** Differing fields left out of the update because TFS would refuse the value (DEC-100). */
+  skipped: SkippedWrite[];
 }
 
 export interface RunView {
@@ -320,7 +363,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       hidden: res.hidden,
       fields,
       exceptions: rowExceptions.filter((e) => (e.rows ?? []).some((n) => res.customerRows.includes(n)) || (e.tfsIds ?? []).some((n) => res.tfsIds.includes(n))),
-      writes: c && t ? updateWrites(res.status, fields, c.values['System.Title'] ?? '', t.values['System.Title'] ?? '', specs, c.values) : [],
+      ...(c && t ? updateWrites(res.status, fields, c.values['System.Title'] ?? '', t.values['System.Title'] ?? '', specs, c.values) : { writes: [], skipped: [] }),
     };
   });
   return {
