@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./graph": {
+      "types": "./dist/source/graphUrlGuard.d.ts",
+      "import": "./dist/source/graphUrlGuard.js"
     }
   },
   "scripts": {

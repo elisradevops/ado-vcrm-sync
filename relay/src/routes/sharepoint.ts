@@ -9,11 +9,10 @@ import { logger } from '../logger.js';
 import type { GraphAuthClient } from '../auth/graphAuth.js';
 import type { AuthStores } from '../auth/store.js';
 import { requireSession, type AuthedRequest } from './auth.js';
-import { assertDownloadUrl, assertSharePointLink, encodeSharingUrl } from '../graphUrlGuard.js';
+// The address checks are shared with the web app, which calls Graph directly (DEC-097); one copy, in shared/.
+import { assertDownloadUrl, assertSharePointLink, encodeSharingUrl, GRAPH_ID_PATTERN as ID_PATTERN, MAX_SHAREPOINT_FILE_BYTES as MAX_FILE_BYTES } from '@vcrm-sync/shared/graph';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
-const ID_PATTERN = /^[A-Za-z0-9!._-]{1,256}$/;
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** An access token's shape (a JWT or an opaque token): printable, no spaces, bounded. */
 const TOKEN_PATTERN = /^[A-Za-z0-9\-_.~+/=]{20,16384}$/;
 

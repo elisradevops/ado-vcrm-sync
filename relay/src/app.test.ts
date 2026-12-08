@@ -4,7 +4,7 @@ import { createApp } from './app';
 import { loadConfig } from './config';
 import { createAuthStores, sha256 } from './auth/store';
 import type { GraphAuthClient } from './auth/graphAuth';
-import { encodeSharingUrl } from './graphUrlGuard';
+import { encodeSharingUrl } from '@vcrm-sync/shared/graph';
 
 const baseEnv = {
   RELAY_PUBLIC_URL: 'https://relay.example.com',

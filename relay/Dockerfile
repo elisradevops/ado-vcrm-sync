@@ -5,15 +5,20 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY relay/package.json relay/
 COPY web/package.json web/
-RUN npm ci --workspace relay --include-workspace-root=false --no-audit --no-fund
+RUN npm ci --workspace shared --workspace relay --include-workspace-root=false --no-audit --no-fund
+# The SharePoint address checks come from shared/ (@vcrm-sync/shared/graph), one copy with the web app (DEC-097).
+COPY shared/tsconfig.json shared/
+COPY shared/src shared/src
 COPY relay/tsconfig.json relay/
 COPY relay/src relay/src
-RUN npm run build -w relay && npm prune --omit=dev --workspace relay
+RUN npm run build -w shared && npm run build -w relay && npm prune --omit=dev --workspace shared --workspace relay
 
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/shared/package.json ./shared/package.json
+COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/relay/package.json ./relay/package.json
 COPY --from=build /app/relay/dist ./relay/dist
 USER node

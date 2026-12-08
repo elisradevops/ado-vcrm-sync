@@ -107,7 +107,8 @@ The extension's probe page is under **Boards → VCRM Sync**. Each check has a b
 - **B2. V-001 Frame:**
   1. Ask me to open DevTools, select the hub's `<iframe>`, and read its `sandbox` attribute.
   2. Record whether `allow-popups`, `allow-downloads`, `allow-same-origin` and `allow-modals` are present.
-  3. Run check 1 and record the origin it reports.
+  3. Run check 1 and record the origin it reports. **This decides DEC-097:** the extension calls Open WebUI and Microsoft Graph directly, which is safe only if the origin is the ADO server's own address. Record "ADO server's address" or "null" (not the address itself).
+- **B2b. V-012 Headers:** ask me to open DevTools → Network, reload the hub, and select the extension's `index.html`, then one `.js` file. Record whether a `Content-Security-Policy` header is present, and if so whether its `connect-src` (or `default-src`) limits where the page may connect. Record yes/no and which directive, not the header text.
 - **B3. Checks 6, 8, 9 and 11:** ask me to run each one and paste its report. Merge the results into A4, A5, A1 and A3, and note where they differ from what the web pages showed.
 - **B4. Check 12, run integrity.** It covers A2, A6 and A7 properly.
   1. Ask me to enter `QUERY_LARGE` in check 9.
@@ -119,10 +120,15 @@ The extension's probe page is under **Boards → VCRM Sync**. Each check has a b
      - the batch timings (minimum, median, maximum, total);
      - the Omit entry, the Fail result and the read-alone code for the hidden item.
   4. Repeat once with `QUERY_FLAT`.
-- **B5. Check 4, structured AI output:** ask me to run it with the two chosen models, and record whether `json_schema` was honoured.
+- **B5. Check 4, AI directly from the page (DEC-097):**
+  1. Ask me to confirm that Open WebUI's `CORS_ALLOW_ORIGIN` includes the ADO server's address (an Open WebUI administrator sets it). If not, mark B5 "not run: CORS not set".
+  2. Check 4's "Open WebUI address" field is filled from the extension's settings. Ask me to run it with the two chosen models and my own Open WebUI key.
+  3. Record whether the models were listed **directly**, and whether `json_schema` was honoured per model. If the check says Open WebUI could not be reached from this page, record that and the kind of cause it names (CORS, certificate, http from https).
 - **B6. Check 5, Extension Data:** it writes test documents to the extension's own storage. Run it only if I confirm that writing there is allowed in production; otherwise mark it "not run".
 
-Do not ask for checks 2, 3 or 7: they are future features.
+- **B7. Check 3, SharePoint directly from the page (DEC-097):** only if I confirm that SharePoint Online is reachable and allowed from production, and that I may use a Graph Explorer token there. Ask me to paste a sharing link to a test workbook and a token, then click **Resolve and download directly**. Record whether Graph answered, whether the link resolved, and whether the file downloaded (yes/no and the byte count, not the file name). Otherwise mark it "not run" with the reason.
+
+Do not ask for checks 2 or 7, or for check 3 **through the relay**: they belong to future features.
 
 ## Part C: V-017 Standalone (only if the standalone stack is deployed)
 
@@ -175,6 +181,9 @@ Date: <YYYY-MM-DD>  Ran by: owner
 | V-004 AI route (A9, B5) | | |
 | V-010 Downloads (B1) | | |
 | V-001 Frame (B2) | | |
+| V-012 Extension headers (B2b) | | |
+| DEC-097 AI directly (B5) | | |
+| DEC-097 SharePoint directly (B7) | | |
 | V-005 / V-013 Extension Data (B6) | | |
 | V-017 Standalone (C) | | |
 

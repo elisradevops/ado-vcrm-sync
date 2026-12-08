@@ -33,5 +33,5 @@
 
 - **On the real server, before production:** V-001 (the hub's origin must be the ADO server, not `null`; allowing `null` in Open WebUI's CORS would be unsafe), V-012 (no `connect-src` limit on the extension's pages), then checks 3 and 4 directly against production Open WebUI with its CORS set and against Graph. Whether production reaches SharePoint Online at all.
 - That SharePoint's download addresses accept browser calls is Microsoft's documented use, tested here against a stand-in, not against SharePoint Online.
-- The SharePoint address checks exist twice (shared and the relay) until the relay's `/sp` route is retired; the relay does not depend on `shared/`, and making it so would change its image.
+- ~~The SharePoint address checks exist twice~~ Resolved after this gate (2026-12-08): the relay imports them from `@vcrm-sync/shared/graph`, a separate entry that loads nothing else from `shared/`; its image builds `shared/` too. Relay tests 35/35, and the live relay refuses a non-SharePoint link with the shared message.
 - The relay's `/llm` and `/sp` routes stay, unused inside ADO, until their removal is approved.

@@ -1,6 +1,7 @@
 // Checks on every SharePoint/OneDrive and Microsoft Graph address that comes from what the user pasted or from a Graph
 // answer (DEC-089, DEC-097). Browser-safe, for the direct calls inside ADO; ported from the relay's graphUrlGuard
-// (itself a port of DocGen's), which keeps its own copy for its /sp route until that route is retired.
+// (itself a port of DocGen's). The relay's /sp route uses this same copy (@vcrm-sync/shared/graph, which loads nothing
+// else from shared/, so not SheetJS).
 export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 const CONTENT_HOST_SUFFIXES = ['sharepoint.com', 'sharepointonline.com', 'sharepoint.us', 'onedrive.com', 'onedrive.live.com'];
 /** A Graph drive or item id. */
