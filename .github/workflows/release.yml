@@ -1,6 +1,7 @@
-# Every push to main (DEC-064, DEC-099, as the hierarchy viewer and DocGen do): the checks, a version bump committed
-# back with [skip ci], then the images pushed as <version> and latest. Production pulls the images and makes its VSIX
-# with one run of the VSIX builder (web/deploy/vsix), which carries the web build and this version.
+# Every push to main (DEC-064, DEC-099, as the hierarchy viewer and DocGen do): a version bump committed back with
+# [skip ci] and the release VSIX, then the three images in parallel, pushed as <version> and latest. Pull requests run
+# every check before merge and main is protected, so the release does not test again. Production pulls the images and
+# makes its VSIX with one run of the VSIX builder (web/deploy/vsix), which carries the web build and this version.
 name: '🚀 publish - ado-vcrm-sync'
 on:
   push:
@@ -15,9 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: 🚀 publish
+  prepare:
+    name: 🔖 version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      sha: ${{ steps.version.outputs.sha }}
     steps:
       - name: 📚 checkout
         uses: actions/checkout@v4
@@ -30,21 +34,19 @@ jobs:
           cache: npm
       - name: 📦 install
         run: npm ci --no-audit --no-fund
-      - name: 🧪 test
-        run: npm test
-      - name: 🔍 lint
-        run: npm run lint
-      - name: 🔨 build
-        run: npm run build
       - name: 🔖 bump version
         uses: phips28/gh-action-bump-version@master
         with:
           commit-message: 'CI: bumps version to {{version}} [skip ci]'
       - name: 🔖 version
         id: version
-        run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       # The release VSIX with this version and the config.js defaults (no Open WebUI), for test installs.
       - name: 📦 package VSIX
+        env:
+          VITE_APP_COMMIT: ${{ steps.version.outputs.sha }}
         run: npm run package -w web -- --override "{\"version\":\"${{ steps.version.outputs.value }}\"}"
       - name: ⬆️ upload VSIX
         uses: actions/upload-artifact@v4
@@ -53,6 +55,24 @@ jobs:
           path: web/ado-extension/out/*.vsix
           if-no-files-found: error
           retention-days: 30
+
+  images:
+    name: 🚀 publish (${{ matrix.image.name }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - { name: web, file: web/Dockerfile, repo: elisradevops/vcrm-sync-web }
+          - { name: relay, file: relay/Dockerfile, repo: elisradevops/vcrm-sync-relay }
+          - { name: vsix-builder, file: web/deploy/vsix/dockerfile.vsix-builder, repo: elisradevops/vcrm-sync-vsix-builder }
+    steps:
+      # The bump commit, so each image is built from exactly the released version.
+      - name: 📚 checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - name: 🐳 set up QEMU
         uses: docker/setup-qemu-action@v3
       - name: 🐳 set up Docker Buildx
@@ -62,36 +82,19 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: 🐳 web image
+      # The build stages run natively; only the last stage is per-architecture. Layers are cached per image.
+      - name: 🐳 ${{ matrix.image.name }} image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: web/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            elisradevops/vcrm-sync-web:${{ steps.version.outputs.value }}
-            elisradevops/vcrm-sync-web:latest
-      - name: 🐳 relay image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: relay/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            elisradevops/vcrm-sync-relay:${{ steps.version.outputs.value }}
-            elisradevops/vcrm-sync-relay:latest
-      # The web build is baked in; VERSION becomes the extension's version unless the run sets another.
-      - name: 🐳 VSIX builder image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: web/deploy/vsix/dockerfile.vsix-builder
+          file: ${{ matrix.image.file }}
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            VERSION=${{ steps.version.outputs.value }}
+            VERSION=${{ needs.prepare.outputs.version }}
+            APP_COMMIT=${{ needs.prepare.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
           tags: |
-            elisradevops/vcrm-sync-vsix-builder:${{ steps.version.outputs.value }}
-            elisradevops/vcrm-sync-vsix-builder:latest
+            ${{ matrix.image.repo }}:${{ needs.prepare.outputs.version }}
+            ${{ matrix.image.repo }}:latest

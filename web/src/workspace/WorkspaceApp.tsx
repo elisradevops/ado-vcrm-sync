@@ -17,6 +17,7 @@ import { AdoHttpError, describeError } from '../probe/adoRest';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { Trail } from './Trail';
+import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
 import { buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
@@ -743,7 +744,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     kind === 'id-column-not-found' ? `There is no "${header}" column in row ${headerRow}.` : kind === 'header-ambiguous' ? `"${header}" appears twice in row ${headerRow}; it is not compared.` : `There is no "${header}" column any more.`;
 
   const setup = (
-    <main className="steps">
+    // data-saved: whether the saved setup has loaded ("loading", "none", "loaded", "error"); tests wait on it.
+    <main className="steps" data-saved={savedInfo.kind}>
       <Trail at="setup" results={!view ? 'none' : stale ? 'stale' : 'current'} onSetup={() => undefined} onResults={() => setShowSetup(false)} />
       <header className="steps-head">
         <h1>Compare a customer VCRM with TFS</h1>
@@ -826,7 +828,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               : projectIdFields.fields.length > 1 ? <>Fields in {ado.project} that can hold the Customer ID: <b>{projectIdFields.fields.map((f) => `${f.name} (${f.referenceName})`).join(', ')}</b>. Pick the one your query uses after reading it.</>
               : <><Icon name="warning" size={16} /> {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
           </p>
-          <div className="inline">
+          {/* One line: the picker shrinks rather than push the button under it, where its list would cover it. */}
+          <div className="inline qp-row">
             <div className="qp-wrap">
               <QueryPicker queries={catalog.queries} loading={catalog.loading} error={catalog.error} cut={catalog.cut} value={queryRef}
                 onChange={setQueryRef} onPick={(q) => { setQueryRef(q.path); void readQuery(q.path); }} onEnter={() => void readQuery()} />
@@ -1210,6 +1213,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           {showSetup || !view ? setup : results}
         </m.div>
       </div>
+      <AppFooter />
       {helpAt !== null && <Guide at={helpAt} screen={helpScreen} onClose={() => setHelpAt(null)} onTour={() => { setHelpAt(null); setTourOn(true); }} />}
       {tourOn && helpScreen === 'setup' && aiKnown && !aiDialog && (!aiAvailable || aiStatus.state !== 'checking') && <Tour onEnd={() => setTourOn(false)} />}
     </div>

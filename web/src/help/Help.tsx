@@ -2,6 +2,7 @@
 // screen in view; an info mark next to a term opens its topic; tooltips explain terms on hover and keyboard focus; a
 // short tour runs on the first visit in this browser and can be taken again from the guide.
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { APP_INFO, appInfoLine } from '../appInfo';
 import { TOPICS, type HelpScreen } from './topics';
 import { markTourSeen, useHelp } from './helpContext';
 import { Icon } from '../icons/Icon';
@@ -69,6 +70,7 @@ export function Guide({ at, screen, onClose, onTour }: { at: string; screen: Hel
           </details>
         ))}
         <button type="button" className="btn small" id="tour-again" onClick={onTour}>Take the tour again</button>
+        <p className="note guide-version">{appInfoLine(APP_INFO)}</p>
       </div>
     </aside>
   );

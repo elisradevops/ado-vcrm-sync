@@ -4,7 +4,9 @@
 #   docker build -f web/deploy/vsix/dockerfile.vsix-builder --build-arg VERSION=1.2.3 -t vcrm-vsix-builder .
 # Run:
 #   docker run --rm -e OPENWEBUI_URL=https://<open-webui> -v "$PWD/out:/out" vcrm-vsix-builder
-FROM node:22-slim AS build
+# The build stages run on the builder's own platform (static files; tfx-cli is plain JavaScript), so a multi-arch build
+# compiles once, natively; only the last stage is per-architecture.
+FROM --platform=$BUILDPLATFORM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
@@ -14,19 +16,26 @@ RUN npm ci --workspace shared --workspace web --include-workspace-root=false --n
 COPY shared/tsconfig.json shared/
 COPY shared/src shared/src
 COPY web/ web/
+# The commit shown in the footer (G-046); the image has no .git to read it from.
+ARG APP_COMMIT=
+ENV VITE_APP_COMMIT=${APP_COMMIT}
 # The web build includes the bundle check: nothing in it loads from outside the package (DEC-097).
 RUN npm run build -w shared && npm run build -w web
+
+# Same tfx-cli version the repo packages with (web/package.json), installed once, natively.
+FROM --platform=$BUILDPLATFORM node:22-slim AS tfx
+RUN npm install -g tfx-cli@0.16.0 --prefix /opt/tfx --no-audit --no-fund && npm cache clean --force
 
 FROM node:22-slim
 # The extension version; empty means a date-based one (YYYY.MMDD.HHMM, UTC). Release builds pass the app's version.
 ARG VERSION=
 ENV VERSION=${VERSION}
-# tfx-cli needs `file` to type the assets (as the siblings' builders install it); same tfx-cli version the repo
-# packages with (web/package.json).
+# tfx-cli needs `file` to type the assets (as the siblings' builders install it).
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates file \
-  && rm -rf /var/lib/apt/lists/* \
-  && npm install -g tfx-cli@0.16.0 --no-audit --no-fund && npm cache clean --force
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=tfx /opt/tfx /opt/tfx
+ENV PATH=/opt/tfx/bin:$PATH
 WORKDIR /opt/ado-extension
 COPY --from=build /app/web/ado-extension/dist ./dist
 COPY web/ado-extension/vss-extension.json ./vss-extension.json

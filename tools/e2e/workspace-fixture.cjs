@@ -49,21 +49,29 @@ async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai
   await p.waitForSelector('#query-ref, .choose');
   if (ai === 'later') await aiLater(p);
   if (start === 'fresh') await chooseFresh(p);
-  else await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
+  else await savedSettled(p);
   return p;
 }
 
 /** With a saved setup, choose "Start fresh" (DEC-096), so the section fills the setup itself. */
 async function chooseFresh(p) {
-  await p.waitForLoadState('networkidle'); // the saved setup has loaded (or there is none)
+  await savedSettled(p);
   if (await p.locator('#pickup-fresh').count()) await p.locator('#pickup-fresh').click();
   await p.waitForSelector('#query-ref');
 }
 
+/** The saved setup has loaded, or there is none: only then is it known whether the returning user's choice shows. */
+async function savedSettled(p) {
+  await p.waitForSelector('main.steps[data-saved]:not([data-saved="loading"])', { timeout: 15000 });
+}
+
 // The relay has AI, so the first sign-in asks to set it up (DEC-090); most sections answer "Not now".
 async function aiLater(p) {
+  // Wait until the app knows whether AI is set up (the chip leaves "checking"); the first-time dialog opens in that
+  // same update. A fixed wait was too short on the slower CI runner, and the late dialog then blocked the page.
+  await p.waitForSelector('#ai-chip:not(.checking)', { timeout: 15000 }).catch(() => undefined);
   const setup = p.locator('dialog.ai-dialog[open]');
-  if (await setup.waitFor({ timeout: 4000 }).then(() => true, () => false)) await setup.getByRole('button', { name: 'Not now' }).click();
+  if (await setup.count()) await setup.getByRole('button', { name: 'Not now' }).click();
 }
 
 const QUERY_LINK = 'http://localhost:8090/DefaultCollection/Falcon/_queries/query/b7a1f0c2-3d4e-4f56-8a9b-0c1d2e3f4a5b/';
@@ -122,8 +130,12 @@ const axe = async (p, label) => {
   ok(`R-39/R-25 axe ${label}`, v.length === 0, v.length ? v.join(' | ') : '0 violations');
 };
 
+// The browser, kept here so a failed run can photograph every page still open (CI has no screen to look at).
+let openBrowser = null;
+
 (async () => {
   const browser = await chromium.launch();
+  openBrowser = browser;
   await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
   await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH }); // work items as in the fixture
 
@@ -502,6 +514,8 @@ const axe = async (p, label) => {
   ok('Calm: with the suggestions accepted, no row is an exception for a value without a pair', (await cs.locator('[data-key] .reason', { hasText: 'Value not in the dictionary' }).count()) === 0 && (await cs.locator('[data-key]').count()) > 0);
   cs.errors = cs.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
   ok('No console or page errors (calm setup)', cs.errors.length === 0, cs.errors.join(' | '));
+  // The next session depends on this setup being saved: wait for it, or a slow machine closes the page first.
+  await cs.waitForFunction(() => document.getElementById('save-note')?.textContent.includes('Setup saved'), null, { timeout: 15000 });
   await cs.context().close();
   const back = await setUp(browser, { details: 'as-is', start: 'ask' });
   await back.locator('.choose').waitFor({ timeout: 8000 }).catch(() => undefined);
@@ -826,7 +840,7 @@ const axe = async (p, label) => {
   const otherTab = await lv.context().newPage();
   await otherTab.goto('http://localhost:5175/');
   await otherTab.waitForSelector('#query-ref, .choose');
-  await otherTab.waitForLoadState('networkidle');
+  await savedSettled(otherTab);
   ok('Another tab (or the tab closed and opened again) starts without them', (await otherTab.locator('[data-key]').count()) === 0);
   await otherTab.close();
   await lv.selectOption('#project-choice', 'Empty example');
@@ -843,7 +857,7 @@ const axe = async (p, label) => {
   ok('"Switch project" opens the other project', (await lv.inputValue('#project-choice')) === 'Empty example' && (await lv.locator('[data-key]').count()) === 0);
   await lv.selectOption('#project-choice', 'Falcon');
   await lv.waitForSelector('#query-ref, .choose');
-  await lv.waitForLoadState('networkidle');
+  await savedSettled(lv);
   ok('Back in the first project, its results were cleared as the question said', (await lv.locator('[data-key]').count()) === 0);
   await lv.context().close();
   // The returning user's choice, in both themes (axe), and Start fresh.
@@ -918,6 +932,36 @@ const axe = async (p, label) => {
     await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
   }
 
+  // The footer names the build in use (G-046): version, build and date, on every page, never over the content.
+  {
+    const version = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8')).version;
+    const line = new RegExp(`^VCRM Sync ${version.replace(/\./g, '\\.')} · build ([0-9a-f]{7}|dev)( · \\d{4}-\\d\\d-\\d\\d)?$`);
+    const signCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const sign = await signCtx.newPage();
+    await sign.goto('http://localhost:5175/');
+    await sign.getByLabel('Personal access token').waitFor();
+    ok('Footer on the sign-in page names this version and build', line.test((await sign.locator('footer[aria-label="Version"]').innerText()).trim()), await sign.locator('footer[aria-label="Version"]').innerText());
+    await signCtx.close();
+    for (const [scheme, width, host] of [['light', 1440, 'standalone'], ['dark', 1024, 'standalone'], ['light', 1024, 'ado'], ['dark', 1440, 'ado']]) {
+      const fp = await setUp(browser, { scheme, width });
+      if (host === 'ado') await fp.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      const foot = fp.locator('footer.appfoot');
+      // The query row stays on one line in any font: the button beside the picker, never under its list.
+      await fp.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+      const row = await fp.evaluate(() => { const i = document.querySelector('#query-ref').getBoundingClientRect(); const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Read the query')).getBoundingClientRect(); return { beside: b.left >= i.right - 1 && Math.abs(b.top + b.height / 2 - (i.top + i.height / 2)) < 12 }; });
+      ok(`"Read the query" stays beside the picker (${host}, ${scheme}, ${width} px)`, row.beside, JSON.stringify(row));
+      if (scheme === 'light' && width === 1440) ok('Footer on setup names this version and build', line.test((await foot.innerText()).trim()), await foot.innerText());
+      await fillSetup(fp);
+      await compare(fp);
+      await settle(fp);
+      const geo = await fp.evaluate(() => { const f = document.querySelector('footer.appfoot').getBoundingClientRect(); const s = document.querySelector('.vcrm .scroll').getBoundingClientRect(); return { below: f.top >= s.bottom - 1, onScreen: f.bottom <= innerHeight + 1, overflow: document.documentElement.scrollWidth - innerWidth }; });
+      ok(`Footer on the results sits below the content, on screen, no overflow (${host}, ${scheme}, ${width} px)`, geo.below && geo.onScreen && geo.overflow <= 0, JSON.stringify(geo));
+      await axe(fp, `results with the footer, ${host} ${scheme} ${width}`);
+      if (scheme === 'light' && width === 1440) await foot.screenshot({ path: `${OUT}/footer.png` });
+      await fp.context().close();
+    }
+  }
+
   // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),
   // in light and dark, standalone and inside ADO, on setup before and after the file and on the results.
   for (const scheme of ['light', 'dark']) for (const host of ['standalone', 'ado']) {
@@ -982,8 +1026,30 @@ const axe = async (p, label) => {
   await browser.close();
   fs.writeFileSync(`${OUT}/click-through.txt`, log.join('\n') + '\n');
   console.log(log.join('\n'));
-})().catch((e) => {
+})().catch(async (e) => {
   console.error(log.join('\n'));
   console.error('RUN FAILED:', e);
+  // What each open page showed when the run stopped: a screenshot and the setup's state, to the output folder.
+  try {
+    let n = 0;
+    for (const ctx of openBrowser?.contexts() ?? []) {
+      for (const page of ctx.pages()) {
+        n += 1;
+        await page.screenshot({ path: `${OUT}/failure-${n}.png`, fullPage: true }).catch(() => undefined);
+        const state = await page.evaluate(() => ({
+          url: location.href,
+          saved: document.querySelector('main.steps')?.getAttribute('data-saved') ?? null,
+          choose: !!document.querySelector('.choose'),
+          queryRef: document.querySelector('#query-ref')?.value ?? null,
+          readButtons: [...document.querySelectorAll('button')].filter((b) => /Read the query|Read again/.test(b.textContent)).map((b) => ({ text: b.textContent, disabled: b.disabled, shown: !!b.offsetParent })),
+          dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.className),
+          status: document.querySelector('#saved-status, #query-status, #project-fields')?.textContent ?? null,
+        })).catch((err) => ({ error: String(err) }));
+        console.error(`PAGE ${n}: ${JSON.stringify(state)}`);
+      }
+    }
+  } catch {
+    /* the report above is what matters */
+  }
   process.exit(1);
 });
