@@ -16,6 +16,7 @@ import {
   type TfsItem,
 } from '@vcrm-sync/shared';
 import type { Part } from './wordDiff';
+import type { IconName } from '../icons/iconSet';
 
 export interface ColumnInfo {
   referenceName: string;
@@ -131,6 +132,8 @@ export function rebaseDraft(applied: Dict, { draft, removed }: DictDraft): DictD
 }
 
 export type ViewStatus = 'matches' | 'differs' | 'customer' | 'tfs' | 'exception';
+/** Each status has its own shape (DEC-095), so it reads without colour: = and ≠ in a circle, the half of the side it is on, a diamond. */
+export const STATUS_ICON: Record<ViewStatus, IconName> = { matches: 'status-matches', differs: 'status-differs', customer: 'status-customer', tfs: 'status-tfs', exception: 'status-exception' };
 export type Mark = 'equal' | 'differs' | 'not-compared' | 'unpaired' | 'none';
 
 export interface FieldView {

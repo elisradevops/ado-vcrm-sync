@@ -10,12 +10,13 @@ import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
 import { FieldMark, ValuePair } from './marks';
-import { applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
 import type { UpdateItem, UpdateOutcome } from '../update/updateTfs';
 import { Info, Tip } from '../help/Help';
+import { Icon } from '../icons/Icon';
 
 /** Updating TFS from the results (DEC-084, DEC-085: from the inspector, plus "update all"). */
 export interface Updating {
@@ -58,7 +59,7 @@ export interface Pairing {
   onAddPair: (field: string, value: string, to: string) => void;
 }
 
-export function Results({ view, report, onChangeSetup, notice, pairing, savedText, updating }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string; updating?: Updating }) {
+export function Results({ view, report, onChangeSetup, notice, pairing, savedText, updating, workItemUrl }: { view: RunView; report: ReportMeta; onChangeSetup: () => void; notice?: React.ReactNode; pairing?: Pairing; savedText?: string; updating?: Updating; workItemUrl?: (id: number) => string }) {
   const { fileName, queryPath } = report;
   const [exportError, setExportError] = useState('');
   const toast = useToast();
@@ -154,17 +155,19 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
     <main className="results">
       <h1 className="sr">Comparison results</h1>
       <section className="summary" aria-label="Summary">
-        <div className="src"><span className="k">Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
-        <div className="src tfs"><span className="k">TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
-        <div className="sum-beam"><Beam counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}>{savedText}</span>}</span></div>
+        <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
+        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
+        <div className="sum-beam"><Beam counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
         <div className="sum-actions">
           <button type="button" className="btn primary" onClick={exportReport} disabled={rows.length === 0}>
+            <Icon name="arrow_download" />
             <span className="lbl-long">{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</span>
             <span className="lbl-short">Export</span>
           </button>
           {updating && (
             // The write is a deliberate step, not the default action (U7): a normal button, always visible.
             <button type="button" className="btn" disabled={!updatable.length || busy} onClick={() => setConfirm(updatable.map((r) => itemOf(r, r.writes.map((w) => w.field))))}>
+              <Icon name="arrow_sync" />
               {updatable.length ? (
                 <>
                   <span className="lbl-long">{filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`}</span>
@@ -173,15 +176,15 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
               ) : 'No Differs left to update'}
             </button>
           )}
-          <button type="button" className="btn" onClick={onChangeSetup}>Change setup</button>
+          <button type="button" className="btn" onClick={onChangeSetup}><Icon name="edit" />Change setup</button>
         </div>
       </section>
       <p className="counts-line note" id="counts-line">{countsSentence(view.rows)} <Info topic="counts" text="Why the file, query and All counts differ." /></p>
-      {exportError && <p className="callout warn" role="alert"><b>!</b> <span>{exportError}</span></p>}
+      {exportError && <p className="callout warn" role="alert"><Icon name="warning" filled size={16} /> <span>{exportError}</span></p>}
       {notice}
       {updating?.progress && (
         <div className="callout info" role="status">
-          <b aria-hidden="true">i</b>
+          <Icon name="arrow_sync" size={16} />
           <span>Updating {fmt(updating.progress.done)} of {fmt(updating.progress.total)} work items…</span>
           <span className="bar" aria-hidden="true"><span style={{ width: `${(updating.progress.done / updating.progress.total) * 100}%` }} /></span>
           <button type="button" className="btn small" onClick={updating.onCancel}>Stop after this item</button>
@@ -193,11 +196,11 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
 
       {!view.complete && (
         <p className="callout warn" role="alert">
-          <b>!</b>
+          <Icon name="warning" filled size={16} />
           <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.</span>
         </p>
       )}
-      {view.runNotes.map((n, i) => <p key={i} className="callout info"><b aria-hidden="true">i</b> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
+      {view.runNotes.map((n, i) => <p key={i} className="callout info"><Icon name="info" size={16} /> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
 
       <div className="filters">
         <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>
@@ -205,7 +208,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
             const button = (
               <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); }}>
                 {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
-                <span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
+                {f !== 'all' && <Icon name={STATUS_ICON[f]} size={16} filled={filter === f} />}<span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
               </button>
             );
             return f === 'all' ? button : <Tip key={f} text={STATUS_TIP[f]}>{button}</Tip>;
@@ -213,7 +216,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
         </div>
         <Info topic="status" text="What each status means." />
         <label className="field-filter" htmlFor="field-filter">
-          <span>Changed field</span>
+          <Icon name="filter" size={16} /><span>Changed field</span>
           <select id="field-filter" value={fieldFilter} onChange={(e) => setFieldFilter(e.target.value)}>
             <option value="">Any changed field</option>
             {fieldOptions.map((o) => <option key={o.field} value={o.field}>{o.label} ({fmt(o.count)})</option>)}
@@ -221,7 +224,7 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
         </label>
         <Info topic="field" text="Only the rows where this field differs." />
         <label className="search" htmlFor="q">
-          <span className="sr">Search</span>
+          <Icon name="search" size={16} /><span className="sr">Search</span>
           <input id="q" type="search" placeholder="Search ID or title" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
@@ -234,7 +237,8 @@ export function Results({ view, report, onChangeSetup, notice, pairing, savedTex
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
         <aside ref={inspRef} className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && grid.current?.moveTo(selectedIndex)}>
           {selected ? (
-            <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]}
+            <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]} workItemUrl={workItemUrl}
+              onClose={() => { const key = selected.key; setSelectedKey(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()); }}
               update={canUpdate(selected) ? { picked: pickedOf(selected), busy, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
           ) : <p className="note">Select a requirement to see its fields side by side.</p>}
         </aside>
@@ -305,9 +309,9 @@ const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, outcomes, selectedKe
         <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD }} onKeyDown={onGridKey} onClick={onGridClick}>
           <div className="hrow" role="row" aria-rowindex={1}>
             <div role="columnheader" className="c id">Customer ID</div>
-            <div role="columnheader" className="c ctitle">Requirement</div>
+            <div role="columnheader" className="c ctitle"><Icon name="side-customer" size={16} />Requirement</div>
             <div role="columnheader" className="c seam">Comparison</div>
-            <div role="columnheader" className="c tfs">In TFS</div>
+            <div role="columnheader" className="c tfs"><Icon name="side-tfs" size={16} />In TFS</div>
           </div>
           {virtualizer.getVirtualItems().map((v) => {
             const r = rows[v.index];
@@ -357,7 +361,7 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
   return (
     <ul className="beam-legend" aria-label="Rows by status">
       {BEAM_ORDER.filter((s) => counts[s] > 0).map((s) => (
-        <li key={s}><i className={`k-${s}`} aria-hidden="true" />{STATUS_LABEL[s]} <b>{fmt(counts[s])}</b></li>
+        <li key={s}><span className={`st ${s}`}><Icon name={STATUS_ICON[s]} size={16} /></span>{STATUS_LABEL[s]} <b>{fmt(counts[s])}</b></li>
       ))}
     </ul>
   );
@@ -366,7 +370,7 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
 function StatusPill({ status }: { status: ViewStatus }) {
   return (
     <span className={`pill ${status}`} title={STATUS_TIP[status]}>
-      {STATUS_LABEL[status]}
+      <Icon name={STATUS_ICON[status]} size={16} />{STATUS_LABEL[status]}
     </span>
   );
 }
@@ -386,7 +390,7 @@ function Changes({ row }: { row: ViewRow }) {
   return (
     <span className="chips" title={all.join(', ')}>
       {titleDiffers(row) && <span className="chip differs">Title</span>}
-      {changed.map((f) => <span key={f.field} className={`chip ${f.mark}`} title={f.label}>{f.mark === 'unpaired' ? '! ' : ''}{f.label}</span>)}
+      {changed.map((f) => <span key={f.field} className={`chip ${f.mark}`} title={f.label}>{f.mark === 'unpaired' && <Icon name="status-exception" size={16} />}{f.label}</span>)}
     </span>
   );
 }
@@ -433,12 +437,13 @@ function PairValue({ field, value, pairing }: { field: string; value: string; pa
 }
 
 function OutcomeLine({ row, outcome }: { row: ViewRow; outcome: UpdateOutcome }) {
-  if (outcome.kind === 'updated') return <p className="callout info"><b aria-hidden="true">✓</b> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
-  if (outcome.kind === 'changed') return <p className="callout warn"><b aria-hidden="true">!</b> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
-  return <p className="callout warn"><b aria-hidden="true">!</b> <span>Not updated: {outcome.reason}</span></p>;
+  if (outcome.kind === 'updated') return <p className="callout info"><Icon name="checkmark_circle" filled size={16} /> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
+  if (outcome.kind === 'changed') return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
+  return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: {outcome.reason}</span></p>;
 }
 
-function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; update?: { picked: string[]; busy: boolean; onToggle: (field: string) => void; onUpdate: () => void } }) {
+function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; onToggle: (field: string) => void; onUpdate: () => void } }) {
+  const toast = useToast();
   const [quick] = useState(quickSuccession); // opened again right away (arrow keys): no entrance, so moving stays crisp
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
@@ -460,13 +465,31 @@ function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: 
     // The whole panel cross-fades on a new selection; moving fast with the arrow keys shows it at once.
     <div className={quick ? 'insp-body quick' : 'insp-body'}>
       <div className={`insp-head ${row.status}`}>
-        <StatusPill status={row.status} />
+        <div className="insp-top">
+          <StatusPill status={row.status} />
+          {/* Small repeated controls, icon only (DEC-095): each named, with the same words as its tooltip. */}
+          <span className="insp-tools">
+            {row.customerId && (
+              <Tip text="Copy the Customer ID">
+                <button type="button" className="icon-btn" aria-label="Copy the Customer ID" onClick={() => navigator.clipboard?.writeText(row.customerId).then(() => toast(`Copied ${row.customerId}`), () => toast('The Customer ID could not be copied'))}><Icon name="copy" /></button>
+              </Tip>
+            )}
+            {row.workItem !== undefined && workItemUrl && (
+              <Tip text={`Open work item ${row.workItem} in TFS`}>
+                <a className="icon-btn" href={workItemUrl(row.workItem)} target="_blank" rel="noopener noreferrer" aria-label={`Open work item ${row.workItem} in TFS`}><Icon name="open" /></a>
+              </Tip>
+            )}
+            <Tip text="Close the details">
+              <button type="button" className="icon-btn" aria-label="Close the details" onClick={onClose}><Icon name="dismiss" /></button>
+            </Tip>
+          </span>
+        </div>
         <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.customerTitle ?? row.tfsTitle}</span></h2>
         <div className="meta">
           <span><bdi className="mono">{row.customerId}</bdi></span>
           {row.row !== undefined && <span>Row {row.row} in the customer file{row.hidden ? ', hidden in Excel' : ''}</span>}
           {row.workItem !== undefined && <span>Work item <span className="mono">{row.workItem}</span></span>}
-          {row.rev !== undefined && <span title="The latest revision, read when you compared">{revisionText(row)}</span>}
+          {row.rev !== undefined && <span className="with-ic" title="The latest revision, read when you compared"><Icon name="history" size={16} />{revisionText(row)}</span>}
         </div>
       </div>
       {outcome && <OutcomeLine row={row} outcome={outcome} />}
@@ -481,14 +504,15 @@ function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: 
             </label>
           ))}
           <button type="button" className="btn primary" disabled={!update.picked.length || update.busy} onClick={update.onUpdate}>
+            <Icon name="arrow_sync" />
             Update {update.picked.length} field{update.picked.length === 1 ? '' : 's'} in TFS…
           </button>
         </section>
       )}
-      {row.provisional && <p className="callout warn"><b>!</b> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
+      {row.provisional && <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
       {row.exceptions.map((e, i) => (
         <div key={i} className="exc-block">
-          <p className="callout warn"><b>!</b> <span>{e.detail}</span></p>
+          <p className="callout warn"><Icon name="warning" filled size={16} /> <span>{e.detail}</span></p>
           {pairing && e.kind === 'value-not-in-dictionary' && e.field && (e.values ?? []).map((v) => <PairValue key={v} field={e.field!} value={v} pairing={pairing} />)}
         </div>
       ))}
@@ -505,7 +529,7 @@ function Inspector({ row, pairing, outcome, update }: { row: ViewRow; pairing?: 
         </section>
       ) : (
         <>
-          <div className="cols-head" aria-hidden="true"><span>Customer</span><span>TFS</span></div>
+          <div className="cols-head" aria-hidden="true"><span><Icon name="side-customer" size={16} />Customer</span><span><Icon name="side-tfs" size={16} />TFS</span></div>
           {titleDiffers(row) && (
             <section className="fieldcmp" aria-label="Title">
               <h3><FieldMark mark="differs" label="Title" />Title</h3>
@@ -549,7 +573,7 @@ function ConfirmUpdate({ items, rows, fileName, onCancel, onConfirm }: { items: 
       <p className="note">A work item changed in TFS after you compared is not updated; it is listed, and nothing is written to it.</p>
       <div className="confirm-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn primary" autoFocus onClick={onConfirm}>Update {fmt(items.length)} {many}</button>
+        <button type="button" className="btn primary" autoFocus onClick={onConfirm}><Icon name="arrow_sync" />Update {fmt(items.length)} {many}</button>
       </div>
     </dialog>
   );
@@ -570,7 +594,7 @@ function Outcomes({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void })
   };
   return (
     <section className={`callout ${refused.length ? 'warn' : 'info'} outcomes`} role="status" aria-label="Update results" id="update-results">
-      <b aria-hidden="true">{refused.length ? '!' : '✓'}</b>
+      <Icon name={refused.length ? 'warning' : 'checkmark_circle'} filled size={16} />
       <div>
         <p>
           <b>{plural(updated.length, 'work item')} updated</b>

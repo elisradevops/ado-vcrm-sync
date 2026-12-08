@@ -3,7 +3,7 @@
 // Built from the same view the screen shows; exported only on an explicit
 // user action (PF-05). Status labels as on screen (DEC-056).
 import type { ExceptionKind, RunException } from '@vcrm-sync/shared';
-import { countBy, formatDateTime, plain, STATUS_LABEL, type RunView, type ViewRow } from '../workspace/model';
+import { countBy, formatDateTime, plain, STATUS_LABEL, type RunView, type ViewRow, type ViewStatus } from '../workspace/model';
 import { wordDiff, type Part } from '../workspace/wordDiff';
 import type { Cell, Run, Sheet } from './xlsx';
 
@@ -48,12 +48,18 @@ export function reportFileName(fileName: string, at: Date): string {
   return `vcrm-comparison-${base}-${stamp(at).slice(0, 10)}.xlsx`;
 }
 
-const statusCell = (row: ViewRow): Cell => {
-  const s = row.status;
-  const glyph = s === 'differs' ? '≠ ' : s === 'exception' ? '! ' : s === 'matches' ? '= ' : '';
-  const color = s === 'differs' ? RED : s === 'exception' ? AMBER : s === 'matches' ? undefined : s === 'customer' ? GREY : BLUE;
-  return { runs: [{ text: `${glyph}${STATUS_LABEL[s]}`, color, bold: s !== 'matches' }] };
-};
+/**
+ * Each status starts with a text symbol in its colour (DEC-095), the report's form of the status shapes on screen:
+ * = and ≠ as in the circles, the half of the side the requirement is on, and ! for the exception diamond.
+ */
+export const STATUS_SYMBOL: Record<ViewStatus, string> = { matches: '=', differs: '≠', customer: '◐', tfs: '◑', exception: '!' };
+const STATUS_COLOR: Record<ViewStatus, string> = { matches: GREEN, differs: RED, customer: GREY, tfs: BLUE, exception: AMBER };
+
+/** The symbol, then the label; Matches keeps a plain label so the statuses that need a look stand out. */
+const statusText = (s: ViewStatus): Cell => ({
+  runs: [{ text: `${STATUS_SYMBOL[s]} `, color: STATUS_COLOR[s], bold: true }, s === 'matches' ? { text: STATUS_LABEL[s] } : { text: STATUS_LABEL[s], color: STATUS_COLOR[s], bold: true }],
+});
+const statusCell = (row: ViewRow): Cell => statusText(row.status);
 
 /** Customer value with removed words in red, struck through; TFS value with added words in green, underlined. */
 export function diffCells(customer: string, tfs: string, parts?: { left: Part[]; right: Part[] }): [Cell, Cell] {
@@ -111,11 +117,11 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
     ],
     [],
     [{ text: 'Status', style: 'label' }, { text: 'Requirements', style: 'label' }],
-    ['Matches', c.matches],
-    [{ runs: [{ text: '≠ Differs', color: RED, bold: true }] }, c.differs],
-    [{ runs: [{ text: 'Customer only', color: GREY, bold: true }] }, c.customer],
-    [{ runs: [{ text: 'TFS only', color: BLUE, bold: true }] }, c.tfs],
-    [{ runs: [{ text: '! Exception', color: AMBER, bold: true }] }, c.exception],
+    [statusText('matches'), c.matches],
+    [statusText('differs'), c.differs],
+    [statusText('customer'), c.customer],
+    [statusText('tfs'), c.tfs],
+    [statusText('exception'), c.exception],
     [{ text: 'Total', style: 'label' }, c.all],
     [],
     [{ text: 'Customer rows', style: 'label' }, view.customerRows],

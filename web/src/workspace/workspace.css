@@ -138,14 +138,14 @@ html, body, #root { height: 100%; margin: 0; }
 /* Results: one summary bar (sources and the beam), notices, filters */
 .vcrm .results { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px var(--gap); }
 .vcrm .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 10px 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); }
-.vcrm .src { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 280px; }
+.vcrm .src { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 250px; }
 .vcrm .src .k { font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
 .vcrm .src .v { font: 800 24px/1.1 var(--ui); font-variant-numeric: tabular-nums; }
 .vcrm .src.tfs .k, .vcrm .src.tfs .v { color: var(--accent-ink); }
 .vcrm .src .s { font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vcrm .sum-beam { flex: 1 1 140px; display: grid; gap: 4px; }
+.vcrm .sum-beam { flex: 1 1 260px; display: grid; gap: 4px; }
 .vcrm .sum-beam .s { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vcrm .sum-actions { display: flex; gap: 8px; }
+.vcrm .sum-actions { display: flex; gap: 8px; margin-left: auto; }
 /* The summary bar (owner's pick, 2026-12-07): thin rounded segments with gaps, matches in a calm green, the two sides at the ends. */
 .vcrm .beam { display: flex; gap: 3px; height: 8px; }
 .vcrm .beam span { border-radius: 4px; }
@@ -334,7 +334,7 @@ html, body, #root { height: 100%; margin: 0; }
   .vcrm .sum-beam { flex-basis: 100px; }
   .vcrm .lbl-long { display: none; }
   .vcrm .lbl-short { display: inline; }
-  .vcrm .field-filter > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vcrm .field-filter > span:not(.ic) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vcrm .field-filter select { width: 160px; }
   .vcrm .seg button { padding: 5px 9px; }
   .vcrm .search input { width: 150px; }
@@ -357,7 +357,7 @@ html, body, #root { height: 100%; margin: 0; }
 /* The calmer setup (DEC-091, mockup M08): summaries with Change, one-line readings, only open questions asked. */
 .vcrm .step-list.two-up { grid-template-columns: 1fr 1fr; align-items: start; }
 /* The query field and its Read button stay on one line, also in the half-width card; the list opens below both. */
-.vcrm .qp-wrap { flex: 1 1 220px; min-width: 0; }
+.vcrm .qp-wrap { flex: 1 1 200px; min-width: 0; }
 @media (max-width: 1100px) { .vcrm .step-list.two-up { grid-template-columns: 1fr; } }
 .vcrm .step-summary { padding-top: 12px; padding-bottom: 12px; }
 .vcrm .step-summary .step-body { gap: 6px; }
@@ -372,7 +372,7 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .suggest p { margin: 0; }
 .vcrm .suggest-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
 .vcrm .suggest-groups .gfield { display: inline-block; min-width: 150px; color: var(--ink-2); font-weight: 700; }
-.vcrm #read-sentence { margin: 0; }
+.vcrm #read-sentence { margin-top: 0; margin-bottom: 0; }
 .vcrm .pickup { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r); background: var(--select); border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--rule)); }
 .vcrm .pickup h2 { margin: 0 0 2px; font-size: 16px; font-weight: 800; }
 .vcrm .pickup p { margin: 0; }
@@ -573,6 +573,75 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .filters > .tip-wrap { align-self: center; }
 /* Status filters start at the page edge: anchor their tips to the left of the button, not centred past the edge. */
 .vcrm .seg .tip { left: 0; transform: none; }
+
+/* Icons (DEC-095): Fluent UI System Icons and our own, outline by default, filled for active or done. Each icon takes
+   the colour of its text, so it follows the theme and the ADO host. */
+.vcrm .ic { display: inline-flex; flex: none; line-height: 0; }
+.vcrm .ic svg { display: block; }
+.vcrm .btn:has(> .ic), .vcrm .seg button:has(> .ic) { display: inline-flex; align-items: center; gap: 6px; }
+.vcrm .btn:has(> .ic) .fx-spin { margin-right: 0; }
+/* A note with its icon hanging to the left of the text, so long lines wrap under the text, not under the icon. */
+.vcrm .hang { display: flex; align-items: flex-start; gap: 8px; }
+.vcrm .hang > .ic { margin-top: 2px; }
+.vcrm .accent-ic { color: var(--accent-ink); }
+/* Step marks: Fluent's filled checkmark and warning when a step is done or needs a look; the number before. */
+.vcrm .step.done .step-mark, .vcrm .step.attention .step-mark { background: none; box-shadow: none; }
+.vcrm .step.done .step-mark { color: var(--brand); }
+.vcrm .step.attention .step-mark { color: var(--warn); }
+.vcrm .step-title .step-icon { color: var(--ink-2); }
+/* The body lines up with the title's text, past the step icon. */
+.vcrm .step-body > :not(.step-head):not(.step-title) { margin-left: 28px; }
+.vcrm .file-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--add-bg); color: var(--add-ink); font-size: 11.5px; font-weight: 800; letter-spacing: .02em; vertical-align: 1px; }
+.vcrm .drop.drop-empty { grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; padding: 18px; }
+.vcrm .drop .drop-ic { grid-row: span 2; color: var(--accent-ink); }
+.vcrm .col-check li.key { display: inline-flex; align-items: center; gap: 4px; }
+.vcrm .ai-stages li.done > .ic { color: var(--add-ink); align-self: center; }
+.vcrm .src-tag.ai { display: inline-flex; align-items: center; gap: 4px; }
+.vcrm .pairs .th-ic { display: inline-flex; margin-right: 6px; vertical-align: -3px; color: var(--ink-2); }
+.vcrm .pairs .arrow .ic { color: var(--ink-2); }
+.vcrm .callout > .ic:first-child { align-self: flex-start; margin-top: 1px; }
+.vcrm .callout.warn > .ic:first-child { color: var(--warn); }
+.vcrm .callout.info > .ic:first-child { color: var(--accent-ink); }
+.vcrm p > .ic, .vcrm li > .ic, .vcrm span > .ic { vertical-align: -3px; }
+
+/* Results (DEC-095 level C): side marks on the summary, table and details; the five status shapes in the legend, filters,
+   pills and field marks, each in its status colour (DEC-092), so a status reads without colour too. */
+.vcrm .src .k { display: inline-flex; align-items: center; gap: 5px; align-self: center; }
+.vcrm .sum-beam #save-note .ic { display: inline-flex; margin-right: 5px; vertical-align: -3px; }
+.vcrm .beam-legend .st { display: inline-flex; }
+.vcrm .st.matches, .vcrm .fm.equal { color: var(--add-ink); }
+.vcrm .st.differs { color: var(--neg-ink); }
+.vcrm .st.customer { color: var(--cust-accent); }
+.vcrm .st.tfs { color: var(--tfs-accent); }
+.vcrm .st.exception { color: var(--warn); }
+.vcrm .seg button > .ic { position: relative; z-index: 1; }
+.vcrm .seg .differs > .ic { color: var(--neg-ink); }
+.vcrm .seg .customer > .ic { color: var(--cust-accent); }
+.vcrm .seg .tfs > .ic { color: var(--tfs-accent); }
+.vcrm .seg .matches > .ic { color: var(--add-ink); }
+.vcrm .seg .exception > .ic { color: var(--warn); }
+.vcrm .field-filter > .ic { color: var(--ink-2); }
+.vcrm .search:has(> .ic) { position: relative; }
+.vcrm .search > .ic { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
+.vcrm .search:has(> .ic) input { padding-left: 34px; }
+.vcrm .hrow .c > .ic { display: inline-flex; margin-right: 6px; vertical-align: -3px; }
+.vcrm .pill > .ic { margin-left: -3px; }
+.vcrm .chip.unpaired > .ic { display: inline-flex; margin-right: 3px; vertical-align: -3px; } /* inline, so the chips still end in an ellipsis */
+.vcrm .fm { display: inline-flex; align-items: center; justify-content: center; vertical-align: -3px; margin-right: 6px; }
+.vcrm .fm.differs { background: none; color: var(--neg-ink); }
+.vcrm .cols-head > span { display: inline-flex; align-items: center; gap: 5px; }
+.vcrm .meta .with-ic { display: inline-flex; align-items: center; gap: 4px; }
+.vcrm .insp-top { display: flex; align-items: center; gap: 8px; justify-self: stretch; }
+.vcrm .insp-tools { display: inline-flex; gap: 2px; margin-left: auto; }
+/* Icon-only controls (DEC-095): only small, repeated ones; each has a name and a tooltip with the same words. */
+.vcrm .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink-2); }
+.vcrm .icon-btn:hover { background: var(--surface-2); border-color: var(--rule); color: var(--ink); }
+.vcrm .insp-tools .tip { left: auto; right: 0; transform: none; }
+
+/* Header, help and pickers (DEC-095). The info mark is Fluent's info glyph, no hand-drawn ring. */
+.vcrm .info-mark { width: 24px; height: 24px; border: 0; }
+.vcrm .qp-toggle { display: grid; place-items: center; }
+.vcrm .ai-chip > .ic { flex: none; }
 
 /* Inside ADO (DEC-094): ADO's blue for actions, focus, selection and the TFS side, ADO's font, flat panels. Text blue is
    ADO's darker #005a9e so it stays AA on white and on the pale blue. The Elbit colours stay on the mark. */

@@ -5,6 +5,7 @@
 // pair comes first. Saving writes the project's setup at once (DEC-081), with
 // its version check. The draft lives in the workspace, so closing keeps it.
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../icons/Icon';
 import { countDictChanges, finalizeDictionary, pairForm, type Dict, type DictDraft } from './model';
 
 export interface DictField {
@@ -91,7 +92,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
       </header>
       <div className="dict">
         <div className="dict-tools">
-          <label className="search" htmlFor="dict-q"><span className="sr">Search the dictionary</span><input id="dict-q" type="search" placeholder="Search codes or TFS values" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          <label className="search" htmlFor="dict-q"><Icon name="search" size={16} /><span className="sr">Search the dictionary</span><input id="dict-q" type="search" placeholder="Search codes or TFS values" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           <span className="muted">{plural(pairCount(finalizeDictionary(draft, removed)), 'pair')} · {storeOff ? 'for this session' : `applies to every comparison in ${project}`}</span>
         </div>
         {!fields.length && <p className="note" role="status">No pairs yet. Codes your file uses that are not TFS values appear here once columns are paired; you can also add a pair below a field.</p>}
@@ -115,7 +116,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                     return (
                       <tr key={code} className={!to ? 'unpaired' : gone ? 'dict-gone' : undefined}>
                         <td className="value-code"><b className="mono">{code}</b></td>
-                        <td className="arrow" aria-hidden="true">→</td>
+                        <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
                         <td>
                           {f.allowed.length ? (
                             <select aria-label={`TFS value for ${code} in ${f.label}`} value={to ?? ''} disabled={gone} onChange={(e) => setPair(f.field, code, e.target.value)}>
@@ -172,7 +173,7 @@ function AddPair({ field, pairs, onAdd }: { field: DictField; pairs: Record<stri
     <div className="dict-add">
       <label htmlFor={`add-code-${id}`} className="sr">New customer code for {field.label}</label>
       <input id={`add-code-${id}`} placeholder="Customer code" value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} onKeyDown={(e) => e.key === 'Enter' && add()} />
-      <span className="arrow" aria-hidden="true">→</span>
+      <span className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></span>
       <label htmlFor={`add-to-${id}`} className="sr">TFS value for the new code in {field.label}</label>
       <select id={`add-to-${id}`} value={to} onChange={(e) => { setTo(e.target.value); setError(''); }}>
         <option value="">TFS value</option>

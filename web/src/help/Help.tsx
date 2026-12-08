@@ -4,12 +4,13 @@
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { TOPICS, type HelpScreen } from './topics';
 import { markTourSeen, useHelp } from './helpContext';
+import { Icon } from '../icons/Icon';
 
 export function HelpButton({ onBar }: { onBar?: boolean }) {
   const help = useHelp();
   return (
     <button type="button" id="help-button" className={`btn small help-btn${onBar ? ' on-bar' : ''}`} aria-expanded={help.isOpen} aria-controls="guide" onClick={() => help.open(help.isOpen ? null : '')}>
-      Help
+      <Icon name="question_circle" size={16} filled={help.isOpen} />Help
     </button>
   );
 }
@@ -34,7 +35,7 @@ export function Info({ topic, text }: { topic: string; text: string }) {
   const help = useHelp();
   return (
     <Tip text={text}>
-      <button type="button" className="info-mark" aria-label={`Help: ${topicTitle(topic)}`} onClick={() => help.open(topic)}>i</button>
+      <button type="button" className="info-mark" aria-label={`Help: ${topicTitle(topic)}`} onClick={() => help.open(topic)}><Icon name="info" /></button>
     </Tip>
   );
 }

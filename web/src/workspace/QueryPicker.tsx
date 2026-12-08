@@ -6,6 +6,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { m } from 'motion/react';
 import { EASE, T } from '../fx/motion';
 import { Spinner } from '../fx/busy';
+import { Icon } from '../icons/Icon';
 import { useShownBusy } from '../fx/useShownBusy';
 import { filterQueries, QUERY_TYPE_LABEL, type QueryEntry } from './projectCatalog';
 
@@ -79,7 +80,7 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
           onKeyDown={onKey}
         />
         <button type="button" className="qp-toggle" tabIndex={-1} aria-label={open ? 'Hide the queries' : 'Show the queries'} onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen((o) => !o); input.current?.focus(); }}>
-          <span aria-hidden="true">▾</span>
+          <Icon name="chevron_down" size={16} />
         </button>
         {open && (
           <ul className="qp-list" role="listbox" id="query-list" aria-label="Saved queries">

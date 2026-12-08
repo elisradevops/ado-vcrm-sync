@@ -9,6 +9,7 @@ import { studySentRows, type SheetGrid, type StudyField } from '@vcrm-sync/share
 import { runStudy, type StudyResult } from './aiStudy';
 import type { AiSettings } from './aiSettings';
 import { Spinner } from '../fx/busy';
+import { Icon } from '../icons/Icon';
 
 export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onSetUp }: {
   relayUrl: string;
@@ -90,7 +91,7 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet,
       {busy !== null ? (
         <div className="ai-busy" role="status">
           <ol className="ai-stages">
-            <li className="done"><span aria-hidden="true">✓</span> Read the sheet: {grid.rows.length} rows</li>
+            <li className="done"><Icon name="checkmark_circle" filled size={16} /> Read the sheet: {grid.rows.length} rows</li>
             <li className="now"><Spinner size={12} /><span>Sent rows {sent.first} to {sent.last} to <b>{settings.model}</b>; waiting for its answer · {elapsed} s</span></li>
             <li><span aria-hidden="true">○</span> Check the answer against all {grid.rows.length} rows</li>
           </ol>
@@ -102,9 +103,9 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet,
       ) : result ? (
         <div className="ai-result" role="status" id="ai-result">
           {result.headerRow !== undefined ? (
-            <p>
+            <p className="hang"><Icon name="ai-read" className="accent-ic" /><span>
               {undo.current ? 'AI read the layout' : 'Undone: AI had suggested'} with <b>{result.model}</b> in {result.seconds < 1 ? 'under 1 s' : `${result.seconds} s`}, checked against all {grid.rows.length} rows: header row {result.headerRow}
-              {result.idColumn ? `, Customer ID in "${result.idColumn}"` : ''}, {pairs} column pair{pairs === 1 ? '' : 's'}. {undo.current ? 'Check them below before you compare.' : ''}
+              {result.idColumn ? `, Customer ID in "${result.idColumn}"` : ''}, {pairs} column pair{pairs === 1 ? '' : 's'}. {undo.current ? 'Check them below before you compare.' : ''}</span>
             </p>
           ) : (
             <p className="warn-text">AI's reading did not hold against the whole sheet, so nothing was changed. Pair the columns below yourself.</p>
@@ -126,14 +127,14 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet,
             </>
           )}
           <div className="inline">
-            {undo.current && <button type="button" className="btn small" onClick={() => { undo.current?.(); undo.current = null; setResult({ ...result }); }}>Undo</button>}
-            <button type="button" className="btn small" onClick={() => void read()}>Read the layout again</button>
+            {undo.current && <button type="button" className="btn small" onClick={() => { undo.current?.(); undo.current = null; setResult({ ...result }); }}><Icon name="arrow_undo" size={16} />Undo</button>}
+            <button type="button" className="btn small" onClick={() => void read()}><Icon name="arrow_clockwise" size={16} />Read the layout again</button>
           </div>
         </div>
       ) : (
         <p className="ai-line">
           {error ? <span className="warn-text">{error} </span> : 'AI can read this layout for you. '}
-          <button type="button" className="btn small" onClick={() => void read()}>{error ? 'Try again' : 'Read the layout with AI'}</button>
+          <button type="button" className="btn small" onClick={() => void read()}><Icon name={error ? 'arrow_clockwise' : 'ai-read'} size={16} />{error ? 'Try again' : 'Read the layout with AI'}</button>
         </p>
       )}
     </section>

@@ -76,6 +76,28 @@ const DOCS = 'http://localhost:8090/DefaultCollection/_apis/ExtensionManagement/
 const STUB_AUTH = { Authorization: `Basic ${Buffer.from(':stub-pat').toString('base64')}`, 'Content-Type': 'application/json' };
 const SETUP_DOC = `${DOCS}/setup-proj-1`;
 
+// Every visible icon against the colour behind it: WCAG 1.4.11 non-text contrast, 3:1 (DEC-095). Walks up to the first
+// opaque background and blends translucent layers on the way; icons in disabled controls are exempt.
+const ICON_CONTRAST = () => {
+  const rgb = (s) => { const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+  const lum = ({ r, g, b }) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const blend = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const bgOf = (el) => { const layers = []; for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.a > 0) { layers.push(c); if (c.a >= 1) break; } } let base = { r: 255, g: 255, b: 255, a: 1 }; if (layers.length && layers[layers.length - 1].a >= 1) base = layers.pop(); for (let i = layers.length - 1; i >= 0; i--) base = blend(layers[i], base); return base; };
+  const bad = [];
+  let n = 0;
+  for (const ic of document.querySelectorAll('.vcrm .ic')) {
+    const r = ic.getBoundingClientRect();
+    if (!r.width || getComputedStyle(ic).visibility === 'hidden' || ic.closest('[aria-hidden="true"].tip')) continue;
+    if (ic.closest('button:disabled')) continue;
+    n++;
+    const fg = rgb(getComputedStyle(ic).color); const bg = bgOf(ic);
+    const L1 = lum(blend(fg, bg)); const L2 = lum(bg);
+    const cr = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    if (cr < 3) bad.push(`${ic.parentElement?.className || ic.parentElement?.tagName} ${cr.toFixed(2)}`);
+  }
+  return { n, bad };
+};
+
 // Entrances fade in: axe measures contrast on the settled page, not mid-fade (endless loaders excepted).
 const settle = async (p) => {
   await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), null, { timeout: 5000 }).catch(() => undefined);
@@ -155,7 +177,7 @@ const axe = async (p, label) => {
   const wb = XLSX.read(fs.readFileSync(file));
   const sum = XLSX.utils.sheet_to_json(wb.Sheets.Summary, { header: 1 });
   const cnt = (l) => sum.find((r) => r[0] === l)?.[1];
-  ok('Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions' && cnt('≠ Differs') === 5 && cnt('Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
+  ok('Export to Excel downloads the report with the four sheets and the screen counts (OUT-2, DEC-039)', /^vcrm-comparison-falcon-rev-c-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()) && wb.SheetNames.join('|') === 'Summary|Differences|One side only|Exceptions' && cnt('≠ Differs') === 5 && cnt('= Matches') === 16 && cnt('Total') === 31, `${dl.suggestedFilename()}: ${wb.SheetNames.join(', ')}`);
   await axe(p, 'ledger light');
   await p.fill('#q', 'FAL-2.3');
   await p.locator('[data-key="FAL-2.3"]').click();
@@ -302,7 +324,7 @@ const axe = async (p, label) => {
   await sp.keyboard.type('falcon');
   await sp.keyboard.press('Enter');
   await sp.waitForSelector('#query-status');
-  ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.locator('#query-status').textContent()).includes('VCRM Falcon') && (await sp.locator('.col-check li.key').textContent()).startsWith('✓ Customer ID'));
+  ok('Choosing a query reads it at once and marks the Customer ID among its columns', (await sp.locator('#query-status').textContent()).includes('VCRM Falcon') && (await sp.locator('.col-check li.key').textContent()).startsWith('Customer ID') && (await sp.locator('.col-check li.key .ic svg').count()) === 1);
   // DEC-086: the sign-in is remembered (encrypted, 30 days), with the last project per organization.
   await sp.reload();
   await sp.waitForSelector('#query-ref');
@@ -655,6 +677,67 @@ const axe = async (p, label) => {
   const st = await n.evaluate(() => { const i = document.getElementById('insp').getBoundingClientRect(); const v = document.getElementById('view').getBoundingClientRect(); return { inspBelow: i.top >= v.bottom - 1, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
   ok('Below 1,024 px: inspector stacks, no page overflow', st.inspBelow && st.overflow <= 0, JSON.stringify(st));
   await n.context().close();
+
+  // Icons (DEC-095, level C): every icon is decorative or named and stands out 3:1 from what is behind it (WCAG 1.4.11),
+  // in light and dark, standalone and inside ADO, on setup before and after the file and on the results.
+  for (const scheme of ['light', 'dark']) for (const host of ['standalone', 'ado']) {
+    const ic = await setUp(browser, { scheme });
+    const checkIcons = async (screen) => {
+      if (host === 'ado') { await ic.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado'))); await settle(ic); }
+      const c = await ic.evaluate(ICON_CONTRAST);
+      ok(`Icons stand out 3:1 (${screen}, ${host}, ${scheme}, ${c.n} icons)`, c.n > 0 && c.bad.length === 0, c.bad.slice(0, 4).join(' | '));
+      const unnamed = await ic.evaluate(() => [...document.querySelectorAll('.ic svg')].filter((s) => s.getAttribute('aria-hidden') !== 'true' && !s.getAttribute('aria-label')).length);
+      ok(`Every icon is decorative or named (${screen}, ${host}, ${scheme})`, unnamed === 0, `${unnamed} unnamed`);
+    };
+    await checkIcons('setup, empty');
+    await fillSetup(ic);
+    await checkIcons('setup, filled');
+    if (scheme === 'light' && host === 'standalone') await ic.screenshot({ path: `${OUT}/icons-setup-filled.png`, fullPage: true });
+    await compare(ic);
+    await ic.locator('[data-key="FAL-2.1"]').click();
+    await ic.waitForTimeout(300);
+    await checkIcons('results with details');
+    await ic.screenshot({ path: `${OUT}/icons-results-${host}-${scheme}.png` });
+    if (host === 'ado') await axe(ic, `results with icons inside ADO (approximation) ${scheme}`);
+    ic.errors = ic.errors.filter((e) => !e.includes('404'));
+    ok(`No console or page errors (icons, ${host}, ${scheme})`, ic.errors.length === 0, ic.errors.slice(0, 3).join(' | '));
+    await ic.context().close();
+  }
+  {
+    const ic = await setUp(browser);
+    await ic.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const marks = await ic.evaluate(() => [...document.querySelectorAll('.step-mark')].map((m) => (m.querySelector('svg') ? 'icon' : m.textContent)));
+    ok('A step not started shows its number', marks.join(',') === '1,2', marks.join(','));
+    ok('AI is shown reading the sheet, no sparkles (R-04)', (await ic.locator('#ai-chip .ic svg').count()) === 1);
+    ok('Each step has its own icon', (await ic.locator('.step-title .step-icon svg').count()) === 2);
+    await fillSetup(ic);
+    ok('A done step shows Fluent\'s filled checkmark', (await ic.locator('#step-query .step-mark svg').count()) === 1 && (await ic.locator('#step-query .step-mark').textContent()) === '');
+    await compare(ic);
+    const shapes = await ic.evaluate(() => ['matches', 'differs', 'customer', 'tfs', 'exception'].map((s) => document.querySelector(`.seg button.${s} svg`)?.innerHTML));
+    ok('Five statuses, five different shapes in the filters (a status reads without colour)', new Set(shapes).size === 5 && shapes.every(Boolean));
+    const before = shapes[1];
+    await ic.locator('.seg button.differs').click();
+    ok('The pressed filter\'s shape is filled', (await ic.locator('.seg button.differs svg').innerHTML()) !== before);
+    ok('Pills and legend carry the shapes', (await ic.locator('[data-key] .pill svg').count()) > 0 && (await ic.locator('.beam-legend .st svg').count()) === 5);
+    await ic.locator('.seg button[data-filter="all"]').click();
+    await ic.locator('[data-key="FAL-2.1"]').click();
+    await ic.waitForTimeout(300);
+    const tools = await ic.evaluate(() => [...document.querySelectorAll('#insp .icon-btn')].map((b) => ({ name: b.getAttribute('aria-label'), tip: document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent, text: b.textContent })));
+    ok('Icon-only controls (DEC-095) are only copy, open in TFS and close, each named, its tooltip in the same words', tools.length === 3 && tools.every((t) => t.name && t.name === t.tip && t.text === ''), JSON.stringify(tools));
+    ok('Open in TFS links to the work item', (await ic.locator('#insp a.icon-btn').getAttribute('href')) === 'http://localhost:8090/DefaultCollection/Falcon/_workitems/edit/51014');
+    await ic.getByRole('button', { name: 'Copy the Customer ID' }).click();
+    await ic.waitForTimeout(200);
+    ok('Copy puts the Customer ID on the clipboard', (await ic.evaluate(() => navigator.clipboard.readText())) === 'FAL-2.1');
+    await ic.getByRole('button', { name: 'Copy the Customer ID' }).focus();
+    await ic.waitForTimeout(450);
+    ok('An icon-only control shows its tooltip on keyboard focus', await ic.locator('#insp .insp-tools .tip').first().evaluate((t) => getComputedStyle(t).visibility === 'visible'));
+    await ic.getByRole('button', { name: 'Close the details' }).click();
+    await ic.waitForTimeout(150);
+    ok('Close empties the details and returns focus to the row', (await ic.locator('#insp-title').count()) === 0 && (await ic.evaluate(() => document.activeElement?.getAttribute('data-key'))) === 'FAL-2.1');
+    await ic.evaluate(() => { document.documentElement.style.filter = 'grayscale(1)'; });
+    await ic.screenshot({ path: `${OUT}/icons-results-greyscale.png` });
+    await ic.context().close();
+  }
 
   await browser.close();
   fs.writeFileSync(`${OUT}/click-through.txt`, log.join('\n') + '\n');

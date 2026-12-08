@@ -4,6 +4,7 @@
 // key is stored encrypted in this browser; the dialog never shows it again.
 import { useEffect, useRef, useState } from 'react';
 import { Spinner } from '../fx/busy';
+import { Icon } from '../icons/Icon';
 import { listModels } from './aiStudy';
 import type { AiSettings } from './aiSettings';
 
@@ -73,7 +74,7 @@ export function AiSettingsDialog({ mode, relayUrl, openWebUiUrl, status, onSave,
       <p id="ai-dialog-why" className="muted">
         AI reads the layout of each new customer file (the header row, the Customer ID column and which column is which field) so you only confirm it. It sends the header rows and 10 sample rows to your Open WebUI through the relay, with your own key.
       </p>
-      {status.state === 'ok' && !newKey && <p className="ai-state ok" role="status">✓ Working. Default model: <b>{status.settings.model}</b>.</p>}
+      {status.state === 'ok' && !newKey && <p className="ai-state ok" role="status"><Icon name="checkmark_circle" filled size={16} /> Working. Default model: <b>{status.settings.model}</b>.</p>}
       {status.state === 'problem' && <p className="ai-state warn-text" role="status">{status.message}</p>}
       <label className="field" htmlFor="ai-key">
         {stored ? 'Replace the Open WebUI key' : 'Open WebUI key'}

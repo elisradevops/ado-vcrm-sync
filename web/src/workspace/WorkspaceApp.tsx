@@ -44,6 +44,7 @@ import type { StudyResult } from '../study/aiStudy';
 import { AiChip } from '../study/AiChip';
 import { Guide, HelpButton, Info, Tip, Tour } from '../help/Help';
 import { HelpContext, tourSeen } from '../help/helpContext';
+import { Icon, type IconName } from '../icons/Icon';
 
 interface FileState {
   name: string;
@@ -58,10 +59,14 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 /** A CSV that was not UTF-8 says how it was read, so a wrong guess is visible (task 4). */
 const ENCODING_NOTE: Record<string, string> = { 'utf-8': '', 'windows-1255': ' Read as Hebrew text (Windows-1255).', 'windows-1252': ' Read as Western text (Windows-1252).' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
+/** The file's type for its chip: XLSX, XLS, XLSM or CSV. */
+const fileKind = (name: string) => (name.split('.').pop() ?? '').toUpperCase();
 
-function Step({ id, n, state, title, info, action, summary, onChange, children }: {
+function Step({ id, n, icon, state, title, info, action, summary, onChange, children }: {
   id?: string;
   n: number;
+  /** The step's own icon before its title (DEC-095). */
+  icon: IconName;
   /** An info mark after the title: its guide topic and a one-line tooltip. */
   info?: { topic: string; text: string };
   state: 'done' | 'attention' | 'todo';
@@ -72,19 +77,20 @@ function Step({ id, n, state, title, info, action, summary, onChange, children }
   onChange?: () => void;
   children: React.ReactNode;
 }) {
-  const mark = state === 'done' ? '✓' : state === 'attention' ? '!' : String(n);
+  // Done and needs-attention show Fluent's filled checkmark and warning (DEC-095); a step not started shows its number.
+  const mark = state === 'done' ? <Icon name="checkmark_circle" filled size={24} /> : state === 'attention' ? <Icon name="warning" filled size={24} /> : String(n);
   const clip = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useSmoothHeight(clip, body);
   // The info mark sits beside the heading, not in it, so the heading's name stays the step's title.
-  const heading = info ? <div className="step-title"><h2>{title}</h2><Info topic={info.topic} text={info.text} /></div> : <h2>{title}</h2>;
+  const heading = <div className="step-title"><Icon name={icon} className="step-icon" /><h2>{title}</h2>{info && <Info topic={info.topic} text={info.text} />}</div>;
   const head = summary ? (
-    <div className="step-head">{heading}<button type="button" className="btn small" onClick={onChange}>Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
+    <div className="step-head">{heading}<button type="button" className="btn small" onClick={onChange}><Icon name="edit" size={16} />Change<span className="sr"> the {title.toLowerCase()}</span></button></div>
   ) : action ? <div className="step-head">{heading}{action}</div> : heading;
   // The mark is keyed by its state, so a new state checks in (a CSS pop).
   return (
     <li id={id} className={`step ${state}${summary ? ' step-summary' : ''}`}>
-      <div key={mark} className="step-mark" aria-hidden="true">{mark}</div>
+      <div key={state} className="step-mark" aria-hidden="true">{mark}</div>
       <div className="step-clip" ref={clip}>
         <div className="step-body" ref={body}>
           {head}
@@ -98,7 +104,7 @@ function Step({ id, n, state, title, info, action, summary, onChange, children }
 /** "Paired by" (DEC-094): AI with its reason on hover and focus, this project's saved setup, the header's name, or you. */
 function PairedBy({ src }: { src?: { by: 'ai' | 'saved' | 'name' | 'you'; why?: string } }) {
   if (!src) return null;
-  if (src.by === 'ai') return <Tip text={src.why ? `AI's reason: ${src.why}` : 'Suggested by AI'}><span className="src-tag ai" tabIndex={0}>AI</span></Tip>;
+  if (src.by === 'ai') return <Tip text={src.why ? `AI's reason: ${src.why}` : 'Suggested by AI'}><span className="src-tag ai" tabIndex={0}><Icon name="ai-read" size={16} />AI</span></Tip>;
   return <span className="src-tag">{src.by === 'saved' ? 'Saved' : src.by === 'name' ? 'Name' : 'You'}</span>;
 }
 
@@ -649,7 +655,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
       )}
       {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
       <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
-        <Step id="step-query" n={1} title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
+        <Step id="step-query" n={1} icon="text_bullet_list_tree" title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
           summary={query.data && !editQuery && !query.busy ? (
             <>
               <p className="summary-line" role="status" id="query-status">
@@ -661,7 +667,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                 <ul className="col-check" aria-label="Query columns">
                   {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
                     <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
-                      {c.referenceName === idField ? <><span aria-hidden="true">✓ </span>{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
+                      {c.referenceName === idField ? <><Icon name="checkmark_circle" size={16} />{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
                     </li>
                   ))}
                 </ul>
@@ -679,7 +685,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               : projectIdFields.error ? `The fields of ${ado.project} could not be checked (${projectIdFields.error}).`
               : projectIdFields.fields.length === 1 ? <>Customer ID field in {ado.project}: <b>{projectIdFields.fields[0].name}</b> <span className="mono">({projectIdFields.fields[0].referenceName})</span>.</>
               : projectIdFields.fields.length > 1 ? <>Fields in {ado.project} that can hold the Customer ID: <b>{projectIdFields.fields.map((f) => `${f.name} (${f.referenceName})`).join(', ')}</b>. Pick the one your query uses after reading it.</>
-              : <>! {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
+              : <><Icon name="warning" size={16} /> {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
           </p>
           <div className="inline">
             <div className="qp-wrap">
@@ -701,7 +707,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               <ul className="col-check" aria-label="Query columns">
                 {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
                   <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
-                    {c.referenceName === idField ? <><span aria-hidden="true">✓ </span>{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
+                    {c.referenceName === idField ? <><Icon name="checkmark_circle" size={16} />{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
                   </li>
                 ))}
               </ul>
@@ -715,11 +721,11 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step id="step-file" n={2} title="Customer file" info={{ topic: 'file', text: 'An Excel workbook or CSV from the customer, read in this browser.' }} state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
+        <Step id="step-file" n={2} icon="vcrm-file" title="Customer file" info={{ topic: 'file', text: 'An Excel workbook or CSV from the customer, read in this browser.' }} state={file ? 'done' : 'todo'} onChange={() => setEditFile(true)}
           summary={file && !editFile && !fileReading ? (
             <>
               <p className="summary-line" role="status" id="file-status">
-                <b>{file.name}</b> · {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
+                <span className="file-chip"><Icon name="document_table" size={16} />{fileKind(file.name)}</span><b>{file.name}</b> · {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
               </p>
               {!file.grid.rows.some((r) => r.some((c) => c.trim())) && (
                 <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet under File details.' : ' Choose another file.'}</p>
@@ -748,8 +754,8 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           ) : undefined}
           action={relayUrl ? (
             <div className="seg" role="group" aria-label="Where the customer file comes from">
-              <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<span>Upload</span></button>
-              <button type="button" aria-pressed={source === 'sharepoint'} onClick={() => setSource('sharepoint')}>{source === 'sharepoint' && <span className="fx-seg-bg" aria-hidden="true" />}<span>SharePoint / OneDrive</span></button>
+              <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="arrow_upload" size={16} filled={source === 'upload'} /><span>Upload</span></button>
+              <button type="button" aria-pressed={source === 'sharepoint'} onClick={() => setSource('sharepoint')}>{source === 'sharepoint' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="cloud" size={16} filled={source === 'sharepoint'} /><span>SharePoint / OneDrive</span></button>
             </div>
           ) : undefined}>
           {source === 'sharepoint' && relayUrl ? (
@@ -763,17 +769,18 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               )}
             </>
           ) : (
-          <label className={`drop${dragOver ? ' over' : ''}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+          <label className={`drop${dragOver ? ' over' : ''}${file || fileReading ? '' : ' drop-empty'}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
+            {!file && !fileReading && <Icon name="vcrm-file" size={48} className="drop-ic" />}
             {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
             <span>{file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           )}
           {!file && aiAvailable && (
             aiStatus.state === 'ok' ? (
-              <p className="note ai-before" id="ai-before"><b>AI reads new layouts.</b> When you add a file whose layout {ado.project} has not seen, {aiStatus.settings.model} reads its top rows (down to 10 below the header) to suggest how to read it. The rest stays in this browser. <button type="button" className="link-btn" onClick={() => setHelpAt('ai')}>How AI helps</button></p>
+              <p className="note ai-before hang" id="ai-before"><Icon name="ai-read" size={16} className="accent-ic" /><span><b>AI reads new layouts.</b> When you add a file whose layout {ado.project} has not seen, {aiStatus.settings.model} reads its top rows (down to 10 below the header) to suggest how to read it. The rest stays in this browser. <button type="button" className="link-btn" onClick={() => setHelpAt('ai')}>How AI helps</button></span></p>
             ) : aiStatus.state === 'none' ? (
-              <p className="note ai-before" id="ai-before">AI can read a new file's layout for you. <button type="button" className="link-btn" onClick={() => setAiDialog('first')}>Set up AI</button></p>
+              <p className="note ai-before hang" id="ai-before"><Icon name="ai-read" size={16} className="accent-ic" /><span>AI can read a new file's layout for you. <button type="button" className="link-btn" onClick={() => setAiDialog('first')}>Set up AI</button></span></p>
             ) : null
           )}
           {fileError && <p className="error" role="alert">{fileError}</p>}
@@ -791,7 +798,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         </Step>
 
         {file && <>
-        <Step id="step-read" n={3} title="How we read the file" info={{ topic: 'ai', text: 'Which row holds the headers, which column is the Customer ID, and which column is which TFS field.' }} state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
+        <Step id="step-read" n={3} icon="column-pair" title="How we read the file" info={{ topic: 'ai', text: 'Which row holds the headers, which column is the Customer ID, and which column is which TFS field.' }} state={mapped && !mapped.problems.length && pairList.length && !columnQuestions.length ? 'done' : mapped?.problems.length || columnQuestions.length ? 'attention' : 'todo'}>
           {!file ? (
             <p className="muted">Choose the customer file: its header row, Customer ID column and column pairs are worked out for you.</p>
           ) : (
@@ -834,12 +841,12 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               ) : (
                 <table className="pairs">
                   <caption className="sr">Column pairs</caption>
-                  <thead><tr><th scope="col">Customer column</th><th scope="col"><span className="sr">Pairs with</span></th><th scope="col">TFS field</th><th scope="col">Paired by <Info topic="pairs" text="Where each pair came from: AI, this project's saved setup, the header's name, or you." /></th><th scope="col">Example</th></tr></thead>
+                  <thead><tr><th scope="col"><Icon name="side-customer" size={16} className="th-ic" />Customer column</th><th scope="col"><span className="sr">Pairs with</span></th><th scope="col"><Icon name="side-tfs" size={16} className="th-ic" />TFS field</th><th scope="col">Paired by <Info topic="pairs" text="Where each pair came from: AI, this project's saved setup, the header's name, or you." /></th><th scope="col">Example</th></tr></thead>
                   <tbody>
                     {headers.filter((h) => h && h !== idColumn).map((h) => (
                       <tr key={h}>
                         <td>{h}</td>
-                        <td className="arrow" aria-hidden="true">→</td>
+                        <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
                         <td>
                           <select id={`pair-${h}`} aria-label={`TFS field for ${h}`} value={pairs[h] ?? ''} onChange={(e) => setPair(h, e.target.value)}>
                             <option value="">Not compared</option>
@@ -862,7 +869,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                   <>
                     {unpaired.length > 0 && (
                       <p className="callout info" role="status" id="add-columns">
-                        <b aria-hidden="true">i</b>
+                        <Icon name="info" size={16} />
                         <span>
                           Only the query's columns can be paired.
                           {addable.length > 0 && <> These customer columns match fields of {ado.project} that the query does not show: <b>{addable.map((a) => (a.header === a.name ? a.name : `${a.header} → ${a.name}`)).join(', ')}</b>.</>}
@@ -882,21 +889,21 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
           )}
         </Step>
 
-        <Step id="step-codes" n={4} title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
-          action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}>Dictionary · {plural(dictPairs, 'pair')}</button>}>
+        <Step id="step-codes" n={4} icon="book_letter" title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
+          action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}><Icon name="book_letter" size={16} />Dictionary · {plural(dictPairs, 'pair')}</button>}>
           {!mapped || !Object.keys(pending).length ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
           ) : (
             <>
               {suggestedCodes.length > 0 && (
                 <div className="suggest">
-                  <p>Likely TFS values for {plural(suggestedCodes.length, 'code')}, <b>suggested by matching rules</b> (not AI):</p>
+                  <p className="hang"><Icon name="lightbulb" size={16} className="accent-ic" /><span>Likely TFS values for {plural(suggestedCodes.length, 'code')}, <b>suggested by matching rules</b> (not AI):</span></p>
                   <ul className="suggest-groups">
                     {[...new Set(suggestedCodes.map((c) => c.field))].map((field) => (
                       <li key={field}><span className="gfield">{labels[field] ?? field}</span> {suggestedCodes.filter((c) => c.field === field).map((c, i) => <span key={c.code}>{i ? ', ' : ''}<b className="mono">{c.code}</b> → {c.to}</span>)}</li>
                     ))}
                   </ul>
-                  <div className="inline"><button type="button" className={columnQuestions.length ? 'btn' : 'btn primary'} id="accept-suggestions" onClick={acceptSuggestions}>Accept {plural(suggestedCodes.length, 'suggestion')}</button></div>
+                  <div className="inline"><button type="button" className={columnQuestions.length ? 'btn' : 'btn primary'} id="accept-suggestions" onClick={acceptSuggestions}><Icon name="checkmark_circle" size={20} />Accept {plural(suggestedCodes.length, 'suggestion')}</button></div>
                 </div>
               )}
               {codeQuestions.map((c) => (
@@ -922,7 +929,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
                       {values.map((v) => (
                         <tr key={v.value} className={dictionary[field]?.[v.value] ? undefined : 'unpaired'}>
                           <td className="value-code"><b>{v.value}</b> <span className="muted">· {plural(v.rows, 'row')}</span></td>
-                          <td className="arrow" aria-hidden="true">→</td>
+                          <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
                           <td>
                             <select id={`val-${field}-${v.value}`} aria-label={`TFS value for ${v.value}`} value={dictionary[field]?.[v.value] ?? ''} onChange={(e) => setValue(field, v.value, e.target.value)}>
                               <option value="">Not paired</option>
@@ -951,7 +958,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         {view && <button className="btn" type="button" onClick={() => setShowSetup(false)}>Back to the results</button>}
         {/* One primary action at a time: Compare is primary once nothing above is waiting (DEC-091). */}
         <button className={nextStep && ready ? 'btn' : 'btn primary'} type="button" disabled={!ready || comparingNow} onClick={() => void runCompare()}>
-          {comparingNow && <Spinner />}
+          {comparingNow ? <Spinner /> : <Icon name="arrow_swap" />}
           {comparingNow ? 'Comparing…' : ready ? `Compare ${plural(mapped!.customer.length, 'row')}` : 'Compare'}
         </button>
       </div>
@@ -973,13 +980,14 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
               comparedAt,
             }}
             onChangeSetup={() => setShowSetup(true)}
+            workItemUrl={(id) => `${ado.collectionUri}${encodeURIComponent(ado.project)}/_workitems/edit/${id}`}
             updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items) => void runUpdate(items), onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}
             pairing={{ allowed: Object.fromEntries(columns.map((c) => [c.referenceName, c.allowed ?? []])), labels, onAddPair: addPair }}
             savedText={saveNote?.kind === 'ok' ? saveNote.text : saveNote?.kind === 'off' ? 'Setup not saved here' : undefined}
             notice={
               saveNote && saveNote.kind !== 'ok' && saveNote.kind !== 'off' && (
                 <p className="callout warn" role="alert" id="save-note">
-                  <b aria-hidden="true">!</b> <span>{saveNote.text}</span>
+                  <Icon name="warning" filled size={16} /> <span>{saveNote.text}</span>
                   {saveNote.kind === 'conflict' && <button type="button" className="btn small" onClick={() => void saveSetup(true)}>Save mine anyway</button>}
                 </p>
               )
@@ -1001,7 +1009,7 @@ function Workspace({ ado, standaloneBar, relayUrl }: WorkspaceProps) {
         </header>
       )}
       {aiStatus.state === 'problem' && (
-        <p className="callout warn ai-problem" role="alert"><b aria-hidden="true">!</b> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
+        <p className="callout warn ai-problem" role="alert"><Icon name="warning" filled size={16} /> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
       )}
       {aiDialog && relayUrl && (
         <AiSettingsDialog mode={aiDialog} relayUrl={relayUrl} openWebUiUrl={openWebUiUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}

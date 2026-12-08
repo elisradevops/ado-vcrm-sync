@@ -1,6 +1,7 @@
 // Domain marks: the pair mark, field marks and the word diff (DESIGN.md).
 import { plain, STATUS_LABEL, type Mark, type ViewStatus } from './model';
 import { wordDiff, type Part } from './wordDiff';
+import { Icon, type IconName } from '../icons/Icon';
 
 const RELATION: Record<ViewStatus, string> = { matches: '=', differs: '≠', customer: '·', tfs: '·', exception: '!' };
 
@@ -16,13 +17,14 @@ export function PairMark({ status, label = true }: { status: ViewStatus; label?:
   );
 }
 
-const MARK_GLYPH: Record<Mark, string> = { equal: '=', differs: '≠', 'not-compared': '–', unpaired: '!', none: '' };
+// A field's mark uses the status shapes: same, differs, not in the dictionary (the exception diamond); not compared stays a dash.
+const MARK_ICON: Partial<Record<Mark, IconName>> = { equal: 'status-matches', differs: 'status-differs', unpaired: 'status-exception' };
 const MARK_NAME: Record<Mark, string> = { equal: 'equal', differs: 'differs', 'not-compared': 'not compared', unpaired: 'value not in the dictionary', none: 'not on both sides' };
 
 export function FieldMark({ mark, label }: { mark: Mark; label: string }) {
   return (
     <span className={`fm ${mark}`} title={`${label}: ${MARK_NAME[mark]}`}>
-      <span aria-hidden="true">{MARK_GLYPH[mark]}</span>
+      {MARK_ICON[mark] ? <Icon name={MARK_ICON[mark]!} size={16} /> : <span aria-hidden="true">{mark === 'not-compared' ? '–' : ''}</span>}
       <span className="sr">{`${label}: ${MARK_NAME[mark]}`}</span>
     </span>
   );

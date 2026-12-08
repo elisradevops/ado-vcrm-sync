@@ -78,7 +78,7 @@ describe('buildReport on the fixtures', () => {
     expect(val('Customer file')).toBe('falcon-rev-c.xlsx, sheet VCRM');
     expect(val('Compared')).toBe('2026-12-07 09:05');
     expect(val('Run')).toMatch(/^Complete/);
-    expect([val('Matches'), val('≠ Differs'), val('Customer only'), val('TFS only'), val('! Exception'), val('Total')]).toEqual([16, 5, 3, 3, 4, 31]);
+    expect([val('= Matches'), val('≠ Differs'), val('◐ Customer only'), val('◑ TFS only'), val('! Exception'), val('Total')]).toEqual([16, 5, 3, 3, 4, 31]);
     expect(s.some((r) => r[0] === 'Work items without a Customer ID')).toBe(true);
   });
   it('Differences: one row per differing field of the five Differs requirements', () => {
@@ -95,7 +95,12 @@ describe('buildReport on the fixtures', () => {
   });
   it('One side only: the three Customer only and three TFS only requirements', () => {
     const o = rows('One side only').slice(1);
-    expect(o.map((r) => `${r[0]} ${r[1]}`).sort()).toEqual(['FAL-3.1 Customer only', 'FAL-3.2 Customer only', 'FAL-3.3 TFS only', 'FAL-3.4 TFS only', 'FAL-5.3 TFS only', 'FAL-5.3. Customer only']);
+    expect(o.map((r) => `${r[0]} ${r[1]}`).sort()).toEqual(['FAL-3.1 ◐ Customer only', 'FAL-3.2 ◐ Customer only', 'FAL-3.3 ◑ TFS only', 'FAL-3.4 ◑ TFS only', 'FAL-5.3 ◑ TFS only', 'FAL-5.3. ◐ Customer only']);
+  });
+  it('each status starts with its symbol in the status colour (DEC-095)', () => {
+    const xml = parts(bytes)['xl/sharedStrings.xml'];
+    const symbol = (text: string, rgb: string) => new RegExp(`<r><rPr><b/><sz val="11"/><color rgb="FF${rgb}"/><rFont val="Calibri"/></rPr><t xml:space="preserve">${text} </t></r>`);
+    for (const [text, rgb] of [['=', '193B2D'], ['≠', 'CE2C31'], ['◐', '60646C'], ['◑', '1B458F'], ['!', '4F3422']]) expect(xml).toMatch(symbol(text, rgb));
   });
   it('Exceptions: each row exception once, then the run notes', () => {
     const e = rows('Exceptions').slice(1);
