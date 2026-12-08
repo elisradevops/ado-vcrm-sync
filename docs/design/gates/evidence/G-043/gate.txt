@@ -1,0 +1,8 @@
+PASS Probe: the Open WebUI address is prefilled from config.js (light)
+PASS Probe check 4 runs directly against Open WebUI (CORS answered)
+PASS Probe check 3 runs directly against Graph with a pasted token (no relay, no sign-in)
+PASS R-39/R-25 axe probe page with the direct checks (light): 0 violations
+PASS No page errors (light)
+PASS Probe: the Open WebUI address is prefilled from config.js (dark)
+PASS R-39/R-25 axe probe page with the direct checks (dark): 0 violations
+PASS No page errors (dark)

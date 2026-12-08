@@ -1,5 +1,6 @@
-// The SharePoint/OneDrive source (task 13, DEC-089) against a fake relay.
+// The SharePoint/OneDrive source (task 13, DEC-089): a pasted token straight to Graph (DEC-097), a sign-in through the relay.
 import { describe, expect, it, vi } from 'vitest';
+import { encodeSharingUrl } from '@vcrm-sync/shared';
 import { cleanGraphToken, describeGraphToken, downloadFile, explainSpError, relayHasSignIn, resolveLink, type SpAuth } from './sharepoint';
 
 const b64url = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -21,14 +22,33 @@ describe('Graph Explorer tokens', () => {
 });
 
 describe('resolveLink and downloadFile', () => {
-  it('sends the token in X-Graph-Token and returns the file with who changed it last', async () => {
-    const fetchFn = vi.fn(async () => Response.json({ id: 'i1', driveId: 'd1', name: 'VCRM.xlsx', size: 2048, file: {}, lastModifiedDateTime: '2026-12-01T10:05:00Z', lastModifiedBy: { user: { displayName: 'Dana' } }, webUrl: 'https://contoso.sharepoint.com/x' }));
-    const f = await resolveLink('https://relay/', token, ` ${link} `, fetchFn as unknown as typeof fetch);
+  it('sends a pasted token straight to Graph (DEC-097) and returns the file with who changed it last', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ id: 'i1', parentReference: { driveId: 'd1' }, name: 'VCRM.xlsx', size: 2048, file: {}, lastModifiedDateTime: '2026-12-01T10:05:00Z', lastModifiedBy: { user: { displayName: 'Dana' } }, webUrl: 'https://contoso.sharepoint.com/x' }));
+    const f = await resolveLink(undefined, token, ` ${link} `, fetchFn as unknown as typeof fetch);
     expect(f).toEqual({ driveId: 'd1', itemId: 'i1', name: 'VCRM.xlsx', size: 2048, lastModified: '2026-12-01T10:05:00Z', modifiedBy: 'Dana', webUrl: 'https://contoso.sharepoint.com/x' });
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://relay/sp/resolve');
-    expect((init.headers as Record<string, string>)['X-Graph-Token']).toBe('tok.en.value');
-    expect(JSON.parse(init.body as string)).toEqual({ url: link });
+    expect(url.startsWith(`https://graph.microsoft.com/v1.0/shares/${encodeSharingUrl(link)}/driveItem?$select=`)).toBe(true);
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok.en.value');
+  });
+  it('refuses a link outside SharePoint and OneDrive before calling anything', async () => {
+    const fetchFn = vi.fn();
+    await expect(resolveLink(undefined, token, 'https://evil.example/f.xlsx', fetchFn as unknown as typeof fetch)).rejects.toThrow('sharepoint.com');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it('downloads from the pre-authenticated address Graph gives, without the token', async () => {
+    const fetchFn = vi.fn(async (url: string) => url.startsWith('https://graph.microsoft.com/')
+      ? Response.json({ id: 'i1', name: 'a.xlsx', size: 3, '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/_layouts/15/download.aspx?tempauth=x' })
+      : new Response(new Uint8Array([1, 2, 3])));
+    const bytes = await downloadFile(undefined, token, { driveId: 'd1', itemId: 'i1', name: 'a.xlsx' }, fetchFn as unknown as typeof fetch);
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([1, 2, 3]));
+    const [dl, dlInit] = fetchFn.mock.calls[1] as unknown as [string, RequestInit | undefined];
+    expect(dl).toBe('https://contoso.sharepoint.com/_layouts/15/download.aspx?tempauth=x');
+    expect(dlInit?.headers).toBeUndefined();
+  });
+  it('refuses a download address outside SharePoint and OneDrive, and a file over 50 MB', async () => {
+    const answer = (o: object) => vi.fn(async () => Response.json(o));
+    await expect(downloadFile(undefined, token, { driveId: 'd1', itemId: 'i1', name: 'a' }, answer({ size: 3, '@microsoft.graph.downloadUrl': 'https://evil.example/x' }) as unknown as typeof fetch)).rejects.toThrow('outside SharePoint and OneDrive');
+    await expect(downloadFile(undefined, token, { driveId: 'd1', itemId: 'i1', name: 'a' }, answer({ size: 60 * 1024 * 1024, '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/x' }) as unknown as typeof fetch)).rejects.toThrow('50 MB');
   });
   it('uses the relay session after a Microsoft sign-in', async () => {
     const fetchFn = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
@@ -40,15 +60,15 @@ describe('resolveLink and downloadFile', () => {
   });
   it('a folder link is refused with the fix', async () => {
     const fetchFn = vi.fn(async () => Response.json({ id: 'f1', driveId: 'd1', name: 'Programs', folder: {} }));
-    await expect(resolveLink('https://relay', token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('points to a folder');
+    await expect(resolveLink(undefined, token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('points to a folder');
   });
   it('an expired token says to copy a new one', async () => {
-    const fetchFn = vi.fn(async () => Response.json({ error: 'InvalidAuthenticationToken' }, { status: 401 }));
-    await expect(resolveLink('https://relay', token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('Copy a new token from Graph Explorer');
+    const fetchFn = vi.fn(async () => Response.json({ error: { code: 'InvalidAuthenticationToken', message: 'expired' } }, { status: 401 }));
+    await expect(resolveLink(undefined, token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('Copy a new token from Graph Explorer');
   });
-  it('a network failure says the relay could not be reached', async () => {
+  it('a network failure says Graph could not be reached from this page', async () => {
     const fetchFn = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
-    await expect(resolveLink('https://relay', token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('The relay could not be reached');
+    await expect(resolveLink(undefined, token, link, fetchFn as unknown as typeof fetch)).rejects.toThrow('Microsoft Graph could not be reached');
   });
 });
 

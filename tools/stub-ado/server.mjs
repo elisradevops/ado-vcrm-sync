@@ -101,7 +101,17 @@ function openWebUi(req, res, auth) {
 http
   .createServer((req, res) => {
     const auth = req.headers.authorization ?? '';
-    if (req.url.startsWith('/api/')) return openWebUi(req, res, auth);
+    if (req.url.startsWith('/api/')) {
+      // DEC-097: the page calls Open WebUI directly, as with Open WebUI's CORS_ALLOW_ORIGIN set to the page's origin.
+      if (req.headers.origin) {
+        res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      }
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+      return openWebUi(req, res, auth);
+    }
     const pat = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':').slice(1).join(':') : '';
     if (pat !== PAT) return send(res, 203, '<html><body>Sign in</body></html>', 'text/html');
 

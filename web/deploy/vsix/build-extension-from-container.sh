@@ -1,7 +1,8 @@
 #!/bin/sh
 # Production VSIX in one step (DEC-064):
 #   1. copy the web files out of the running web container, whose config.js
-#      already holds production's RELAY_URL (written at container start);
+#      already holds production's settings, written at container start
+#      (DEC-097: OPENWEBUI_URL, LLM_ALLOWED_MODELS, SHAREPOINT; no relay needed);
 #   2. package them with the vsix-builder image.
 # Usage: build-extension-from-container.sh <web-container> [out-dir] [builder-image]
 set -eu

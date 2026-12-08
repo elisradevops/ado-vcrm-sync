@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Spinner } from '../fx/busy';
 import { Icon } from '../icons/Icon';
-import { listModels } from './aiStudy';
+import { listModels, type AiRoute } from './aiStudy';
 import type { AiSettings } from './aiSettings';
 
 export type AiStatus =
@@ -14,9 +14,10 @@ export type AiStatus =
   | { state: 'ok'; settings: AiSettings; models: string[] }
   | { state: 'problem'; settings?: AiSettings; models?: string[]; message: string };
 
-export function AiSettingsDialog({ mode, relayUrl, openWebUiUrl, status, onSave, onRemove, onLater, onClose }: {
+export function AiSettingsDialog({ mode, route, openWebUiUrl, status, onSave, onRemove, onLater, onClose }: {
   mode: 'first' | 'settings';
-  relayUrl: string;
+  /** The way to Open WebUI: direct (DEC-097) or through the relay. */
+  route: AiRoute;
   /** Where people open Open WebUI (the relay's OPENWEBUI_PUBLIC_URL, else its BASE_URL), linked so the key is one click away. */
   openWebUiUrl?: string;
   status: AiStatus;
@@ -50,7 +51,7 @@ export function AiSettingsDialog({ mode, relayUrl, openWebUiUrl, status, onSave,
     setError('');
     setBusy('checking');
     try {
-      const list = await listModels({ relayUrl, key: keyToUse });
+      const list = await listModels({ route, key: keyToUse });
       setModels(list);
       setModel((m) => (list.includes(m) ? m : list[0] ?? ''));
       if (!list.length) setError('Open WebUI offers no models for this key. Ask your administrator which models you may use.');

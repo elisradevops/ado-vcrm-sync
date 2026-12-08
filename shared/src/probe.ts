@@ -8,7 +8,7 @@ export const PROBE_ITEMS = [
   { id: 'iframe', title: '1 · Iframe sandbox and origin', future: false },
   { id: 'signin', title: '2 · Popup sign-in through the relay', future: true },
   { id: 'graph', title: '3 · Graph sharing link and download', future: true },
-  { id: 'openwebui', title: '4 · Relay → Open WebUI with a user key', future: false },
+  { id: 'openwebui', title: '4 · Open WebUI with a user key (directly, or through the relay)', future: false },
   { id: 'extdata', title: '5 · Extension Data limits and etags', future: false },
   { id: 'process', title: '6 · Process metadata and field domains', future: false },
   { id: 'revisions', title: '7 · As-of queries and revisions', future: true },

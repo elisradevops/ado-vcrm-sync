@@ -2,6 +2,7 @@
 // messages when Open WebUI or the relay refuses.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { explainLlmError, relayAi, relayHasAi, runStudy } from './aiStudy';
+import { aiRouteFor, DIRECT_UNREACHABLE, listModels } from './aiStudy';
 import { readWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -20,7 +21,7 @@ describe('runStudy', () => {
       const content = 'Sure:\n```json\n{"headerRow":3,"idColumn":"Req ID","pairs":[{"header":"Title","field":"System.Title","confidence":"high","reason":"Same name."},{"header":"Title","field":"System.Description","confidence":"low","reason":"x"}]}\n```';
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
     });
-    const r = await runStudy({ relayUrl: 'https://relay/', key: 'k-1' }, 'claude-sonnet-5-5', grid, fields, 'Custom.CustomerID');
+    const r = await runStudy({ route: { kind: 'relay', relayUrl: 'https://relay/' }, key: 'k-1' }, 'claude-sonnet-5-5', grid, fields, 'Custom.CustomerID');
     expect(calls[0].url).toBe('https://relay/llm/chat');
     expect((calls[0].init.headers as Record<string, string>)['X-OpenWebUI-Key']).toBe('k-1');
     const body = JSON.parse(String(calls[0].init.body));
@@ -59,5 +60,46 @@ describe('relayHasAi', () => {
     expect(await relayAi('https://relay')).toEqual({ configured: true });
     vi.stubGlobal('fetch', async () => Response.json({ configured: true }));
     expect(await relayAi('https://relay')).toEqual({ configured: true });
+  });
+});
+
+describe('direct to Open WebUI (DEC-097)', () => {
+  const route = { kind: 'direct' as const, url: 'https://ai.example.com', allowed: ['claude-sonnet-5-5'] };
+  it('goes direct when an Open WebUI address is set, else through the relay, else nowhere', () => {
+    expect(aiRouteFor({ openWebUiUrl: 'https://ai.example.com', allowedModels: [] }, 'http://relay')).toEqual({ kind: 'direct', url: 'https://ai.example.com', allowed: [] });
+    expect(aiRouteFor({ openWebUiUrl: '', allowedModels: [] }, 'http://relay')).toEqual({ kind: 'relay', relayUrl: 'http://relay' });
+    expect(aiRouteFor({ openWebUiUrl: '', allowedModels: [] })).toBeNull();
+  });
+  it('sends the key as a Bearer token to Open WebUI itself, without streaming', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"headerRow":3,"idColumn":"Req ID","pairs":[]}' } }] }), { status: 200 });
+    });
+    await runStudy({ route, key: 'k-1' }, 'claude-sonnet-5-5', grid, fields, 'Custom.CustomerID');
+    expect(calls[0].url).toBe('https://ai.example.com/api/chat/completions');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer k-1');
+    expect((calls[0].init.headers as Record<string, string>)['X-OpenWebUI-Key']).toBeUndefined();
+    expect(JSON.parse(String(calls[0].init.body)).stream).toBe(false);
+  });
+  it('offers only the allowed models, and refuses another before calling', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ data: [{ id: 'gpt-x' }, { id: 'claude-sonnet-5-5' }] }));
+    vi.stubGlobal('fetch', fetchFn);
+    expect(await listModels({ route, key: 'k' })).toEqual(['claude-sonnet-5-5']);
+    fetchFn.mockClear();
+    await expect(runStudy({ route, key: 'k' }, 'gpt-x', grid, fields, 'Custom.CustomerID')).rejects.toThrow('not allowed here');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it('says Open WebUI could not be reached from this page (CORS, certificate or network), naming what to check', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    await expect(listModels({ route, key: 'k' })).rejects.toThrow(DIRECT_UNREACHABLE);
+    expect(DIRECT_UNREACHABLE).toMatch(/CORS/);
+  });
+  it("passes the user's cancel through as a cancel", async () => {
+    vi.stubGlobal('fetch', (_u: string, init: RequestInit) => new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+    const stop = new AbortController();
+    const p = runStudy({ route, key: 'k' }, 'claude-sonnet-5-5', grid, fields, 'Custom.CustomerID', stop.signal);
+    stop.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

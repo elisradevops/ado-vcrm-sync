@@ -17,9 +17,12 @@ import {
 } from '@mui/material';
 import { PROBE_ITEMS, type ProbeItemId, type ProbeReport, type ProbeResult, type ProbeVerdict } from '@vcrm-sync/shared';
 import { extensionDataManager, type HostInfo } from './hostServices';
+import { runtimeConfig } from './runtimeConfig';
+import { cleanGraphToken } from './source/sharepoint';
 import type { AdoRest } from './probe/adoRest';
 import {
   openSignInPopup,
+  runGraphDirectProbe,
   runGraphProbe,
   runIframeProbe,
   runOpenWebUiProbe,
@@ -33,6 +36,9 @@ import { runCustomerIdProbe } from './probe/customerIdProbe';
 import { runColumnTypesProbe, runQueryProbe, type QueryColumn } from './probe/queryProbe';
 import { runIntegrityProbe } from './probe/integrityProbe';
 import { downloadResult, triggerDownload, PROBE_FILE_NAME, type DownloadMethod } from './probe/downloadProbe';
+
+/** Darker fills than MUI's own green, orange and light blue, so white labels keep 4.5:1 (WCAG 1.4.3). */
+const CHIP_FILL: Partial<Record<string, string>> = { success: '#1e6b34', warning: '#8a4500', info: '#01579b' };
 
 const VERDICT_LABEL: Record<ProbeVerdict, { label: string; color: 'default' | 'success' | 'warning' | 'error' | 'info' }> = {
   not_run: { label: 'Not run', color: 'default' },
@@ -66,6 +72,8 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
     asOf: thirtyDaysAgo(),
     sharingLink: '',
     openWebUiKey: '',
+    openWebUiUrl: runtimeConfig.openWebUiUrl,
+    graphToken: '',
     models: '',
     queryRef: '',
     hiddenItemId: '',
@@ -154,20 +162,35 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
       ),
     },
     graph: {
-      fields: <TextField size="small" fullWidth label="SharePoint sharing link to a VCRM" value={inputs.sharingLink} onChange={set('sharingLink')} />,
+      fields: (
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField size="small" fullWidth label="SharePoint sharing link to a VCRM" value={inputs.sharingLink} onChange={set('sharingLink')} />
+          <TextField size="small" type="password" label="Or a Graph Explorer token (direct, no relay)" value={inputs.graphToken} onChange={set('graphToken')} autoComplete="off" sx={{ minWidth: 260 }} />
+        </Stack>
+      ),
       action: (
-        <Button
-          variant="contained"
-          disabled={needRelay || !sessionToken || !inputs.sharingLink}
-          onClick={() => void run('graph', () => runGraphProbe({ relayUrl: inputs.relayUrl, sessionToken, link: inputs.sharingLink }))}
-        >
-          {sessionToken ? 'Resolve and download' : 'Sign in first (item 2)'}
-        </Button>
+        <Stack direction="row" spacing={1}>
+          <Button
+            variant="contained"
+            disabled={!inputs.graphToken || !inputs.sharingLink}
+            onClick={() => void run('graph', () => runGraphDirectProbe({ token: cleanGraphToken(inputs.graphToken), link: inputs.sharingLink }))}
+          >
+            Resolve and download directly
+          </Button>
+          <Button
+            variant="outlined"
+            disabled={needRelay || !sessionToken || !inputs.sharingLink}
+            onClick={() => void run('graph', () => runGraphProbe({ relayUrl: inputs.relayUrl, sessionToken, link: inputs.sharingLink }))}
+          >
+            {sessionToken ? 'Through the relay' : 'Through the relay (sign in first, item 2)'}
+          </Button>
+        </Stack>
       ),
     },
     openwebui: {
       fields: (
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField size="small" label="Open WebUI address (direct; empty = through the relay)" value={inputs.openWebUiUrl} onChange={set('openWebUiUrl')} sx={{ minWidth: 280 }} />
           <TextField size="small" type="password" label="Your Open WebUI API key" value={inputs.openWebUiKey} onChange={set('openWebUiKey')} autoComplete="off" sx={{ minWidth: 260 }} />
           <TextField size="small" fullWidth label="Models to try (comma-separated; empty = first 3 listed)" value={inputs.models} onChange={set('models')} />
         </Stack>
@@ -175,11 +198,12 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
       action: (
         <Button
           variant="contained"
-          disabled={needRelay || !inputs.openWebUiKey}
+          disabled={(needRelay && !inputs.openWebUiUrl.trim()) || !inputs.openWebUiKey}
           onClick={() =>
             void run('openwebui', () =>
               runOpenWebUiProbe({
                 relayUrl: inputs.relayUrl,
+                directUrl: inputs.openWebUiUrl.trim() || undefined,
                 userKey: inputs.openWebUiKey,
                 models: inputs.models.split(',').map((m) => m.trim()).filter(Boolean),
               }),
@@ -323,7 +347,7 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
   };
 
   return (
-    <Box sx={{ p: 2, maxWidth: 1100, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box component="main" sx={{ p: 2, maxWidth: 1100, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Stack spacing={0.5}>
         <Typography variant="overline" color="text.secondary">
           VCRM Sync · Phase 0
@@ -355,7 +379,7 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={1.5}>
-            <Typography variant="subtitle2">Settings</Typography>
+            <Typography variant="subtitle2" component="h2">Settings</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <TextField size="small" fullWidth label="Relay URL" placeholder="https://vcrm-relay.example.com" value={inputs.relayUrl} onChange={set('relayUrl')} />
               <TextField size="small" label="Work item type" value={inputs.workItemType} onChange={set('workItemType')} />
@@ -378,7 +402,7 @@ export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }
                   </Typography>
                   <Stack direction="row" spacing={1}>
                     {item.future && <Chip size="small" label="Future, not needed for version 1" variant="outlined" />}
-                    <Chip size="small" label={v.label} color={v.color} variant={r ? 'filled' : 'outlined'} />
+                    <Chip size="small" label={v.label} color={v.color} variant={r ? 'filled' : 'outlined'} sx={r && CHIP_FILL[v.color] ? { bgcolor: CHIP_FILL[v.color], color: '#fff' } : undefined} />
                   </Stack>
                 </Stack>
                 {cards[item.id].fields}

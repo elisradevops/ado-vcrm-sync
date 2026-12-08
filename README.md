@@ -64,11 +64,21 @@ The PAT needs **Work Items (Read)** and **Project and Team (Read)**.
 
 **On the cluster:** set `standaloneWeb.enabled=true` and `config.ADO_ALLOWED_ORG_URLS` in the Helm chart.
 
+## Inside ADO there is no server (DEC-097)
+
+ADO Server is on HTTPS, and a browser blocks calls from an HTTPS page to an HTTP address (mixed content). So inside ADO the page calls everything itself, over HTTPS: ADO (as before), **Open WebUI** and **Microsoft Graph**. The VSIX is one package; the relay is needed only by the standalone variant, to reach ADO.
+
+- **Open WebUI:** give the web container `OPENWEBUI_URL`, its HTTPS address as the browser reaches it (and, optionally, `LLM_ALLOWED_MODELS`, comma-separated). On Open WebUI, set `CORS_ALLOW_ORIGIN` to the ADO server's origin, for example `https://tfs.company.local` (exact, no path), plus the standalone page's origin if it is used.
+- **SharePoint/OneDrive:** a pasted Graph Explorer token goes from the page to Graph directly. `SHAREPOINT=off` hides the source where the network does not reach SharePoint Online; not set, it is on when a relay is set.
+- **Before production, on the real server:** probe check 1 must show the hub's origin is the ADO server, not `null` (V-001); allowing `null` in CORS would be unsafe. Check the extension's response headers for a `Content-Security-Policy` that limits `connect-src` (V-012). Then run check 4 directly against Open WebUI, and check 3 with a pasted token.
+- **One package:** `npm run build` fails if the built app would load anything from outside the package, or names a host not on the reviewed list (`web/scripts/check-bundle.mjs`).
+- If a server is ever needed in production again, serve it as a path on an existing HTTPS host (for example DocGen's ingress), not under a new DNS name.
+
 ## AI (DEC-083, DEC-090)
 
-When the relay has an Open WebUI address (`OPENWEBUI_BASE_URL`), the first sign-in asks to **Set up AI**:
+When an Open WebUI address is set (`OPENWEBUI_URL` on the web container, called directly; or, standalone only, the relay's `OPENWEBUI_BASE_URL`), the first sign-in asks to **Set up AI**:
 
-1. Paste your Open WebUI key. The dialog links straight to Open WebUI: your name › Settings › Account › API keys. The link uses the relay's `OPENWEBUI_PUBLIC_URL`, the address people open Open WebUI at, or `OPENWEBUI_BASE_URL` when that is not set. Set it when the relay reaches Open WebUI by an internal name (Docker `host.docker.internal`, a cluster service).
+1. Paste your Open WebUI key. The dialog links straight to Open WebUI: your name › Settings › Account › API keys. Directly, the link is `OPENWEBUI_URL`; through the relay it is the relay's `OPENWEBUI_PUBLIC_URL`, or `OPENWEBUI_BASE_URL` when that is not set.
 2. Check it.
 3. Pick the default model.
 
@@ -86,7 +96,7 @@ In the Customer file step, choose **SharePoint / OneDrive**, paste the file's li
 
   It lasts about an hour and is kept only in that browser tab.
 
-The relay reads the latest version of the file with that token; the link is saved with the project's setup, the token never is.
+With a pasted token the page reads the latest version from Graph itself (DEC-097); with a Microsoft sign-in, the relay does. The link is saved with the project's setup, the token never is.
 
 ## Release and production install (DEC-064, as DocGen)
 
@@ -96,22 +106,22 @@ The relay reads the latest version of the file with that token; the link is save
 
 | Image | Purpose |
 |---|---|
-| `elisradevops/vcrm-sync-web` | The web app (nginx). Writes `config.js` from `RELAY_URL` and `ADO_URL` at start |
+| `elisradevops/vcrm-sync-web` | The web app (nginx). Writes `config.js` from `RELAY_URL`, `ADO_URL`, `OPENWEBUI_URL`, `LLM_ALLOWED_MODELS` and `SHAREPOINT` at start, and a CSP that allows only those |
 | `elisradevops/vcrm-sync-relay` | The relay |
 | `elisradevops/vcrm-sync-vsix-builder` | Packages a VSIX from production's own web files |
 
 The repository secrets are `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` and `ELISRADEVOPS_ACCESS_TOKEN` (for the version-bump commit).
 
-**Production VSIX.** Production builds its own VSIX, so it carries production's relay URL:
-1. Run the web image with `RELAY_URL` set to production's relay.
+**Production VSIX.** Production builds its own VSIX, so it carries production's settings:
+1. Run the web image with `OPENWEBUI_URL` (and `LLM_ALLOWED_MODELS`, `SHAREPOINT` as needed). `RELAY_URL` is not needed for the VSIX (DEC-097).
 2. Run `sh web/deploy/vsix/build-extension-from-container.sh <web-container> [out-dir] [builder-image]`. It copies the web files out of the container and packages them with the builder image.
 3. Install the VSIX from the output folder. Its version is the build time (`YYYY.MMDD.HHMM`, UTC), so each build installs over the last one.
 
-The builder refuses web files that have no `RELAY_URL` in `config.js`.
+The builder refuses web files without `config.js`. It notes when there is no `OPENWEBUI_URL` (no AI) and warns when it is `http://`, which an HTTPS ADO Server blocks.
 
 ## Running the Phase 0 probe
 
-1. **Relay.** Deploy it with an HTTPS URL. Set `RELAY_ALLOWED_OPENERS` to the ADO Server origin, for example `https://tfs.company.local`, and set `OPENWEBUI_BASE_URL` (check 4).
+1. **Relay (only for the relay checks; DEC-097: checks 3 and 4 also run directly, with no relay).** Deploy it with an HTTPS URL. Set `RELAY_ALLOWED_OPENERS` to the ADO Server origin, for example `https://tfs.company.local`, and set `OPENWEBUI_BASE_URL` (check 4).
    - If the iframe sends the origin `null`, check 1 shows it. Set `RELAY_ALLOW_NULL_OPENER=true` in that case.
    - No Entra registration is needed for version 1.
 2. **Extension.** Install the VSIX in a test collection. The hub appears under **Boards → VCRM Sync**.

@@ -55,3 +55,10 @@ standaloneWeb:
   relayUrl: ""
   # Optional default collection URL on the sign-in screen.
   adoUrl: ""
+  # DEC-097: Open WebUI as the browser reaches it (HTTPS; its CORS_ALLOW_ORIGIN must list the ADO server's origin).
+  # The VSIX packaged from this container calls it directly, with no relay.
+  openWebUiUrl: ""
+  # Comma-separated model ids offered; empty offers every model Open WebUI lists.
+  allowedModels: ""
+  # "on" or "off"; empty means on when a relay is set.
+  sharePoint: ""

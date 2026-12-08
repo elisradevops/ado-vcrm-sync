@@ -8,12 +8,14 @@ import { useEffect, useRef, useState } from 'react';
 import { studySentRows, type SheetGrid, type StudyField } from '@vcrm-sync/shared';
 import { runStudy, type StudyResult } from './aiStudy';
 import type { AiSettings } from './aiSettings';
+import type { AiRoute } from './aiStudy';
 import { Spinner } from '../fx/busy';
 import { Icon } from '../icons/Icon';
 
-export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onSetUp }: {
-  relayUrl: string;
-  /** The relay has AI (an Open WebUI address). */
+export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onSetUp }: {
+  /** The way to Open WebUI: direct (DEC-097) or through the relay. */
+  route: AiRoute;
+  /** AI is set up here (an Open WebUI address). */
   available: boolean;
   /** The user's working AI settings, or null when AI is not set up (or the key stopped working). */
   settings: AiSettings | null;
@@ -58,7 +60,7 @@ export function AiStudyPanel({ relayUrl, available, settings, auto, grid, sheet,
     setElapsed(0);
     setBusy(Date.now());
     try {
-      const r = await runStudy({ relayUrl, key: settings.key }, settings.model, grid, fields, idField, abort.current.signal);
+      const r = await runStudy({ route, key: settings.key }, settings.model, grid, fields, idField, abort.current.signal);
       setResult(r);
       if (r.headerRow !== undefined) undo.current = onApply(r);
     } catch (err) {

@@ -39,7 +39,8 @@ import { AiStudyPanel } from '../study/AiStudyPanel';
 import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
 import { AiContext } from '../study/aiContext';
 import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
-import { relayAi } from '../study/aiStudy';
+import { aiRouteFor, relayAi, routeScope } from '../study/aiStudy';
+import { runtimeConfig, sharePointOn } from '../runtimeConfig';
 import { canRemember } from '../session/sessionStore';
 import { historyNote, updateAll, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { UpdateRun } from './Ledger';
@@ -188,43 +189,47 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const [aiStatus, setAiStatus] = useState<AiStatus>({ state: 'checking' });
   const [aiSession, setAiSession] = useState<AiSettings | null>(null); // where the browser cannot store it: this page only
   const [aiDialog, setAiDialog] = useState<'' | 'first' | 'settings'>('');
-  const [aiKnown, setAiKnown] = useState(!relayUrl); // whether the relay said if it has AI (the tour waits for it)
+  // The way to Open WebUI (DEC-097): direct when its address is set (inside ADO there is no server), else the relay.
+  const aiRoute = useMemo(() => aiRouteFor(runtimeConfig, relayUrl), [relayUrl]);
+  // The SharePoint/OneDrive source: a pasted token goes straight to Graph, so it needs no relay (DEC-097).
+  const spOn = sharePointOn(runtimeConfig.sharePoint, relayUrl);
+  const [aiKnown, setAiKnown] = useState(!aiRoute); // whether it is known if AI is set up here (the tour waits for it)
   const [aiReading, setAiReading] = useState(false);
   useEffect(() => {
-    if (!relayUrl) return;
+    if (!aiRoute) return;
     let live = true;
     void (async () => {
-      const info = await relayAi(relayUrl);
+      const info = aiRoute.kind === 'direct' ? { configured: true, url: aiRoute.url } : await relayAi(aiRoute.relayUrl);
       if (!live) return;
       setAiKnown(true);
       if (info.configured === false) return;
       setAiAvailable(true);
       setOpenWebUiUrl(info.url);
-      const stored = aiStore ? await aiStore.load(relayUrl) : aiSession ? { settings: aiSession } : { none: 'none' as const };
+      const stored = aiStore ? await aiStore.load(routeScope(aiRoute)) : aiSession ? { settings: aiSession } : { none: 'none' as const };
       if (!live) return;
       if (!('settings' in stored)) {
         setAiStatus({ state: 'none' });
         if (!aiStore?.askedLater()) setAiDialog('first');
         return;
       }
-      const check = await checkAiSettings(relayUrl, stored.settings);
+      const check = await checkAiSettings(aiRoute, stored.settings);
       if (!live) return;
       setAiStatus(check.ok ? { state: 'ok', settings: stored.settings, models: check.models } : { state: 'problem', settings: stored.settings, models: check.models, message: check.message });
     })();
     return () => {
       live = false;
     };
-  }, [relayUrl, aiStore]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aiRoute, aiStore]); // eslint-disable-line react-hooks/exhaustive-deps
   async function saveAi(s: AiSettings, models: string[]) {
-    if (!relayUrl) return;
-    if (aiStore) await aiStore.save(relayUrl, s);
+    if (!aiRoute) return;
+    if (aiStore) await aiStore.save(routeScope(aiRoute), s);
     else setAiSession(s);
     setAiStatus({ state: 'ok', settings: s, models });
     setAiDialog('');
     toast(`AI is set up with ${s.model}`);
   }
   function removeAi() {
-    if (relayUrl) aiStore?.clear(relayUrl);
+    if (aiRoute) aiStore?.clear(routeScope(aiRoute));
     setAiSession(null);
     setAiStatus({ state: 'none' });
     setAiDialog('');
@@ -314,7 +319,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         if (!s) return setSavedInfo({ kind: 'none' });
         setQueryRef((q) => q || s.setup.queryRef);
         setDictionary((d) => ({ ...s.setup.valuePairs, ...d }));
-        if (s.setup.sourceLink && relayUrl) {
+        if (s.setup.sourceLink && spOn) {
           setSpLink((l) => l || s.setup.sourceLink!);
           setSource('sharepoint');
         }
@@ -325,7 +330,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     return () => {
       live = false;
     };
-  }, [store, ado.project, relayUrl]);
+  }, [store, ado.project, spOn]);
 
   function suggest(grid: SheetGrid, cols = columns, idf = idField) {
     const s = saved.current?.setup;
@@ -749,10 +754,10 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           <section className="choose" aria-labelledby="choose-title">
             <h2 id="choose-title">How do you want to start?</h2>
             <div className="options">
-              <button type="button" className="option primary-option" id="pickup-continue" onClick={() => { if (s.sourceLink && relayUrl) setSource('sharepoint'); void readQuery(s.queryRef); }}>
+              <button type="button" className="option primary-option" id="pickup-continue" onClick={() => { if (s.sourceLink && spOn) setSource('sharepoint'); void readQuery(s.queryRef); }}>
                 <span className="opt-title"><Icon name="history" />Continue with {name}</span>
                 <span className="muted">Last setup in {ado.project}, saved {formatDateTime(s.savedAt)}.</span>
-                <span className="keeps"><Icon name="text_bullet_list_tree" size={16} />The query <Icon name="column-pair" size={16} />{plural(colPairs, 'column pair')} <Icon name="book_letter" size={16} />Dictionary, {plural(valuePairs, 'pair')}{s.sourceLink && relayUrl ? <><Icon name="cloud" size={16} />The SharePoint link</> : null}</span>
+                <span className="keeps"><Icon name="text_bullet_list_tree" size={16} />The query <Icon name="column-pair" size={16} />{plural(colPairs, 'column pair')} <Icon name="book_letter" size={16} />Dictionary, {plural(valuePairs, 'pair')}{s.sourceLink && spOn ? <><Icon name="cloud" size={16} />The SharePoint link</> : null}</span>
                 <span className="note">Then add the new customer file.</span>
               </button>
               <button type="button" className="option" id="pickup-fresh" onClick={startFresh}>
@@ -875,13 +880,13 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               <input id="vcrm-file" className="sr" type="file" tabIndex={-1} aria-label="Customer file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             </>
           ) : undefined}
-          action={relayUrl ? (
+          action={spOn ? (
             <div className="seg" role="group" aria-label="Where the customer file comes from">
               <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="arrow_upload" size={16} filled={source === 'upload'} /><span>Upload</span></button>
               <button type="button" aria-pressed={source === 'sharepoint'} onClick={() => setSource('sharepoint')}>{source === 'sharepoint' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="cloud" size={16} filled={source === 'sharepoint'} /><span>SharePoint / OneDrive</span></button>
             </div>
           ) : undefined}>
-          {source === 'sharepoint' && relayUrl ? (
+          {source === 'sharepoint' && spOn ? (
             <>
               <SharePointSource relayUrl={relayUrl} link={spLink} setLink={setSpLink} access={spAccess} setAccess={setSpAccess} onFile={pickSharePointFile} />
               {file?.sp && (
@@ -932,8 +937,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             <p className="muted">Choose the customer file: its header row, Customer ID column and column pairs are worked out for you.</p>
           ) : (
             <>
-              {query.data && relayUrl && (
-                <AiStudyPanel key={`${file.name}|${file.sheet}`} relayUrl={relayUrl} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
+              {query.data && aiRoute && (
+                <AiStudyPanel key={`${file.name}|${file.sheet}`} route={aiRoute} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
                   grid={file.grid} sheet={file.sheet} fields={columns} idField={idField} onApply={applyStudy} onReading={setAiReading} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
               )}
               {query.data && (
@@ -1182,8 +1187,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       {aiStatus.state === 'problem' && (
         <p className="callout warn ai-problem" role="alert"><Icon name="warning" filled size={16} /> <span>{aiStatus.message}</span> <button type="button" className="btn small" onClick={() => setAiDialog('settings')}>AI settings</button></p>
       )}
-      {aiDialog && relayUrl && (
-        <AiSettingsDialog mode={aiDialog} relayUrl={relayUrl} openWebUiUrl={openWebUiUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
+      {aiDialog && aiRoute && (
+        <AiSettingsDialog mode={aiDialog} route={aiRoute} openWebUiUrl={openWebUiUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
           onLater={() => { aiStore?.later(); setAiDialog(''); }} onClose={() => setAiDialog('')} />
       )}
       <div className="scroll">

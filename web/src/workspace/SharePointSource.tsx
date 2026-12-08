@@ -16,7 +16,8 @@ export interface SpAccess {
 }
 
 export function SharePointSource({ relayUrl, link, setLink, access, setAccess, onFile }: {
-  relayUrl: string;
+  /** Only for the Microsoft sign-in (the Entra app); a pasted token goes straight to Graph (DEC-097). */
+  relayUrl?: string;
   link: string;
   setLink: (link: string) => void;
   access: SpAccess;
@@ -32,7 +33,7 @@ export function SharePointSource({ relayUrl, link, setLink, access, setAccess, o
   const shown = useShownBusy(busy === 'reading');
   useEffect(() => {
     let live = true;
-    void relayHasSignIn(relayUrl).then((ok) => live && setCanSignIn(ok));
+    if (relayUrl) void relayHasSignIn(relayUrl).then((ok) => live && setCanSignIn(ok));
     return () => {
       live = false;
     };
@@ -46,7 +47,7 @@ export function SharePointSource({ relayUrl, link, setLink, access, setAccess, o
     setError('');
     setBusy('signing-in');
     try {
-      setSession(await signIn(relayUrl));
+      if (relayUrl) setSession(await signIn(relayUrl));
     } catch (err) {
       setError((err as Error).message);
     }

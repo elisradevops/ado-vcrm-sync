@@ -3,9 +3,9 @@
 // the key (expired, rotated or revoked) or the user replaces or removes it.
 // The key is encrypted like the sign-in (DEC-086: AES-GCM, a non-extractable
 // key in IndexedDB) but under its own key, so signing out leaves it. One entry
-// per relay, since the relay is the way to that Open WebUI.
+// per way to Open WebUI: its own address (direct, DEC-097) or the relay's.
 import { indexedDbKeyStoreFor, seal, unseal, type KeyStore } from '../session/sessionStore';
-import { listModels } from './aiStudy';
+import { listModels, type AiRoute } from './aiStudy';
 
 export interface AiSettings {
   key: string;
@@ -84,9 +84,9 @@ export type AiSettingsStore = ReturnType<typeof createAiSettingsStore>;
 /** Whether stored settings still work: the key is accepted and the default model is still offered. */
 export type AiCheck = { ok: true; models: string[] } | { ok: false; reason: 'refused' | 'model-gone' | 'unreachable'; message: string; models?: string[] };
 
-export async function checkAiSettings(relayUrl: string, s: AiSettings): Promise<AiCheck> {
+export async function checkAiSettings(route: AiRoute, s: AiSettings): Promise<AiCheck> {
   try {
-    const models = await listModels({ relayUrl, key: s.key });
+    const models = await listModels({ route, key: s.key });
     if (!models.includes(s.model)) return { ok: false, reason: 'model-gone', models, message: `The default model ${s.model} is no longer offered. Choose another in AI settings.` };
     return { ok: true, models };
   } catch (err) {

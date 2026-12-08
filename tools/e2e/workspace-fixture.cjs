@@ -26,8 +26,10 @@ const OPEN_DETAILS = () => new MutationObserver(() => document.querySelectorAll(
 const TOUR_SEEN = () => { try { localStorage.setItem('vcrm-sync:tour-seen', '1'); } catch { /* the app treats this as seen */ } };
 
 // `start`: with a saved setup the steps wait for Continue or Start fresh (DEC-096); most sections start fresh and fill the setup.
-async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open', tour = 'seen', start = 'fresh' } = {}) {
+// `config`: what config.js would hold (DEC-097: OPENWEBUI_URL, LLM_ALLOWED_MODELS, SHAREPOINT).
+async function setUp(browser, { scheme = 'light', width = 1440, height = 900, ai = 'later', details = 'open', tour = 'seen', start = 'fresh', config = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  if (config) await ctx.addInitScript((c) => { window.APP_CONFIG = c; }, config);
   if (details === 'open') await ctx.addInitScript(OPEN_DETAILS);
   if (tour === 'seen') await ctx.addInitScript(TOUR_SEEN);
   const p = await ctx.newPage();
@@ -411,12 +413,21 @@ const axe = async (p, label) => {
   const spp = await setUp(browser);
   const spSent = [];
   let expire = false;
-  await spp.route(`${RELAY}/sp/**`, async (route) => {
+  // DEC-097: a pasted token goes from the page straight to Microsoft Graph, then to SharePoint's download address.
+  const viaRelay = [];
+  spp.on('request', (r) => { if (r.url().startsWith(`${RELAY}/sp/`)) viaRelay.push(r.url()); });
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization' };
+  await spp.route('https://graph.microsoft.com/**', async (route) => {
     const req = route.request();
-    spSent.push({ path: new URL(req.url()).pathname, token: req.headers()['x-graph-token'] });
-    if (expire) return route.fulfill({ status: 401, json: { error: 'InvalidAuthenticationToken', upstreamStatus: 401 } });
-    if (req.url().includes('/sp/resolve')) return route.fulfill({ json: { id: 'i-falcon', driveId: 'd-programs', name: 'falcon-rev-c.xlsx', size: 20000, file: {}, lastModifiedDateTime: '2026-12-01T10:05:00Z', lastModifiedBy: { user: { displayName: 'Dana Levi' } }, webUrl: 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx' } });
-    return route.fulfill({ body: fs.readFileSync(path.join(FIX, 'vcrm/falcon-rev-c.xlsx')), contentType: 'application/octet-stream' });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    spSent.push({ path: new URL(req.url()).pathname, token: req.headers().authorization });
+    if (expire) return route.fulfill({ status: 401, headers: cors, json: { error: { code: 'InvalidAuthenticationToken', message: 'Lifetime validation failed' } } });
+    if (req.url().includes('/shares/')) return route.fulfill({ headers: cors, json: { id: 'i-falcon', parentReference: { driveId: 'd-programs' }, name: 'falcon-rev-c.xlsx', size: 20000, file: {}, lastModifiedDateTime: '2026-12-01T10:05:00Z', lastModifiedBy: { user: { displayName: 'Dana Levi' } }, webUrl: 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx' } });
+    return route.fulfill({ headers: cors, json: { id: 'i-falcon', name: 'falcon-rev-c.xlsx', size: 20000, '@microsoft.graph.downloadUrl': 'https://contoso.sharepoint.com/_layouts/15/download.aspx?UniqueId=falcon&tempauth=t' } });
+  });
+  await spp.route('https://contoso.sharepoint.com/_layouts/**', async (route) => {
+    spSent.push({ path: 'download', token: route.request().headers().authorization });
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: fs.readFileSync(path.join(FIX, 'vcrm/falcon-rev-c.xlsx')), contentType: 'application/octet-stream' });
   });
   await spp.fill('#query-ref', 'Shared Queries/VCRM Falcon');
   await spp.getByRole('button', { name: 'Read the query' }).click();
@@ -434,7 +445,7 @@ const axe = async (p, label) => {
   const spInfo = await spp.locator('.step').filter({ has: spp.locator('h2', { hasText: /^Customer file$/ }) }).textContent();
   ok('The latest version is read from the link and named with who changed it', spInfo.includes('falcon-rev-c.xlsx') && spInfo.includes('from SharePoint') && spInfo.includes('Latest version from SharePoint') && spInfo.includes('by Dana Levi') && (await spp.inputValue('#header-row')) === '3', spInfo.slice(0, 200));
   ok('The file can be opened in SharePoint', (await spp.getByRole('link', { name: /Open in SharePoint/ }).getAttribute('href')) === 'https://contoso.sharepoint.com/sites/Programs/falcon-rev-c.xlsx');
-  ok('The token goes only in X-Graph-Token, cleaned of "Bearer"', spSent.length === 2 && spSent.every((x) => x.token === graphToken), JSON.stringify(spSent.map((x) => x.path)));
+  ok('The token goes straight to Graph, cleaned of "Bearer"; the download address gets no token; nothing goes through the relay (DEC-097)', spSent.length === 3 && spSent.slice(0, 2).every((x) => x.token === `Bearer ${graphToken}`) && spSent[2].path === 'download' && !spSent[2].token && viaRelay.length === 0, JSON.stringify(spSent.map((x) => x.path)));
   await compare(spp);
   ok('A SharePoint file compares like an upload', (await spp.locator('[data-key]').count()) > 0);
   const linkDoc = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
@@ -610,6 +621,36 @@ const axe = async (p, label) => {
   await ai.getByRole('button', { name: 'Remove the key' }).click();
   ok('Remove the key clears it from this browser', await ai.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('vcrm-sync:ai:'))));
   await ai.context().close();
+
+  // DEC-097: inside ADO there is no server; the page calls Open WebUI directly (its CORS allows the page), with only
+  // the allowed models offered. The stub's Open WebUI answers CORS like Open WebUI with CORS_ALLOW_ORIGIN set.
+  await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  const dai = await setUp(browser, { ai: 'keep', config: { OPENWEBUI_URL: 'http://localhost:8090', LLM_ALLOWED_MODELS: 'fixture-good' } });
+  const daiCalls = { direct: [], relay: [] };
+  dai.on('request', (r) => { if (r.url().startsWith('http://localhost:8090/api/')) daiCalls.direct.push(r.url()); if (r.url().includes('/llm/')) daiCalls.relay.push(r.url()); });
+  const daiDialog = dai.locator('dialog.ai-dialog[open]');
+  await daiDialog.waitFor({ timeout: 5000 }).catch(() => undefined);
+  ok('Direct: with an Open WebUI address set, AI is offered without asking the relay, linking to that address', (await daiDialog.count()) === 1 && (await dai.locator('#open-webui-link').getAttribute('href')) === 'http://localhost:8090');
+  await dai.fill('#ai-key', 'stub-owui-key');
+  await dai.getByRole('button', { name: 'Check the key and load models' }).click();
+  await dai.waitForSelector('#ai-model');
+  ok('Direct: only the allowed models are offered', JSON.stringify(await dai.locator('#ai-model option').allTextContents()) === JSON.stringify(['fixture-good']));
+  await daiDialog.getByRole('button', { name: 'Save' }).click();
+  await dai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+  await fillSetup(dai);
+  await dai.locator('#ai-result', { hasText: 'AI read the layout with fixture-good' }).waitFor({ timeout: 20000 });
+  ok('Direct: the layout is read by Open WebUI called from the page, never through the relay', daiCalls.direct.some((u) => u.endsWith('/api/chat/completions')) && daiCalls.relay.length === 0, JSON.stringify(daiCalls));
+  dai.errors = dai.errors.filter((e) => !e.includes('404'));
+  ok('No console or page errors (AI direct)', dai.errors.length === 0, dai.errors.slice(0, 3).join(' | '));
+  await dai.context().close();
+  const nai = await setUp(browser, { ai: 'keep', config: { OPENWEBUI_URL: 'http://localhost:8099' } });
+  const naiDialog = nai.locator('dialog.ai-dialog[open]');
+  await naiDialog.waitFor({ timeout: 5000 }).catch(() => undefined);
+  await nai.fill('#ai-key', 'stub-owui-key');
+  await nai.getByRole('button', { name: 'Check the key and load models' }).click();
+  await naiDialog.locator('[role="alert"]').waitFor();
+  ok('Direct: an Open WebUI the page cannot reach says so, naming CORS and HTTPS for the administrator', (await naiDialog.locator('[role="alert"]').textContent()).includes('could not be reached from this page') && (await naiDialog.locator('[role="alert"]').textContent()).includes('CORS'));
+  await nai.context().close();
 
   // Dark, and the minimum width, on the fixture as generated (the update above changed some items).
   await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });

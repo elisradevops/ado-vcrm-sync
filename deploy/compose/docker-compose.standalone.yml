@@ -32,6 +32,11 @@ services:
     environment:
       RELAY_URL: ${RELAY_URL:-http://localhost:8787}
       ADO_URL: ${ADO_URL:-http://stub-ado:8090/DefaultCollection}
+      # DEC-097: the page calls Open WebUI directly (set Open WebUI's CORS_ALLOW_ORIGIN to this page's origin and to
+      # the ADO server's), and the VSIX packaged from this container carries the same settings.
+      OPENWEBUI_URL: ${OPENWEBUI_URL_FOR_BROWSER:-}
+      LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-}
+      SHAREPOINT: ${SHAREPOINT:-}
     depends_on: [relay]
 
   stub-ado:

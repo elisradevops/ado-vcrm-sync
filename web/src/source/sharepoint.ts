@@ -1,9 +1,9 @@
-// The customer file from SharePoint or OneDrive (owner's task 13, DEC-089):
-// a link is resolved and the latest version downloaded through the relay's
-// /sp routes, with the user's own Microsoft token. The token comes from the
-// relay sign-in (the Entra app, when it is registered) or from Graph
-// Explorer: the user pastes it, it stays in this tab's memory, and it is sent
-// per request in X-Graph-Token, never stored or logged.
+// The customer file from SharePoint or OneDrive (owner's task 13, DEC-089): a link is resolved and the latest version
+// downloaded with the user's own Microsoft token, which stays in this tab's memory and is never stored or logged.
+// - A token pasted from Graph Explorer goes straight to Microsoft Graph from the browser (DEC-097: inside ADO there
+//   is no server), checked by the shared address guards.
+// - A relay sign-in (the Entra app, when it is registered) uses the relay's /sp routes.
+import { assertDownloadUrl, assertSharePointLink, encodeSharingUrl, GRAPH_BASE, GRAPH_ID_PATTERN, MAX_SHAREPOINT_FILE_BYTES } from '@vcrm-sync/shared';
 import { openSignInPopup, waitForAuthMessage } from '../probe/relayProbes';
 
 export const GRAPH_EXPLORER_URL = 'https://developer.microsoft.com/en-us/graph/graph-explorer';
@@ -60,17 +60,31 @@ export function explainSpError(status: number, code: string | undefined, auth: S
       : 'Access was refused: you do not have access to this file, or the sign-in lacks permission to read files.';
   }
   if (status === 404) return 'The file was not found. Check the link, and that the file is shared with you.';
-  return `SharePoint could not be reached through the relay (${status}${code ? ` ${code}` : ''}). Try again; if it keeps failing, give your administrator this code.`;
+  return `SharePoint answered with an error (${status}${code ? ` ${code}` : ''}). Try again; if it keeps failing, give your administrator this code.`;
 }
 
 async function failure(res: Response, auth: SpAuth['kind']): Promise<Error> {
   let code: string | undefined;
   try {
-    code = ((await res.json()) as { error?: string }).error;
+    // The relay answers { error: "code" }; Graph answers { error: { code, message } }.
+    const e = ((await res.json()) as { error?: string | { code?: string } }).error;
+    code = typeof e === 'string' ? e : e?.code;
   } catch {
     /* not JSON */
   }
   return new Error(explainSpError(res.status, code, auth));
+}
+
+/** A failed network call to Graph or SharePoint itself: unreachable, or refused by the browser. */
+export const GRAPH_UNREACHABLE = 'Microsoft Graph could not be reached from this page. Check the network connection; if it keeps failing, your administrator should check that this network reaches SharePoint Online.';
+const ITEM_SELECT = 'id,name,size,createdDateTime,lastModifiedDateTime,webUrl,parentReference,file,folder,lastModifiedBy';
+
+async function graphGet(fetchFn: typeof fetch, path: string, token: string): Promise<Response> {
+  try {
+    return await fetchFn(`${GRAPH_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    throw new Error(GRAPH_UNREACHABLE);
+  }
 }
 
 async function call(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
@@ -81,20 +95,52 @@ async function call(fetchFn: typeof fetch, url: string, init: RequestInit): Prom
   }
 }
 
-/** The file a sharing link or file link points to, at its latest version. */
-export async function resolveLink(relayUrl: string, auth: SpAuth, link: string, fetchFn: typeof fetch = fetch): Promise<SpFile> {
-  const res = await call(fetchFn, `${trim(relayUrl)}/sp/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headersFor(auth) }, body: JSON.stringify({ url: link.trim() }) });
+/** The file a sharing link or file link points to, at its latest version. A pasted token goes to Graph directly. */
+export async function resolveLink(relayUrl: string | undefined, auth: SpAuth, link: string, fetchFn: typeof fetch = fetch): Promise<SpFile> {
+  let res: Response;
+  if (auth.kind === 'token') {
+    try {
+      assertSharePointLink(link.trim());
+    } catch {
+      throw new Error(explainSpError(400, 'invalid_link', auth.kind));
+    }
+    res = await graphGet(fetchFn, `/shares/${encodeSharingUrl(link.trim())}/driveItem?$select=${ITEM_SELECT}`, auth.token);
+  } else {
+    res = await call(fetchFn, `${trim(relayUrl ?? '')}/sp/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headersFor(auth) }, body: JSON.stringify({ url: link.trim() }) });
+  }
   if (!res.ok) throw await failure(res, auth.kind);
-  const item = (await res.json()) as { id: string; driveId?: string; name: string; size?: number; lastModifiedDateTime?: string; lastModifiedBy?: { user?: { displayName?: string } }; webUrl?: string; file?: unknown };
+  const raw = (await res.json()) as { id: string; driveId?: string; parentReference?: { driveId?: string }; name: string; size?: number; lastModifiedDateTime?: string; lastModifiedBy?: { user?: { displayName?: string } }; webUrl?: string; file?: unknown };
+  const item = { ...raw, driveId: raw.driveId ?? raw.parentReference?.driveId };
   if (!item.driveId || !item.id) throw new Error('The link points to something SharePoint could not name as a file. Use a link to the workbook itself.');
   if (!item.file) throw new Error('The link points to a folder, not a file. Use a link to the workbook itself.');
   return { driveId: item.driveId, itemId: item.id, name: item.name, size: item.size, lastModified: item.lastModifiedDateTime, modifiedBy: item.lastModifiedBy?.user?.displayName, webUrl: item.webUrl };
 }
 
-/** The file's bytes, latest version. */
-export async function downloadFile(relayUrl: string, auth: SpAuth, file: SpFile, fetchFn: typeof fetch = fetch): Promise<ArrayBuffer> {
+/** The file's bytes, latest version. A pasted token goes to Graph directly, then to the pre-authenticated download address. */
+export async function downloadFile(relayUrl: string | undefined, auth: SpAuth, file: SpFile, fetchFn: typeof fetch = fetch): Promise<ArrayBuffer> {
+  if (auth.kind === 'token') {
+    if (!GRAPH_ID_PATTERN.test(file.driveId) || !GRAPH_ID_PATTERN.test(file.itemId)) throw new Error('SharePoint named the file in an unexpected way. Paste the link again.');
+    const meta = await graphGet(fetchFn, `/drives/${file.driveId}/items/${file.itemId}?$select=id,name,size,@microsoft.graph.downloadUrl`, auth.token);
+    if (!meta.ok) throw await failure(meta, auth.kind);
+    const item = (await meta.json()) as { size?: number; '@microsoft.graph.downloadUrl'?: string };
+    if ((item.size ?? 0) > MAX_SHAREPOINT_FILE_BYTES) throw new Error(explainSpError(413, 'file_too_large', auth.kind));
+    const downloadUrl = item['@microsoft.graph.downloadUrl'] ?? '';
+    try {
+      assertDownloadUrl(downloadUrl);
+    } catch {
+      throw new Error('SharePoint gave a download address outside SharePoint and OneDrive, so the file was not read. Give your administrator this message.');
+    }
+    let bytes: Response;
+    try {
+      bytes = await fetchFn(downloadUrl); // pre-authenticated and short-lived: no token is sent with it
+    } catch {
+      throw new Error(GRAPH_UNREACHABLE);
+    }
+    if (!bytes.ok) throw new Error(explainSpError(bytes.status, 'download_failed', auth.kind));
+    return bytes.arrayBuffer();
+  }
   const q = new URLSearchParams({ driveId: file.driveId, itemId: file.itemId });
-  const res = await call(fetchFn, `${trim(relayUrl)}/sp/download?${q}`, { headers: headersFor(auth) });
+  const res = await call(fetchFn, `${trim(relayUrl ?? '')}/sp/download?${q}`, { headers: headersFor(auth) });
   if (!res.ok) throw await failure(res, auth.kind);
   return res.arrayBuffer();
 }

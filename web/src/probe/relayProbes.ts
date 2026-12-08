@@ -201,6 +201,39 @@ export async function runGraphProbe(input: { relayUrl: string; sessionToken: str
   return log.result('graph', item ? `resolved ${item.name}` : 'sharing link did not resolve', ['sharing link resolves (/shares → driveItem)']);
 }
 
+/** Check 3 with a pasted Graph Explorer token, straight to Microsoft Graph from this page (DEC-097): no relay, no sign-in. */
+export async function runGraphDirectProbe(input: { token: string; link: string; fetchFn?: FetchFn }): Promise<ProbeResult> {
+  const log = new StepLog();
+  const { resolveLink, downloadFile } = await import('../source/sharepoint');
+  const auth = { kind: 'token' as const, token: input.token };
+  const me = await log.step(
+    `Graph answers this page (${location.origin}) with the pasted token`,
+    async () => {
+      let res: Response;
+      try {
+        res = await f(input.fetchFn)('https://graph.microsoft.com/v1.0/me?$select=userPrincipalName', { headers: { Authorization: `Bearer ${input.token}` } });
+      } catch (err) {
+        throw directFailure('graph.microsoft.com', err);
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return ((await res.json()) as { userPrincipalName?: string }).userPrincipalName ?? '';
+    },
+    (u) => `signed in as ${u}`,
+  );
+  let file: Awaited<ReturnType<typeof resolveLink>> | undefined;
+  if (me !== undefined) {
+    file = await log.step('sharing link resolves (/shares → driveItem), directly', () => resolveLink(undefined, auth, input.link, input.fetchFn), (i) => `${i.name} · ${i.size} bytes · modified ${i.lastModified}`);
+    if (file) {
+      const it = file;
+      await log.step('file downloads from SharePoint, directly', async () => {
+        const buf = await downloadFile(undefined, auth, it, input.fetchFn);
+        return { bytes: buf.byteLength, sha: await sha256Hex(buf) };
+      }, (d) => `${d.bytes} bytes · sha256 ${d.sha.slice(0, 16)}…`);
+    }
+  }
+  return log.result('graph', file ? `resolved ${file.name} (direct)` : me === undefined ? 'Graph not reachable from this page, or the token was rejected' : 'sharing link did not resolve', [`Graph answers this page (${location.origin}) with the pasted token`]);
+}
+
 /* ---------- 4 · Open WebUI ---------- */
 
 const PROBE_SCHEMA = {
@@ -214,14 +247,31 @@ const PROBE_SCHEMA = {
   },
 };
 
-export async function runOpenWebUiProbe(input: { relayUrl: string; userKey: string; models: string[]; fetchFn?: FetchFn }): Promise<ProbeResult> {
+/** What a failed direct call most likely means, for the run report (DEC-097). */
+const directFailure = (target: string, err: unknown) =>
+  new Error(`${(err as Error).message}: the browser could not reach ${target} from ${location.origin}. Likely CORS (allow ${location.origin}), a certificate this browser does not trust, or http called from an https page.`);
+
+/**
+ * Check 4. Direct (DEC-097, `directUrl` set): this page calls Open WebUI itself, which proves its CORS allows the hub's
+ * origin. Otherwise through the relay's /llm routes, as before.
+ */
+export async function runOpenWebUiProbe(input: { relayUrl: string; directUrl?: string; userKey: string; models: string[]; fetchFn?: FetchFn }): Promise<ProbeResult> {
   const log = new StepLog();
+  const direct = input.directUrl ? trimSlash(input.directUrl) : '';
   const relay = trimSlash(input.relayUrl);
-  const headers = { 'X-OpenWebUI-Key': input.userKey, 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = direct ? { Authorization: `Bearer ${input.userKey}`, 'Content-Type': 'application/json' } : { 'X-OpenWebUI-Key': input.userKey, 'Content-Type': 'application/json' };
+  const at = (path: 'models' | 'chat') => (direct ? `${direct}/${path === 'models' ? 'api/models' : 'api/chat/completions'}` : `${relay}/llm/${path}`);
+  const send = async (url: string, init: RequestInit) => {
+    try {
+      return await f(input.fetchFn)(url, init);
+    } catch (err) {
+      throw direct ? directFailure(direct, err) : err;
+    }
+  };
   const listed = await log.step(
-    'models listed with the user key',
+    direct ? `models listed with the user key, directly from ${location.origin}` : 'models listed with the user key',
     async () => {
-      const res = await f(input.fetchFn)(`${relay}/llm/models`, { headers });
+      const res = await send(at('models'), { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
       return ((await res.json()) as { data?: { id: string }[] }).data?.map((m) => m.id) ?? [];
     },
@@ -233,7 +283,7 @@ export async function runOpenWebUiProbe(input: { relayUrl: string; userKey: stri
     await log.step(
       `json_schema accepted · ${model}`,
       async () => {
-        const res = await f(input.fetchFn)(`${relay}/llm/chat`, {
+        const res = await send(at('chat'), {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -255,5 +305,6 @@ export async function runOpenWebUiProbe(input: { relayUrl: string; userKey: stri
       (a) => `answer="${a}" in ${Math.round(performance.now() - started)} ms`,
     );
   }
-  return log.result('openwebui', listed ? `${targets.length} model(s) tried` : 'key or relay rejected', ['models listed with the user key']);
+  const listStep = direct ? `models listed with the user key, directly from ${location.origin}` : 'models listed with the user key';
+  return log.result('openwebui', listed ? `${targets.length} model(s) tried${direct ? ' (direct)' : ''}` : direct ? 'Open WebUI not reachable from this page, or the key was rejected' : 'key or relay rejected', [listStep]);
 }

@@ -23,6 +23,12 @@ spec:
               value: {{ default .Values.config.RELAY_PUBLIC_URL .Values.standaloneWeb.relayUrl | quote }}
             - name: ADO_URL
               value: {{ .Values.standaloneWeb.adoUrl | quote }}
+            - name: OPENWEBUI_URL
+              value: {{ .Values.standaloneWeb.openWebUiUrl | quote }}
+            - name: LLM_ALLOWED_MODELS
+              value: {{ .Values.standaloneWeb.allowedModels | quote }}
+            - name: SHAREPOINT
+              value: {{ .Values.standaloneWeb.sharePoint | quote }}
           readinessProbe: { httpGet: { path: /, port: 8080 }, periodSeconds: 10 }
           resources:
             requests: { cpu: 10m, memory: 16Mi }

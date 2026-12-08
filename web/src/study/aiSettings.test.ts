@@ -48,18 +48,18 @@ describe('checkAiSettings', () => {
   const models = (ids: string[]) => vi.fn(async () => Response.json({ data: ids.map((id) => ({ id })) }));
   it('works when the key is accepted and the default model is offered', async () => {
     vi.stubGlobal('fetch', models(['gpt-4.1', 'claude-sonnet']));
-    expect(await checkAiSettings('https://relay', settings)).toEqual({ ok: true, models: ['claude-sonnet', 'gpt-4.1'] });
+    expect(await checkAiSettings({ kind: 'relay', relayUrl: 'https://relay' }, settings)).toEqual({ ok: true, models: ['claude-sonnet', 'gpt-4.1'] });
   });
   it('a refused key (expired, rotated, revoked) asks for a new one', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"invalid"}', { status: 401 })));
-    expect(await checkAiSettings('https://relay', settings)).toMatchObject({ ok: false, reason: 'refused' });
+    expect(await checkAiSettings({ kind: 'relay', relayUrl: 'https://relay' }, settings)).toMatchObject({ ok: false, reason: 'refused' });
   });
   it('a default model that is gone asks for another, with the list', async () => {
     vi.stubGlobal('fetch', models(['claude-sonnet']));
-    expect(await checkAiSettings('https://relay', settings)).toMatchObject({ ok: false, reason: 'model-gone', models: ['claude-sonnet'] });
+    expect(await checkAiSettings({ kind: 'relay', relayUrl: 'https://relay' }, settings)).toMatchObject({ ok: false, reason: 'model-gone', models: ['claude-sonnet'] });
   });
   it('an unreachable relay is said as such', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    expect(await checkAiSettings('https://relay', settings)).toMatchObject({ ok: false, reason: 'unreachable' });
+    expect(await checkAiSettings({ kind: 'relay', relayUrl: 'https://relay' }, settings)).toMatchObject({ ok: false, reason: 'unreachable' });
   });
 });

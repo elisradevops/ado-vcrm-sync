@@ -1,0 +1,2 @@
+{"httpRelay":"blocked (Failed to fetch)","httpsOpenWebUi":"ok 200"}
+Mixed Content: The page at 'https://ado.test:8443/' was loaded over HTTPS, but requested an insecure resource 'http://relay.test:8787/health'. This request has 
