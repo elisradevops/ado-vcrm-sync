@@ -1,7 +1,7 @@
 // Updating TFS (DEC-084): one JSON Patch per item that tests the compared
 // revision first; a changed item is refused and reported, never overwritten.
 import { describe, expect, it } from 'vitest';
-import { AdoHttpError, type AdoRest } from '../probe/adoRest';
+import { AdoHttpError, AdoNetworkError, type AdoRest } from '../probe/adoRest';
 import { checkAll, checkOne, historyNote, patchFor, ruleFields, updateAll, updateOne, type UpdateItem } from './updateTfs';
 
 /** Work items with revisions; PATCH honors "test /rev" as ADO does (409 on a mismatch). */
@@ -108,16 +108,26 @@ describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
 
 describe('TFS unreachable (UX review VCRM-01)', () => {
   it('a network failure or a gateway error is "not checked", never a refusal', async () => {
-    for (const err of [new TypeError('Failed to fetch'), new AdoHttpError(502, 'x', 'Bad Gateway'), new AdoHttpError(504, 'x', '')]) {
+    for (const err of [new AdoNetworkError('https://tfs/x', new TypeError('Failed to fetch')), new AdoHttpError(502, 'x', 'Bad Gateway'), new AdoHttpError(504, 'x', '')]) {
       const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
       ado.send = async () => { throw err; };
       expect(await checkOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unreachable', reason: expect.stringMatching(/^Azure DevOps could not be reached\./) });
     }
   });
-  it('at write time it says so too', async () => {
+  it('a bug in our own code (a plain TypeError) is not reported as an outage', async () => {
     const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
-    ado.send = async () => { throw new AdoHttpError(502, 'x', 'Bad Gateway'); };
-    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'Azure DevOps could not be reached. (502)' });
+    ado.send = async () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); };
+    expect(await checkOne(ado, item('a', 7, 1), 'n')).toMatchObject({ kind: 'refused', rule: false });
+  });
+  it('at write time a gateway error leaves the outcome unknown: ADO may have saved it', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new AdoHttpError(504, 'x', 'Gateway Timeout'); };
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'TFS did not confirm the update, so it may or may not have been saved. Compare again to see. (504)' });
+  });
+  it('at write time no answer at all is "could not be reached"', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new AdoNetworkError('https://tfs/x', new TypeError('Failed to fetch')); };
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'Azure DevOps could not be reached.' });
   });
 });
 

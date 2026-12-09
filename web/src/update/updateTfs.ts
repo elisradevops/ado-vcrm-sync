@@ -4,7 +4,7 @@
 // and a history note. A work item changed since the comparison is refused by
 // ADO and reported, never overwritten. Items are written one at a time, so the
 // progress is exact and a failure affects only its own item.
-import { AdoHttpError, adoErrorCode, type AdoRest } from '../probe/adoRest';
+import { AdoHttpError, AdoNetworkError, adoErrorCode, type AdoRest } from '../probe/adoRest';
 import type { FieldWrite } from '../workspace/model';
 
 export interface UpdateItem {
@@ -41,10 +41,10 @@ export function patchFor(item: UpdateItem, note: string): unknown[] {
 const isRevConflict = (err: AdoHttpError) => err.status === 409 || err.status === 412 || (err.status === 400 && /TF26071|VS403351|\btest\b.*\brev\b|\brev\b.*\bfail/i.test(err.body));
 
 /**
- * Azure DevOps could not be reached: the network failed (TypeError), or a gateway in between (the relay, a proxy) said
+ * Azure DevOps could not be reached: the request got no answer (AdoNetworkError; a bug in our own code is not this), or a gateway in between (the relay, a proxy) said
  * ADO did not answer (502, 503, 504). Not an answer from ADO about the work item.
  */
-export const isUnreachable = (err: unknown) => err instanceof TypeError || (err instanceof AdoHttpError && [502, 503, 504].includes(err.status));
+export const isUnreachable = (err: unknown) => err instanceof AdoNetworkError || (err instanceof AdoHttpError && [502, 503, 504].includes(err.status));
 
 function failureText(err: unknown, fields: string[] = []): string {
   if (isUnreachable(err)) return `Azure DevOps could not be reached.${err instanceof AdoHttpError ? ` (${adoErrorCode(err)})` : ''}`;
@@ -121,6 +121,8 @@ export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): P
       return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
     }
     const rule = isRuleError(err);
+    // A gateway error on the real write may come after ADO saved it: say the outcome is unknown, not "not written".
+    if (err instanceof AdoHttpError && [502, 503, 504].includes(err.status)) return { kind: 'failed', reason: `TFS did not confirm the update, so it may or may not have been saved. Compare again to see. (${adoErrorCode(err)})` };
     return { kind: 'failed', reason: failureText(err, rule ? ruleFields(err.body) : []), ...(rule ? { rule } : {}) };
   }
 }

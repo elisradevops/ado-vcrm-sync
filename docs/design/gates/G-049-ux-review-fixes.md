@@ -13,7 +13,7 @@
 
 | Check | Result |
 |---|---|
-| Unit: shared 163, relay 35, web 223 (new: unreachable at check and at write, the file check, the filtered ALM sheet, the ID texts) | PASS |
+| Unit: shared 163, relay 35, web 226 (new: unreachable at check and at write, the file check, the filtered ALM sheet, the ID texts) | PASS |
 | Lint; build with the bundle check | PASS |
 | e2e, whole suite: 314 checks, 15 added for this review, 1 changed (focus after the check) | PASS, 0 FAIL |
 | VCRM-01 with the stub's outage switch: the dialog says TFS could not be reached and nothing was written, offers Check again and not Update, focuses its summary; after the outage, Check again offers the update; only dry runs reached TFS | PASS |
@@ -27,6 +27,24 @@
 
 - The unreachable message first read "so no work item could not be checked" (a double negative); it now reads "so the 5 work items could not be checked".
 - The tour's missing first steps (VCRM-06) came from reading the page while it was being replaced: the tour now reads its steps once the setup is on screen.
+
+## Branch review (2026-12-09), fixed
+
+| Finding | Severity | Fix |
+|---|---|---|
+| A filtered export whose rows still show every value to fix got no "Filtered" note, though each value's rows were cut | Important | The note shows on every filtered export with values to fix (test) |
+| The pinned Customer ID cell hid part of the focused row's focus ring | Important | The cell draws its part of the ring |
+| A password- or label-encrypted .xlsx (an OLE container) was called "not an Excel workbook" | Important | Accepted, so reading it reports the real cause (test) |
+| Tab-separated or UTF-16 text saved as .xls by other tools was refused | Important | .xls refuses only bytes that are neither a workbook nor text (test) |
+| While Help was open, Escape no longer reached an open list, picker or tooltip | Important | Those take their Escape first |
+| A 502, 503 or 504 on the real write said "could not be reached", though ADO may have saved it | Important | It says TFS did not confirm the update and to compare again (test) |
+| Any TypeError counted as an outage, so a bug would read as "check the connection" | Important | Only a request with no answer (`AdoNetworkError`) counts (test) |
+| Check again dropped the keyboard focus | Minor | The heading takes it while checking |
+| A refused file's error stayed after "Keep the current results" | Minor | Cleared there and on New comparison |
+
+The commit titles have no work-item ID (`#<ID> - …`): none was given; not invented.
+
+After the fixes: unit shared 163, relay 35, web 226; e2e 314 of 314 through `tools/e2e/ci-run.sh` on the production build; lint and build pass.
 
 ## Not settled
 

@@ -11,7 +11,7 @@ PASS Customer ID column suggested
 PASS Column pairs suggested by name; Requirement left for the PM: {"Title":"System.Title","Verification Method":"Custom.VerificationMethod","Test Phase":"Custom.TestPhase","Verification Level":"Custom.Level","Requirement":""}
 PASS Values card lists the codes that need a pair, with row counts: A · 8 rows, I · 7 rows, D · 6 rows, T · 5 rows, Sim · 1 row, QT · 28 rows, ATP · 11 rows
 PASS R-39/R-25 axe setup, filled: 0 violations
-PASS Every Customer ID shows its intended status in the ledger: 30 checked (21 rows on first screen)
+PASS Every Customer ID shows its intended status in the ledger: 30 checked (22 rows on first screen)
 PASS Tab counts: matches,differs,customer,tfs,exception
 PASS Run note for the work item without a Customer ID (DEC-048)
 PASS The run note names that work item on screen (task 7)
@@ -38,7 +38,7 @@ PASS Escape cancels the update; nothing is written
 PASS Cancelling the update confirmation returns focus to the button that opened it
 PASS The confirmation's check lists the changed item under "Would fail", and offers to update the other four
 PASS Update all writes four and refuses the one changed after the comparison, per item: 4 work items updated, 1 not updated. TFS was read again, so the results show them as they are now.51017 FAL-2.4: not updated, it changed in 
-PASS TFS got TFS values (HTML, dictionary, ";") and a history note naming the file: Qualification;Acceptance | Updated by VCRM Sync from the customer file falcon-rev-c.xlsx (compared 2026-12-09 08:59). Fields: Description.
+PASS TFS got TFS values (HTML, dictionary, ";") and a history note naming the file: Qualification;Acceptance | Updated by VCRM Sync from the customer file falcon-rev-c.xlsx (compared 2026-12-09 09:12). Fields: Description.
 PASS R-39/R-25 axe update results: 0 violations
 PASS After the update TFS is read again by itself: updated items match, the refused one still differs and keeps "Not updated": FAL-2.1 Matches, FAL-2.4 Differs, tag 1
 PASS Change setup reopens the setup with its choices kept
@@ -122,13 +122,13 @@ PASS Code suggestions say they come from matching rules, not AI
 PASS A good answer is applied as the starting point: header row, ID column and the Requirement pair
 PASS Undo puts the earlier choices back
 PASS Only the header rows and 10 sample rows are sent, never the whole file (DEC-083): 13 rows, last row 13
-PASS No console or page errors (AI): Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 401 (Unauthorized)
+PASS No console or page errors (AI): Failed to load resource: the server responded with a status of 404 (Not Found) | Failed to load resource: the server responded with a status of 401 (Unauthorized)
 PASS After a reload the stored key is used: no setup question
 PASS A rotated key is caught when the workspace opens, with a way to paste a new one
 PASS Remove the key clears it from this browser
 PASS Direct: with an Open WebUI address set, AI is offered without asking the relay, linking to that address
 PASS Direct: only the allowed models are offered
-PASS Direct: the layout is read by Open WebUI called from the page, never through the relay: {"direct":["http://localhost:8090/api/models","http://localhost:8090/api/chat/completions","http://localhost:8090/api/chat/completions"],"relay":[]}
+PASS Direct: the layout is read by Open WebUI called from the page, never through the relay: {"direct":["http://localhost:8090/api/models","http://localhost:8090/api/chat/completions"],"relay":[]}
 PASS No console or page errors (AI direct)
 PASS Direct: an Open WebUI the page cannot reach says so, naming CORS and HTTPS for the administrator
 PASS The first visit starts a short tour, on the TFS query: 1 of 5 · The TFS query
@@ -236,8 +236,8 @@ PASS A field TFS marks read-only is left out of the update, saying which and why
 PASS The dry run finds the rule refusal before anything is sent: "Would fail" names it, with the ALM chip: 51015 FAL-2.2: TFS's rules refuse the value of State. Nothing was written. (400 TF401320) ALM : A rule in TFS refuses it · Contact the ALM team
 PASS When the check ends, the focus is on its summary, so the lists are read before Update (owner, 2026-12-09)
 PASS R-39/R-25 axe confirmation after the dry run: 0 violations
-PASS Before confirming, only dry runs were sent, for exactly the items offered: [{"id":51014,"validateOnly":true},{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true}]
-PASS Only the items that passed are written: none for exception rows, the refused item or the read-only field: [{"id":51014,"validateOnly":true},{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true},{"id":51014,"validateOnly":false},{"id":51016,"validateOnly":false},{"id":51018,"validateOnly":false}]
+PASS Before confirming, only dry runs were sent, for exactly the items offered: [{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true}]
+PASS Only the items that passed are written: none for exception rows, the refused item or the read-only field: [{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51018,"validateOnly":true},{"id":51014,"validateOnly":false},{"id":51016,"validateOnly":false},{"id":51018,"validateOnly":false}]
 PASS The update's results list the refusal as not updated, by TFS's check: 3 work items updated, 1 not updated. TFS was read again, so the results show them as they are now. 51015 FAL-2.2: not updated, TFS's check refused it: TFS's rules refuse the value of State. Nothing wa
 PASS The report lists the rule refusal under "Refused by TFS's rules": [["Refused by TFS's rules","","","",""],["Customer ID","Work item","","Reason","Action"],["FAL-2.2",51015,"","TFS's rules refuse the value of State. Nothing was written. (400 TF401320)","ALM: review the rule, or the value it refuses"]]
 PASS No console or page errors (dry run)
@@ -256,9 +256,9 @@ PASS VCRM-03 A text file named .xlsx is refused with the cause
 PASS VCRM-03 The current results stay: the trail still offers them
 PASS VCRM-03 Keep the current results brings back the same comparison
 PASS No console or page errors (UX review fixes)
-PASS Footer on the sign-in page names this version and build: VCRM Sync 0.1.0 · build 6ea4880 · 2026-12-09
+PASS Footer on the sign-in page names this version and build: VCRM Sync 0.1.0 · build 9c61bac · 2026-12-09
 PASS "Read the query" stays beside the picker (standalone, light, 1440 px): {"beside":true}
-PASS Footer on setup names this version and build: VCRM Sync 0.1.0 · build 6ea4880 · 2026-12-09
+PASS Footer on setup names this version and build: VCRM Sync 0.1.0 · build 9c61bac · 2026-12-09
 PASS Footer on the results sits below the content, on screen, no overflow (standalone, light, 1440 px): {"below":true,"onScreen":true,"overflow":0}
 PASS R-39/R-25 axe results with the footer, standalone light 1440: 0 violations
 PASS "Read the query" stays beside the picker (standalone, dark, 1024 px): {"beside":true}

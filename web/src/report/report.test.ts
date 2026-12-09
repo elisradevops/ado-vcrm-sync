@@ -133,6 +133,12 @@ describe('buildReport on the fixtures', () => {
     const full = rows('Values to fix (ALM)').length - 1;
     expect(v[1][1]).toBe(`No values to fix in the exported rows. The full comparison has ${full} value${full === 1 ? '' : 's'} to fix (ALM: 0). Export without a filter to list them all.`);
   });
+  it('a filtered export with values to fix says it lists only the rows exported, even when every value still appears (review)', () => {
+    const shown = view.rows.filter((r) => r.exceptions.some((e) => e.kind === 'value-not-in-dictionary'));
+    const f = XLSX.read(writeXlsx(buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, { rows: shown, filter: 'Exception' })));
+    const v = XLSX.utils.sheet_to_json<string[]>(f.Sheets['Values to fix (ALM)'], { header: 1, defval: '' });
+    expect(v.some((r) => r[0] === 'Filtered' && String(r[1]).startsWith('This sheet lists the rows exported (Exception).'))).toBe(true);
+  });
   it('names the file after the customer file and the date', () => {
     expect(reportFileName('Falcon VCRM (rev C).xlsx', at)).toBe('vcrm-comparison-Falcon-VCRM-rev-C-2026-12-07.xlsx');
   });

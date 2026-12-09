@@ -735,3 +735,5 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .drow:hover .c.id { background: var(--surface-2); }
 .vcrm.fx .drow:active .c.id { background: var(--select); }
 .vcrm .drow[aria-selected="true"] .c.id { background: var(--select); box-shadow: inset 3px 0 0 var(--brand), 1px 0 0 var(--rule); }
+/* The row's focus ring is drawn under the pinned cell, so the cell draws its part of it (WCAG 2.4.7). */
+.vcrm .drow:focus-visible .c.id { box-shadow: inset 2px 0 0 var(--focus), inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus), 1px 0 0 var(--rule); }

@@ -670,8 +670,11 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // When the check ends, the focus goes to its summary (owner, 2026-12-09): the PM reads the lists, then reaches Update.
+  // Checking again replaces the button that had the focus, so the focus goes to the heading meanwhile.
+  const rechecking = useRef(false);
   useEffect(() => {
-    if (!checking) headRef.current?.focus();
+    if (!checking || rechecking.current) headRef.current?.focus();
+    if (!checking) rechecking.current = false;
   }, [checking]);
   const pass = items.filter((i) => checked[i.key]?.kind === 'ok');
   const notChecked = items.filter((i) => checked[i.key]?.kind === 'unreachable');
@@ -681,6 +684,7 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
   const rowOf = (i: UpdateItem) => rows.find((x) => x.key === i.key);
   const confirm = () => onConfirm(pass, fail.map((i) => ({ key: i.key, outcome: refusalOutcome(checked[i.key]) })));
   const checkAgain = () => {
+    rechecking.current = true;
     setChecked((c) => Object.fromEntries(Object.entries(c).filter(([, o]) => o.kind !== 'unreachable')));
     start(notChecked);
   };
@@ -691,7 +695,7 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
     <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" aria-busy={checking} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
       {checking ? (
         <>
-          <h2 id="confirm-title">Checking {fmt(items.length - done)} {many(items.length - done)} with TFS…</h2>
+          <h2 id="confirm-title" ref={headRef} tabIndex={-1}>Checking {fmt(items.length - done)} {many(items.length - done)} with TFS…</h2>
           <p>TFS checks each update against its rules, without saving anything. Then you choose whether to update.</p>
           <p className="callout info check-progress" role="status">
             <span className="bar" aria-hidden="true"><span style={{ width: `${(done / items.length) * 100}%` }} /></span>

@@ -253,7 +253,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     if (helpAt === null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('dialog[open], .tour')) return;
-      if ((e.target as HTMLElement | null)?.closest?.('#guide')) return; // the guide's own handler closes it
+      // The guide's own handler closes it; an open list, a picker or a tooltip takes its Escape first.
+      if ((e.target as HTMLElement | null)?.closest?.('#guide, [aria-expanded="true"], [role="listbox"], [role="combobox"], .tip-wrap:not(.tip-hidden)')) return;
       e.stopPropagation();
       setHelpAt(null);
     };
@@ -680,12 +681,14 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     setShowSetup(true);
   }
   function newComparison() {
+    setFileError('');
     openSetup();
     setNewRun(true);
     setEditFile(true);
     setShowSetup(true);
   }
   function keepResults() {
+    setFileError('');
     setNewRun(false);
     setEditFile(false);
     setShowSetup(false);
