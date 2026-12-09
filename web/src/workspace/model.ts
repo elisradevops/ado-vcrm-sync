@@ -472,7 +472,7 @@ export const STATUS_TIP: Record<ViewStatus, string> = {
   differs: 'On both sides, at least one field different.',
   customer: 'In the customer file, with no work item for its Customer ID in the selected query.',
   tfs: 'A work item in the query whose Customer ID is not in the file.',
-  exception: 'Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.',
+  exception: 'Not compared cleanly: no Customer ID, a Customer ID used twice, a value the dictionary does not cover, a cell not read yet, or several values in a one-value field.',
 };
 
 /** One sentence that adds the table's rows up by side (DEC-094: the counts explained). */

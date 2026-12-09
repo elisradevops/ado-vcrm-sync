@@ -24,7 +24,7 @@ export const TOPICS: Record<HelpScreen, Topic[]> = {
         <dt><StatusPill status="differs" /></dt><dd>On both sides, at least one field different. The row names the fields.</dd>
         <dt><StatusPill status="customer" /></dt><dd>In the customer file, with no work item for its Customer ID in the selected query.</dd>
         <dt><StatusPill status="tfs" /></dt><dd>A work item in the query whose Customer ID is not in the file.</dd>
-        <dt><StatusPill status="exception" /></dt><dd>Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.</dd>
+        <dt><StatusPill status="exception" /></dt><dd>Not compared cleanly: no Customer ID, a Customer ID used twice, a value the dictionary does not cover, a cell not read yet, or several values in a one-value field.</dd>
       </dl>
     ) },
     { id: 'counts', title: 'Why the numbers differ', body: <><p><b>Customer file</b> counts the requirement rows below the header; title rows and empty rows are not counted, so it can be lower than the rows on the sheet. <b>TFS query</b> counts the work items with a Customer ID; one without is named above the table and not compared.</p><p><b>All</b> counts each row of the table: requirements on both sides once, plus those on one side only, plus customer rows with no Customer ID.</p></> },
