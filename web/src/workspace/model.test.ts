@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, dictUnsaved, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, dictUnsaved, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, valuesFrom, requirementTextOf, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -284,5 +284,25 @@ describe('unsaved dictionary changes (VCRM-E03)', () => {
   });
   it('with the store off (nothing saved here) the session is the reference', () => {
     expect(dictUnsaved(session, null, true, draft(session))).toEqual({ changes: 0, failed: false });
+  });
+});
+
+describe('valuesFrom (A3)', () => {
+  const col = (x: Partial<ColumnInfo>): ColumnInfo => ({ referenceName: 'Sample.F', name: 'F', def: { referenceName: 'Sample.F', name: 'F', type: 'string', isPicklist: true }, sample: [], ...x });
+  it('names the source of each list and its size', () => {
+    expect(valuesFrom(col({ allowedFrom: 'picklist', def: { referenceName: 'Sample.F', name: 'F', type: 'string', isPicklist: true, isPicklistSuggested: true } }), ['A', 'B'], 'Requirement', false)).toBe('its suggested picklist, 2 values');
+    expect(valuesFrom(col({ allowedFrom: 'type' }), ['A'], 'Requirement', true)).toBe('the Requirement rules, 1 value, narrowed per item by the cascade rules');
+    expect(valuesFrom(col({ control: { multiValueControl: true, valuesInput: 'A;B;C' } }), ['A', 'B', 'C'], 'Requirement', false)).toBe('the form\'s multivalue control, 3 values');
+    expect(valuesFrom(col({}), [], 'Requirement', false)).toBe('not read, so it compares as free text');
+    expect(valuesFrom(col({ def: { referenceName: 'Sample.F', name: 'F', type: 'string' } }), [], undefined, false)).toBeNull();
+  });
+});
+
+describe('requirementTextOf (A5)', () => {
+  it('takes the Description as plain text first, then the Title', () => {
+    expect(requirementTextOf({ 'System.Description': '<p>The unit shall <b>log</b> faults.</p>', 'System.Title': 'Fault log' })).toBe('The unit shall log faults.');
+    expect(requirementTextOf({ 'System.Description': '  ', 'System.Title': 'Fault log' })).toBe('Fault log');
+    expect(requirementTextOf({ 'System.Title': 'Fault log' })).toBe('Fault log');
+    expect(requirementTextOf({ 'Sample.Method': 'METHOD-A' })).toBeNull();
   });
 });

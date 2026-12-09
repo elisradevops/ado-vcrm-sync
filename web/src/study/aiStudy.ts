@@ -3,7 +3,7 @@
 // - direct (DEC-097, inside ADO and wherever OPENWEBUI_URL is set): the browser calls Open WebUI over HTTPS; its
 //   CORS allows this page's origin. The allowed models, the timeout and the cancel are applied here;
 // - through the relay's /llm routes (the standalone variant with only a relay set), as before.
-import { checkStudy, parseStudyAnswer, requestParams, studyMessages, type CheckedStudy, type SheetGrid, type StudyField } from '@vcrm-sync/shared';
+import { cellStudyMessages, checkCellAnswer, checkStudy, parseCellAnswer, parseStudyAnswer, requestParams, studyMessages, type CellDraft, type CellStudyField, type CheckedStudy, type SheetGrid, type StudyField } from '@vcrm-sync/shared';
 
 export type AiRoute = { kind: 'direct'; url: string; allowed: string[] } | { kind: 'relay'; relayUrl: string };
 
@@ -122,4 +122,18 @@ export async function runStudy(s: LlmSession, model: string, grid: SheetGrid, fi
   const text = r.choices?.[0]?.message?.content ?? '';
   const checked = checkStudy(parseStudyAnswer(text), grid, fields, idField);
   return { ...checked, model, seconds: Math.round((Date.now() - started) / 1000) };
+}
+
+/**
+ * AI drafts readings for one field's unsettled cells (DEC-103): only the field's name, its TFS values, its dictionary
+ * codes and the distinct cell texts are sent. Every draft is checked against the field's list and waits for review.
+ */
+export async function runCellStudy(s: LlmSession, model: string, field: CellStudyField, cells: string[], signal?: AbortSignal): Promise<CellDraft[]> {
+  if (s.route.kind === 'direct' && s.route.allowed.length && !s.route.allowed.includes(model)) throw new Error(explainLlmError(400, '{"error":"model_not_allowed"}', 'direct'));
+  const r = await call<{ choices?: { message?: { content?: string } }[] }>(s, 'chat', {
+    method: 'POST',
+    signal,
+    body: JSON.stringify({ model, messages: cellStudyMessages(field, cells), ...requestParams(model, 4000), stream: false }),
+  });
+  return checkCellAnswer(parseCellAnswer(r.choices?.[0]?.message?.content ?? ''), field, cells);
 }

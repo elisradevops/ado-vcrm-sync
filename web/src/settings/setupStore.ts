@@ -5,6 +5,7 @@
 // store, keyed by the project's ID. The same REST calls work inside ADO and
 // through the relay standalone. Concurrency: the document's __etag; a save
 // over someone else's newer save is refused, never silently overwritten.
+import type { CellReadings } from '@vcrm-sync/shared';
 import { AdoHttpError, type AdoRest } from '../probe/adoRest';
 
 const PUBLISHER = 'elisradevops';
@@ -29,6 +30,8 @@ export interface SavedSetup {
   valuePairs: Record<string, Record<string, string>>;
   /** Customer column header -> TFS field ('' = not compared). */
   columnPairs: Record<string, string>;
+  /** TFS field -> exact cell text -> its confirmed reading (DEC-103); absent in setups saved before 0.1.2. */
+  cellReadings?: CellReadings;
   layouts: SavedLayout[];
   /** The customer file's SharePoint/OneDrive link, from the last run that used one (DEC-089). Never a token. */
   sourceLink?: string;
@@ -115,7 +118,10 @@ export function withValuePairs(prev: SavedSetup, valuePairs: SavedSetup['valuePa
   return { ...prev, valuePairs, savedAt: at.toISOString() };
 }
 
-export function mergeSetup(prev: SavedSetup | null, run: Omit<SavedSetup, 'version' | 'savedAt' | 'layouts'> & { layout: SavedLayout }, at: Date): SavedSetup {
+export function mergeSetup(prev: SavedSetup | null, run: Omit<SavedSetup, 'version' | 'savedAt' | 'layouts' | 'cellReadings'> & { layout: SavedLayout; cellReadings?: CellReadings }, at: Date): SavedSetup {
+  // Readings merge per field and cell: this run's confirmed readings over the saved ones, never dropping others.
+  const cellReadings: CellReadings = { ...(prev?.cellReadings ?? {}) };
+  for (const [field, byCell] of Object.entries(run.cellReadings ?? {})) cellReadings[field] = { ...(cellReadings[field] ?? {}), ...byCell };
   const layouts = [run.layout, ...(prev?.layouts ?? []).filter((l) => !(l.headerRow === run.layout.headerRow && l.idColumn === run.layout.idColumn && l.headers.join('\u0001') === run.layout.headers.join('\u0001')))].slice(0, MAX_LAYOUTS);
   return {
     version: 1,
@@ -123,6 +129,7 @@ export function mergeSetup(prev: SavedSetup | null, run: Omit<SavedSetup, 'versi
     idField: run.idField,
     valuePairs: { ...(prev?.valuePairs ?? {}), ...run.valuePairs },
     columnPairs: { ...(prev?.columnPairs ?? {}), ...run.columnPairs },
+    ...(Object.keys(cellReadings).length ? { cellReadings } : {}),
     layouts,
     ...((run.sourceLink ?? prev?.sourceLink) ? { sourceLink: run.sourceLink ?? prev?.sourceLink } : {}),
     savedAt: at.toISOString(),

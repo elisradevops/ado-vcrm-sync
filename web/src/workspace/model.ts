@@ -4,6 +4,7 @@
 import {
   comparisonClass,
   comparisonForm,
+  htmlToText,
   indexOfAllowed,
   mapValue,
   resolveFieldDomain,
@@ -24,8 +25,10 @@ export interface ColumnInfo {
   referenceName: string;
   name: string;
   def: AdoFieldDefinition | null;
-  /** Allowed values from the work item type ($expand=allowedValues). */
+  /** Allowed values: the field's picklist, else the work item type's rules ($expand=allowedValues). */
   allowed?: string[];
+  /** Where `allowed` came from (A3), shown beside the field. */
+  allowedFrom?: 'picklist' | 'type';
   /** The form's control for the field (DEC-098): the multivalue control and its own values; null when the layout could not be read. */
   control?: FormControlInfo | null;
   /** Values the field holds in the query's items (data probe for multi-value). */
@@ -67,13 +70,18 @@ export interface PendingValue {
   rows: number;
 }
 
-/** Per field: customer values that have no pair and no matching allowed value, most frequent first. */
+/**
+ * Per field: customer values that have no pair and no matching allowed value, most frequent first. Takes the rows as
+ * `readCustomerCells` reads them (DEC-103), so notes and unread text are never offered as codes, and a one-value cell
+ * holding several values is left to its own Exception.
+ */
 export function valuesNeedingPairs(customer: CustomerRow[], specs: FieldSpec[]): Record<string, PendingValue[]> {
   const out: Record<string, PendingValue[]> = {};
   for (const spec of specs) {
     if ((spec.kind !== 'single' && spec.kind !== 'multi') || !spec.allowedValues) continue;
     const counts = new Map<string, { value: string; rows: number }>();
     for (const row of customer) {
+      if (row.several?.[spec.field]) continue;
       const raw = row.values[spec.field] ?? '';
       const values = spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : [];
       for (const v of values) {
@@ -166,6 +174,8 @@ export interface FieldView {
   html: boolean;
   customer: string | null;
   tfs: string | null;
+  /** Text of the customer cell read as notes and left out of the comparison (DEC-103). */
+  notes?: string[];
   /**
    * For choice fields: the values side by side after the dictionary, each
    * customer code shown with the TFS value it pairs to, changed values marked.
@@ -266,6 +276,12 @@ export interface ViewRow {
   key: string;
   customerId: string;
   customerTitle: string | null;
+  /**
+   * The requirement as the customer file states it (A5): the column paired with Description (the VCRM's Requirement,
+   * in most files), else the one paired with Title. Null without a customer row or a column for either. Display and
+   * search only: the title comparison keeps `customerTitle`.
+   */
+  requirementText: string | null;
   tfsTitle: string | null;
   row?: number;
   workItem?: number;
@@ -288,6 +304,8 @@ export interface RunView {
   runNotes: RunException[];
   complete: boolean;
   unread: number;
+  /** The query returned the server's limit of results: items may be missing even with none unread (A6). */
+  truncated?: boolean;
   customerRows: number;
   tfsItems: number;
 }
@@ -364,6 +382,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         note: [pairNote(fr?.outcome, c?.values[s.field], s), ...(fr?.rules.map((r) => RULE_NOTES[r] ?? r) ?? [])].filter(Boolean).join(' '),
         html: s.kind === 'html',
         customer: c ? (c.values[s.field] ?? '') : null,
+        ...(c?.notes?.[s.field]?.length ? { notes: c.notes[s.field] } : {}),
         // E2: multi-values show "A; B", so a narrow column breaks between values, not inside one. Display only.
         tfs: t ? (s.kind === 'multi' ? (t.values[s.field] ?? '').replace(/\s*;\s*/g, '; ') : (t.values[s.field] ?? '')) : null,
         parts: fr?.outcome === 'differs' && c && t && (s.kind === 'single' || s.kind === 'multi') ? choiceDiff(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
@@ -373,6 +392,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       key: res.key,
       customerId: c?.id ?? t?.customerId ?? '(no Customer ID)',
       customerTitle: c ? (c.values['System.Title'] ?? '') : null,
+      requirementText: c ? requirementTextOf(c.values) : null,
       tfsTitle: t ? (t.values['System.Title'] ?? '') : null,
       row: c?.row,
       workItem: t?.id,
@@ -391,9 +411,18 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
     runNotes: out.exceptions.filter((e) => e.scope === 'run').map(named),
     complete: out.integrity.complete,
     unread: out.integrity.unreadIds.length,
+    ...(out.integrity.truncated ? { truncated: true } : {}),
     customerRows: customer.length,
     tfsItems: tfs.filter((t) => t.customerId).length,
   };
+}
+
+/** A5: the requirement's own text from a customer row: Description first (as plain text), then Title. */
+export function requirementTextOf(values: Record<string, string>): string | null {
+  const description = values['System.Description'] !== undefined ? htmlToText(values['System.Description']).trim() : '';
+  if (description) return description;
+  const title = values['System.Title']?.trim();
+  return title || null;
 }
 
 /** Query columns that hold requirement data but no customer column is paired with. */
@@ -475,7 +504,8 @@ export const TITLE_FIELD = 'System.Title';
 
 /** The fields that differ in a row (the title included), as the ledger's chips show them. */
 export function changedFields(r: ViewRow): string[] {
-  const out = r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle ? [TITLE_FIELD] : [];
+  // An empty customer title is no title given (no Title column), not a difference (A5).
+  const out = r.customerTitle?.trim() && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle ? [TITLE_FIELD] : [];
   for (const f of r.fields) if (f.mark === 'differs' || f.mark === 'unpaired') out.push(f.field);
   return out;
 }
@@ -496,9 +526,23 @@ export function applyFilter(rows: ViewRow[], filter: Filter, query: string, fiel
     (r) =>
       (filter === 'all' || r.status === filter) &&
       (!field || changedFields(r).includes(field)) &&
-      (!q || r.customerId.toLowerCase().includes(q) || (r.customerTitle ?? r.tfsTitle ?? '').toLowerCase().includes(q)),
+      (!q || r.customerId.toLowerCase().includes(q) || (r.requirementText ?? r.customerTitle ?? r.tfsTitle ?? '').toLowerCase().includes(q)),
   );
 }
 
 /** Plain text of a TFS HTML value, for display. */
 export const plain = (html: string | null) => (html === null ? null : html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim());
+
+/**
+ * Where a field's values come from, in words, with how many (A3): "its suggested picklist, 16 values". Null for a
+ * field without a list of values (free text, numbers, dates). `list` is the field's final list (DEC-098).
+ */
+export function valuesFrom(col: ColumnInfo, list: string[], workItemType: string | undefined, cascaded: boolean): string | null {
+  const n = `${list.length.toLocaleString('en-US')} ${list.length === 1 ? 'value' : 'values'}`;
+  const narrowed = cascaded ? ', narrowed per item by the cascade rules' : '';
+  if (col.control?.multiValueControl && col.control.valuesInput?.trim()) return `the form's multivalue control, ${n}${narrowed}`;
+  if (col.allowedFrom === 'picklist') return `its ${col.def?.isPicklistSuggested ? 'suggested ' : ''}picklist, ${n}${narrowed}`;
+  if (col.allowedFrom === 'type') return `the ${workItemType ?? 'work item type'} rules, ${n}${narrowed}`;
+  if (col.def?.isPicklist || col.control?.multiValueControl) return 'not read, so it compares as free text';
+  return null;
+}

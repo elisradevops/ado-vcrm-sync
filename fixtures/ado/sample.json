@@ -1,0 +1,170 @@
+{
+  "project": "Falcon",
+  "workItemType": "Requirement",
+  "query": {
+    "id": "5a3c7e21-0b4d-4e8f-9a1b-2c3d4e5f6a7b",
+    "name": "VCRM Sample",
+    "path": "Shared Queries/VCRM Sample",
+    "queryType": "flat",
+    "columns": [
+      {
+        "referenceName": "System.Id",
+        "name": "ID"
+      },
+      {
+        "referenceName": "System.Title",
+        "name": "Title"
+      },
+      {
+        "referenceName": "Sample.LegacyRef",
+        "name": "Customer legacy ref"
+      },
+      {
+        "referenceName": "Sample.CustomerRef",
+        "name": "Customer ref"
+      },
+      {
+        "referenceName": "System.Description",
+        "name": "Description"
+      },
+      {
+        "referenceName": "Sample.Method",
+        "name": "Sample method"
+      },
+      {
+        "referenceName": "Sample.Stage",
+        "name": "Sample stage"
+      }
+    ]
+  },
+  "fields": {
+    "Sample.LegacyRef": {
+      "referenceName": "Sample.LegacyRef",
+      "name": "Customer legacy ref",
+      "type": "string"
+    },
+    "Sample.CustomerRef": {
+      "referenceName": "Sample.CustomerRef",
+      "name": "Customer ref",
+      "type": "string"
+    },
+    "Sample.Method": {
+      "referenceName": "Sample.Method",
+      "name": "Sample method",
+      "type": "string",
+      "isPicklist": true,
+      "isPicklistSuggested": false,
+      "picklistId": "pl-sample-method"
+    },
+    "Sample.Stage": {
+      "referenceName": "Sample.Stage",
+      "name": "Sample stage",
+      "type": "string",
+      "isPicklist": true,
+      "isPicklistSuggested": true,
+      "picklistId": "pl-sample-stage"
+    }
+  },
+  "allowedValues": {
+    "Sample.Method": [
+      "METHOD-A",
+      "METHOD-B"
+    ],
+    "Sample.Stage": [
+      "STAGE-A",
+      "STAGE-B"
+    ]
+  },
+  "items": [
+    {
+      "id": 61001,
+      "fields": {
+        "System.Id": 61001,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 1",
+        "System.Description": "<p>The unit shall log every fault with a time stamp.</p>",
+        "Sample.LegacyRef": "L-1",
+        "Sample.CustomerRef": "S-1",
+        "Sample.Method": "METHOD-A",
+        "Sample.Stage": "STAGE-A"
+      }
+    },
+    {
+      "id": 61002,
+      "fields": {
+        "System.Id": 61002,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 2",
+        "System.Description": "<p>The unit shall show its status on the panel.</p>",
+        "Sample.LegacyRef": "L-2",
+        "Sample.CustomerRef": "S-2",
+        "Sample.Method": "METHOD-A",
+        "Sample.Stage": "STAGE-A;STAGE-B"
+      }
+    },
+    {
+      "id": 61003,
+      "fields": {
+        "System.Id": 61003,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 3",
+        "System.Description": "<p>The unit shall report its health every second.</p>",
+        "Sample.LegacyRef": "L-3",
+        "Sample.CustomerRef": "S-3",
+        "Sample.Method": "METHOD-A",
+        "Sample.Stage": "STAGE-B"
+      }
+    },
+    {
+      "id": 61004,
+      "fields": {
+        "System.Id": 61004,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 4",
+        "System.Description": "<p>The unit shall keep the last 50 events.</p>",
+        "Sample.LegacyRef": "L-4",
+        "Sample.CustomerRef": "S-4",
+        "Sample.Method": "METHOD-B",
+        "Sample.Stage": "STAGE-A"
+      }
+    },
+    {
+      "id": 61005,
+      "fields": {
+        "System.Id": 61005,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 5",
+        "System.Description": "<p>The unit shall restart after a power loss.</p>",
+        "Sample.LegacyRef": "L-5",
+        "Sample.CustomerRef": "S-5",
+        "Sample.Method": "METHOD-B",
+        "Sample.Stage": "STAGE-A"
+      }
+    },
+    {
+      "id": 61006,
+      "fields": {
+        "System.Id": 61006,
+        "System.Rev": 3,
+        "System.ChangedDate": "2026-12-01T09:00:00Z",
+        "System.WorkItemType": "Requirement",
+        "System.Title": "Sample requirement 6",
+        "System.Description": "<p>The unit shall reject a bad checksum.</p>",
+        "Sample.LegacyRef": "L-6",
+        "Sample.CustomerRef": "S-7",
+        "Sample.Method": "METHOD-B",
+        "Sample.Stage": "STAGE-B"
+      }
+    }
+  ]
+}

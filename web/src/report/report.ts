@@ -28,6 +28,8 @@ export const EXCEPTION_LABEL: Record<ExceptionKind, string> = {
   'missing-id': 'No Customer ID',
   'duplicate-id': 'Customer ID used twice',
   'value-not-in-dictionary': 'Value not in the dictionary',
+  'cell-not-read': 'Cell not read yet',
+  'several-values': 'Several values in a one-value field',
   'value-not-allowed': 'Value not allowed in TFS',
   'same-id-different-requirement': 'Different requirement',
   'items-not-read': 'Work items not read',
@@ -70,7 +72,7 @@ export function diffCells(customer: string, tfs: string, parts?: { left: Part[];
   return [runs(d.left, 'del'), runs(d.right, 'add')];
 }
 
-const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
+const titleDiffers = (r: ViewRow) => !!r.customerTitle?.trim() && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle; // empty: no title given (A5)
 const num = (n: number | undefined) => (n === undefined ? null : n);
 
 /** Every row exception once (one exception can cover several rows), in ledger order. */
@@ -159,7 +161,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
       { text: 'Run', style: 'label' },
       view.complete
         ? 'Complete: every work item in the query was read.'
-        : { runs: [{ text: `Incomplete: ${view.unread} work item${view.unread === 1 ? '' : 's'} could not be read. Customer only results are provisional.`, color: AMBER, bold: true }] },
+        : { runs: [{ text: view.unread > 0 ? `Incomplete: ${view.unread} work item${view.unread === 1 ? '' : 's'} could not be read. Customer only results are provisional.` : 'Incomplete: the query returned the server\'s limit of results, so some work items may be missing. Customer only results are provisional.', color: AMBER, bold: true }] },
     ],
     [],
     [{ text: 'Status', style: 'label' }, { text: 'Requirements', style: 'label' }],
@@ -178,24 +180,25 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
   ];
   if (view.runNotes.length) summary.push([], [{ text: 'Notes', style: 'label' }], ...view.runNotes.map((n) => [EXCEPTION_LABEL[n.kind], n.detail]));
 
-  const differences: Cell[][] = [['Customer ID', 'Status', 'Field', 'Customer value', 'TFS value', 'Work item', 'Revision', 'Changed', 'Row in file']];
+  const differences: Cell[][] = [['Customer ID', 'Status', 'Field', 'Customer value', 'TFS value', 'Work item', 'Revision', 'Changed', 'Row in file', 'Notes not compared']];
   const rev = (r: ViewRow): Cell[] => [num(r.rev), r.changedDate ? formatDateTime(r.changedDate) : null];
   for (const r of shown) {
-    const fields: [string, string, string, ViewRow['fields'][number]['parts']][] = [];
+    const fields: [string, string, string, ViewRow['fields'][number]['parts'], string][] = [];
     // Unrelated titles of a different-requirement exception are listed under Exceptions, not diffed word by word.
-    if (titleDiffers(r) && !r.exceptions.some((e) => e.kind === 'same-id-different-requirement')) fields.push(['Title', r.customerTitle!, r.tfsTitle!, undefined]);
-    for (const f of r.fields) if (f.mark === 'differs') fields.push([f.label, f.customer ?? '', (f.html ? plain(f.tfs) : f.tfs) ?? '', f.parts]);
+    if (titleDiffers(r) && !r.exceptions.some((e) => e.kind === 'same-id-different-requirement')) fields.push(['Title', r.customerTitle!, r.tfsTitle!, undefined, '']);
+    // The notes read out of a customer cell stay with its row (DEC-103).
+    for (const f of r.fields) if (f.mark === 'differs') fields.push([f.label, f.customer ?? '', (f.html ? plain(f.tfs) : f.tfs) ?? '', f.parts, (f.notes ?? []).join('; ')]);
     // The customer value of a field with a value TFS lacks is highlighted (DEC-100).
     const almFields = new Set(r.exceptions.filter(isAlm).map((e) => r.fields.find((f) => f.field === e.field)?.label));
-    for (const [label, cust, tfs, parts] of fields) {
+    for (const [label, cust, tfs, parts, notes] of fields) {
       const [left, right] = diffCells(cust, tfs, parts);
-      differences.push([r.customerId, statusCell(r), label, almFields.has(label) ? almCell(left) : left, right, num(r.workItem), ...rev(r), num(r.row)]);
+      differences.push([r.customerId, statusCell(r), label, almFields.has(label) ? almCell(left) : left, right, num(r.workItem), ...rev(r), num(r.row), notes || null]);
     }
   }
 
   const oneSide: Cell[][] = [['Customer ID', 'Status', 'Title', 'Row in file', 'Work item', 'Revision', 'Changed', 'Note']];
   for (const r of shown.filter((x) => x.status === 'customer' || x.status === 'tfs'))
-    oneSide.push([r.customerId, statusCell(r), r.customerTitle ?? r.tfsTitle ?? '', num(r.row), num(r.workItem), ...rev(r), r.provisional ? 'Provisional: some work items could not be read.' : r.hidden ? 'Hidden in Excel.' : '']);
+    oneSide.push([r.customerId, statusCell(r), r.requirementText ?? r.customerTitle ?? r.tfsTitle ?? '', num(r.row), num(r.workItem), ...rev(r), r.provisional ? 'Provisional: some work items could not be read.' : r.hidden ? 'Hidden in Excel.' : '']);
 
   const exceptions: Cell[][] = [['Customer ID', 'Exception', 'Detail', 'Rows in file', 'Work items']];
   for (const { e, row } of rowExceptions(shown)) {
@@ -218,7 +221,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
 
   return [
     { name: 'Summary', widths: [22, 70], rows: summary },
-    { name: 'Differences', widths: [16, 14, 22, 60, 60, 11, 10, 17, 11], rows: differences, header: true },
+    { name: 'Differences', widths: [16, 14, 22, 60, 60, 11, 10, 17, 11, 36], rows: differences, header: true },
     { name: 'One side only', widths: [16, 16, 70, 11, 11, 10, 17, 40], rows: oneSide, header: true },
     { name: 'Exceptions', widths: [16, 30, 80, 14, 14], rows: exceptions, header: true },
     { name: 'Values to fix (ALM)', widths: [22, 26, 24, 60, 50], rows: toFix, header: true },

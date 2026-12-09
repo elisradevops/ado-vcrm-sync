@@ -17,6 +17,8 @@ const expected = JSON.parse(fs.readFileSync(path.join(FIX, 'expected/falcon-rev-
 fs.mkdirSync(OUT, { recursive: true });
 const log = [];
 const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
+/** A workbook with several sheets waits for the person's choice (A1): the fixture's requirements are on the VCRM sheet. */
+const chooseVcrmSheet = async (pg) => { await pg.waitForSelector('#choose-sheet'); await pg.selectOption('#choose-sheet', 'VCRM'); };
 
 // The setup keeps detail behind disclosures (DEC-091). Most checks work with the detail, so this opens each disclosure
 // once as it appears; the calmer-setup section runs without it.
@@ -81,6 +83,7 @@ async function fillSetup(p, ref = 'Shared Queries/VCRM Falcon') {
   await p.getByRole('button', { name: 'Read the query' }).click();
   await p.waitForSelector('#id-field');
   await p.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await chooseVcrmSheet(p);
   await p.waitForSelector('#header-row');
 }
 
@@ -315,6 +318,7 @@ let openBrowser = null;
   await n2.locator('#pickup-continue').click();
   await n2.waitForSelector('#id-field');
   await n2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await chooseVcrmSheet(n2);
   await n2.waitForSelector('#header-row');
   const restored = { req: await n2.inputValue('[id="pair-Requirement"]'), t: await n2.inputValue('[id="val-Custom.VerificationMethod-T"]'), qt: await n2.inputValue('[id="val-Custom.TestPhase-QT"]') };
   ok('Saved column pairs and value pairs are applied to the file', restored.req === 'System.Description' && restored.t === expected.dictionary['Custom.VerificationMethod'].T && restored.qt === expected.dictionary['Custom.TestPhase'].QT, JSON.stringify(restored));
@@ -341,8 +345,12 @@ let openBrowser = null;
   await aiLater(sp);
   await chooseFresh(sp);
   // As in DocGen: the project's fields are checked and its queries offered in a searchable list.
-  await sp.waitForFunction(() => /Customer ID field in Falcon/.test(document.getElementById('project-fields')?.textContent ?? ''));
-  ok('The project\'s Customer ID field is found before any query is read', (await sp.locator('#project-fields').textContent()).includes('Customer ID field in Falcon: Customer ID (Custom.CustomerID).'));
+  // The stub's Falcon project also holds the sample fixture (ado/sample.json), so it has three candidate fields.
+  await sp.waitForFunction(() => /can hold the Customer ID/.test(document.getElementById('project-fields')?.textContent ?? ''));
+  {
+    const pf = await sp.locator('#project-fields').textContent();
+    ok('The project\'s Customer ID fields are found before any query is read', ['Customer ID (Custom.CustomerID)', 'Customer legacy ref (Sample.LegacyRef)', 'Customer ref (Sample.CustomerRef)'].every((f) => pf.includes(f)), pf);
+  }
   await sp.fill('#query-ref', ''); // the saved setup may have filled it
   await sp.locator('#query-ref').click();
   await sp.waitForSelector('#query-list [role="option"]');
@@ -456,6 +464,7 @@ let openBrowser = null;
   ok('A pasted token shows who it is for and until when', /Token for dana@contoso\.com, valid until \d\d:\d\d\./.test(await spp.locator('#sp-token-status').textContent()));
   await axe(spp, 'SharePoint source');
   await spp.getByRole('button', { name: 'Read the file' }).click();
+  await chooseVcrmSheet(spp);
   await spp.waitForSelector('#file-status');
   const spInfo = await spp.locator('.step').filter({ has: spp.locator('h2', { hasText: /^Customer file$/ }) }).textContent();
   ok('The latest version is read from the link and named with who changed it', spInfo.includes('falcon-rev-c.xlsx') && spInfo.includes('from SharePoint') && spInfo.includes('Latest version from SharePoint') && spInfo.includes('by Dana Levi') && (await spp.inputValue('#header-row')) === '3', spInfo.slice(0, 200));
@@ -492,6 +501,13 @@ let openBrowser = null;
   await cs.waitForSelector('#query-status');
   ok('Calm: a read query becomes one summary line with Change', (await cs.locator('#query-status').textContent()).includes('VCRM Falcon · 28 work items · matched on Customer ID') && (await cs.locator('#query-ref').count()) === 0 && (await cs.getByRole('button', { name: 'Change the tfs query' }).count()) === 1);
   await cs.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+  await cs.waitForSelector('#choose-sheet');
+  {
+    const opts = await cs.locator('#choose-sheet option').allTextContents();
+    ok('A1: a workbook with several sheets waits for a worksheet choice; nothing is read before it',
+      opts.join('|') === 'Choose a worksheet|VCRM|Revision history' && (await cs.locator('#header-row').count()) === 0 && (await cs.locator('#step-read').count()) === 0 && (await cs.inputValue('#choose-sheet')) === '', opts.join('|'));
+  }
+  await chooseVcrmSheet(cs);
   await cs.waitForSelector('#file-status');
   await settle(cs);
   const calm = await cs.evaluate(() => {
@@ -501,16 +517,18 @@ let openBrowser = null;
     const sc = document.querySelector('.scroll');
     return { controls: [...main.querySelectorAll('input:not(.sr), select, button:not(.info-mark), summary, a[href]')].filter(visible).length, screens: Math.round((sc.scrollHeight / sc.clientHeight) * 10) / 10 };
   });
-  ok('Calm: after the query and file, about half of the old page (26 controls, 2.2 screens)', calm.controls <= 13 && calm.screens <= 1.3, JSON.stringify(calm));
+  // A2: ATP is no longer guessed from its first letter, so it is one more question (one select) than before.
+  ok('Calm: after the query and file, about half of the old page (26 controls, 2.2 screens)', calm.controls <= 14 && calm.screens <= 1.4, JSON.stringify(calm));
   ok('Calm: what was worked out is one sentence; only the unpaired column is asked', (await cs.locator('#read-sentence').textContent()).includes('Headers on row 3, Customer ID in Req ID, 4 of 5 columns') && (await cs.locator('.ask').first().textContent()).includes('Requirement isn\'t paired yet. Its text looks like Description'));
   ok('Calm: the bar names that question', (await cs.locator('.actionbar .ready').textContent()) === 'Next: pair the Requirement column, or leave it out.');
   await axe(cs, 'calm setup with questions');
   await cs.screenshot({ path: `${OUT}/calm-setup.png` });
   await cs.getByRole('button', { name: 'Pair with Description' }).click();
-  ok('Calm: likely value pairs are offered, not applied', (await cs.locator('.suggest').textContent()).includes('A → Analysis') && (await cs.locator('.suggest').textContent()).includes('QT → Qualification') && (await cs.locator('.actionbar .ready').textContent()).includes('6 suggested value pairs'));
-  await cs.getByRole('button', { name: 'Accept 6 suggestions' }).click();
-  ok('Calm: then only the code with no likely value is asked', (await cs.locator('.ask').count()) === 1 && (await cs.locator('.ask').textContent()).includes('Sim in Verification Method (1 row) has no likely TFS value'));
+  ok('Calm: likely value pairs are offered, not applied', (await cs.locator('.suggest').textContent()).includes('A → Analysis') && (await cs.locator('.suggest').textContent()).includes('QT → Qualification') && (await cs.locator('.actionbar .ready').textContent()).includes('5 suggested value pairs') && !(await cs.locator('.suggest').textContent()).includes('ATP'));
+  await cs.getByRole('button', { name: 'Accept 5 suggestions' }).click();
+  ok('Calm: then only the codes with no likely value are asked (ATP: no first-letter guess, A2)', (await cs.locator('.ask').count()) === 2 && (await cs.locator('.ask').allTextContents()).some((t) => t.includes('Sim in Verification Method (1 row) has no likely TFS value')) && (await cs.locator('.ask').allTextContents()).some((t) => t.includes('ATP in Test Phase')));
   await cs.selectOption('[id="ask-Custom.VerificationMethod-Sim"]', 'Test');
+  await cs.selectOption('[id="ask-Custom.TestPhase-ATP"]', 'Acceptance');
   ok('Calm: with nothing left to decide, Compare is the one primary action', (await cs.locator('.ask').count()) === 0 && (await cs.locator('.actionbar .btn.primary').textContent()).startsWith('Compare'));
   await cs.getByRole('button', { name: /^Compare \d+ rows/ }).click();
   await cs.waitForSelector('[data-key]');
@@ -615,7 +633,10 @@ let openBrowser = null;
   ok('"What AI was sent" names the rows, the sheet and the model', await ai.locator('.ai-sent').innerText().then((t) => t.includes('Rows 1 to 13 of sheet VCRM') && t.includes('fixture-good')));
   ok('Pairs made by AI are marked AI in "Paired by", with the reason on hover', (await ai.locator('.pairs .src-tag.ai').count()) >= 1 && (await ai.locator('.pairs .tip-wrap:has(.src-tag.ai) .tip').first().textContent()).length > 0);
   ok('Code suggestions say they come from matching rules, not AI', (await ai.locator('#step-codes').textContent()).includes('suggested by matching rules (not AI)'));
-  ok('A good answer is applied as the starting point: header row, ID column and the Requirement pair', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID' && (await ai.inputValue('[id="pair-Requirement"]')) === 'System.Description');
+  ok('A good answer is applied as the starting point: header row and ID column', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID');
+  // A7: the Requirement pair was cleared by hand above, so a new reading keeps that choice and says so.
+  ok('A7: a new reading never overwrites a column the person paired; it says it kept their choice', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-kept').textContent()).includes('Kept your choice for "Requirement" (AI suggested Description)'));
+  ok('A7: the result names the checks it ran', (await ai.locator('#ai-checks').textContent()).includes('"Req ID" is filled and unique'));
   await ai.getByRole('button', { name: 'Undo' }).click();
   ok('Undo puts the earlier choices back', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-result').textContent()).includes('Undone'));
   const sent = await (await fetch('http://localhost:8090/api/_last', { headers: { Authorization: 'Bearer stub-owui-key' } })).json();
@@ -899,6 +920,7 @@ let openBrowser = null;
     await st.waitForSelector('#id-field');
     ok('Reading the query also reads the form layout and the project properties (the multivalue control, the cascade rules)', asked.includes('layout') && asked.includes('properties'), JSON.stringify(asked));
     await st.setInputFiles('#vcrm-file', { name: 'falcon-rev-c-burn-in.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file });
+    await chooseVcrmSheet(st);
     await st.waitForSelector('#header-row');
     ok('Setup asks for a pair for the unknown Test Phase code', await st.locator('[id="val-Custom.TestPhase-Burn-in"]').count().then((n) => n === 1));
     const tpOptions = await st.locator('[id="val-Custom.TestPhase-Burn-in"] option').allTextContents();
@@ -924,6 +946,7 @@ let openBrowser = null;
     await sp2.locator('#pickup-continue').click();
     await sp2.waitForSelector('#id-field');
     await sp2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+    await chooseVcrmSheet(sp2);
     await sp2.waitForSelector('#header-row');
     const askQT = sp2.locator('[id="ask-Custom.TestPhase-QT"]');
     ok('A saved pair ADO no longer accepts is asked again, naming the old value', (await askQT.count()) === 1 && (await sp2.locator('.ask', { has: askQT }).innerText()).includes('was paired with Burn-in phase, which Test Phase no longer accepts in TFS'));
@@ -948,6 +971,7 @@ let openBrowser = null;
     await al.locator('#pickup-continue').click();
     await al.waitForSelector('#id-field');
     await al.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+    await chooseVcrmSheet(al);
     await al.waitForSelector('#header-row');
     ok('Setup: the pair TFS no longer accepts carries the ALM chip', (await al.locator('tr', { has: al.locator('[id="val-Custom.TestPhase-QT"]') }).locator('.alm-chip').count()) === 1);
     await al.getByRole('button', { name: 'Compare' }).click();
@@ -978,6 +1002,7 @@ let openBrowser = null;
       await g.locator('#pickup-continue').click();
       await g.waitForSelector('#id-field');
       await g.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
+      await chooseVcrmSheet(g);
       await g.waitForSelector('#header-row');
       await g.getByRole('button', { name: 'Compare' }).click();
       await g.waitForSelector('[data-key]');
@@ -1259,7 +1284,7 @@ let openBrowser = null;
       const pg = await fresh({ unread: [51014] });
       await pg.fill('#q', 'FAL-2.1');
       const tfsCell = flat(await pg.locator('[data-key="FAL-2.1"] .c.tfs').innerText());
-      ok('VCRM-E04 Screen: the provisional row says its presence in TFS is unverified, not "Not in TFS"', /Not verified in TFS/.test(tfsCell) && !/^Not in TFS$/.test(tfsCell), tfsCell);
+      ok('VCRM-E04 Screen: the provisional row says its presence in the query is unverified, not "Not in the selected query" (A6)', /Not verified in the selected query/.test(tfsCell) && !/^Not in the selected query$/.test(tfsCell), tfsCell);
       await pg.locator('[data-key="FAL-2.1"]').click();
       ok('VCRM-E04 The provisional row offers no update', (await pg.getByRole('button', { name: /^Update 1 field in TFS/ }).count()) === 0);
       await pg.fill('#q', '');
@@ -1778,6 +1803,73 @@ let openBrowser = null;
     await ic.evaluate(() => { document.documentElement.style.filter = 'grayscale(1)'; });
     await ic.screenshot({ path: `${OUT}/icons-results-greyscale.png` });
     await ic.context().close();
+  }
+
+  // Mapping integrity (fix spec 2026-12-09, A1-A7) on the synthetic sample (fixtures/vcrm/sample-multi.xlsx,
+  // ado/sample.json): a workbook with several sheets, cells holding notes, a misleading Customer ID candidate, and AI
+  // drafting the reading of a cell no rule can read. Runs last: it shares the Falcon project's saved setup.
+  {
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+    const sr = await setUp(browser, { ai: 'keep' });
+    const dlg = sr.locator('dialog.ai-dialog[open]');
+    await dlg.waitFor({ timeout: 5000 });
+    await sr.fill('#ai-key', 'stub-owui-key');
+    await sr.getByRole('button', { name: 'Check the key and load models' }).click();
+    await sr.waitForSelector('#ai-model');
+    await sr.selectOption('#ai-model', 'fixture-good');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await sr.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+    const lastChat = async () => JSON.stringify(await (await fetch('http://localhost:8090/api/_last', { headers: { Authorization: 'Bearer stub-owui-key' } })).json());
+
+    await sr.fill('#query-ref', 'Shared Queries/VCRM Sample');
+    await sr.getByRole('button', { name: 'Read the query' }).click();
+    await sr.waitForSelector('#id-field');
+    ok('A4: with two candidate fields and no file yet, the Customer ID field is asked, not taken from the first listed', (await sr.inputValue('#id-field')) === '' && (await sr.locator('#id-why').textContent()).includes('Choose the field that holds the Customer ID'));
+    const stepQuery = await sr.locator('#step-query').textContent();
+    ok('A3: each choice field says where its values come from and how many', stepQuery.includes('Sample method · values from its picklist, 2 values') && stepQuery.includes('Sample stage · values from its suggested picklist, 2 values'), stepQuery.slice(0, 400));
+
+    const chatBefore = await lastChat();
+    await sr.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/sample-multi.xlsx'));
+    await sr.waitForSelector('#choose-sheet');
+    const sheets = await sr.locator('#choose-sheet option').allTextContents();
+    ok('A1: the worksheet is chosen first; hidden sheets are marked; nothing is read or sent to AI before', sheets.join('|') === 'Choose a worksheet|Sample cover|Sample requirements|Sample legend (hidden)' && (await sr.locator('#step-read').count()) === 0 && (await lastChat()) === chatBefore, sheets.join('|'));
+    await sr.selectOption('#choose-sheet', 'Sample requirements');
+    await sr.locator('#ai-result', { hasText: 'AI read the layout' }).waitFor({ timeout: 20000 });
+    ok('A1: the chosen sheet is the one read, and AI reads it', (await sr.inputValue('#header-row')) === '1' && (await sr.inputValue('#id-column')) === 'Req No.' && (await sr.inputValue('[id="pair-Verification code"]')) === 'Sample.Method');
+    ok('A7: a low-confidence AI pair is listed for review and not applied', (await sr.locator('#ai-review').textContent()).includes('Comments → Title: AI was not sure of this pair.') && (await sr.inputValue('[id="pair-Comments"]')) === '');
+    await sr.waitForFunction(() => document.querySelector('#id-field')?.value === 'Sample.CustomerRef');
+    ok('A4: once the file is read, the field holding its IDs is chosen, and why is said', (await sr.locator('#id-why').textContent()).includes('Customer ref holds 6 IDs of the file; Customer legacy ref holds 0.'));
+
+    const sug = await sr.locator('.suggest').textContent();
+    ok('A2: codes are suggested from code-shaped cells only; notes and sentences are never offered as codes', sug.includes('M-A → METHOD-A') && sug.includes('M-B → METHOD-B') && !/See|Sample review|Example note|design review/.test(sug), sug);
+    await sr.getByRole('button', { name: /^Accept \d+ suggestions?$/ }).click();
+    const cells = sr.locator('#cells-to-read');
+    ok('A2b: the one cell no rule can read is listed once, with the rows it covers', (await cells.textContent()).includes('1 cell to read, covering 1 row') && (await cells.locator('.cell-text').allTextContents()).join('|') === 'M-B\nSample design review');
+    await axe(sr, 'cell reading list');
+    await sr.locator('#ask-ai-cells').click();
+    await cells.locator('.note', { hasText: 'AI reads it as' }).waitFor({ timeout: 20000 });
+    const draft = await cells.locator('.note', { hasText: 'AI reads it as' }).textContent();
+    ok('A2b: AI drafts the reading with its reason; nothing is applied until accepted', draft.includes('AI reads it as METHOD-B; note not compared: Sample design review') && draft.includes("AI's reason") && (await cells.count()) === 1, draft);
+    await sr.locator('#accept-ai-cells').click();
+    ok('A2b: once accepted, the cell is read and leaves the list', (await sr.locator('#cells-to-read').count()) === 0);
+
+    await sr.getByRole('button', { name: /^Compare \d+ rows/ }).click();
+    await sr.waitForSelector('[data-key]');
+    const s6 = sr.locator('[data-key="S-6"]');
+    ok('A5/A6: a Customer only row shows its requirement text (the Description column) and says it is not in the selected query', (await s6.locator('.ctitle').textContent()).includes('The unit shall limit the output rate.') && (await s6.locator('.tfs').textContent()).includes('Not in the selected query'));
+    await sr.locator('[data-key="S-3"]').click();
+    ok('A2b: two values in a one-value field are an Exception that says so', (await sr.locator('[data-key="S-3"] .pill.exception').count()) === 1 && (await sr.locator('#insp').textContent()).includes('Sample method holds 2 values (M-A, M-B), but the TFS field takes one'), await sr.locator('#insp').textContent());
+    ok('A5: with no Title column, the empty customer title is not reported as a Title difference', (await sr.locator('[data-key="S-5"]').textContent()).includes('Title') === false, await sr.locator('[data-key="S-5"]').textContent());
+    ok('A2b: a value with a note, and a read cell, compare as their values', (await sr.locator('[data-key="S-2"] .pill.matches').count()) === 1 && (await sr.locator('[data-key="S-5"] .pill.matches').count()) === 1, await sr.locator('[data-key="S-5"]').textContent());
+    await sr.locator('[data-key="S-2"]').click();
+    ok('A2b: the details show the note that was not compared', (await sr.locator('#insp').textContent()).includes('Not compared, read as a note') && (await sr.locator('#insp').textContent()).includes('(See sample section)'));
+    let doc = {};
+    for (let i = 0; i < 40 && !doc.cellReadings; i++) { await sr.waitForTimeout(100); doc = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json(); }
+    ok('A2b: the confirmed reading is saved with the setup, per field and cell text', JSON.stringify(doc.cellReadings?.['Sample.Method']?.['M-B\nSample design review']?.values) === '["METHOD-B"]', JSON.stringify(doc.cellReadings ?? null));
+    sr.errors = sr.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
+    ok('No console or page errors (mapping integrity)', sr.errors.length === 0, sr.errors.join(' | '));
+    await sr.context().close();
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
   }
 
   await browser.close();

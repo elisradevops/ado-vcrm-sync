@@ -10,6 +10,8 @@ export interface SetupSig {
   pairs: Record<string, string>;
   /** TFS field -> customer value -> TFS value. */
   dictionary: Record<string, Record<string, string>>;
+  /** Confirmed cell readings (DEC-103): they change what is compared, like the dictionary. */
+  readings?: Record<string, Record<string, unknown>>;
 }
 
 const sorted = (o: Record<string, unknown>) => Object.keys(o).sort().map((k) => [k, o[k]] as const);
@@ -28,6 +30,7 @@ export function setupChanges(then: SetupSig, now: SetupSig): SetupChange[] {
   if (then.headerRow !== now.headerRow) out.push({ part: 'header', label: 'the header row' });
   if (pairsKey(then.pairs) !== pairsKey(now.pairs)) out.push({ part: 'pairs', label: 'the column pairs' });
   if (dictKey(then.dictionary) !== dictKey(now.dictionary)) out.push({ part: 'dictionary', label: 'the dictionary' });
+  if (JSON.stringify(sorted(then.readings ?? {})) !== JSON.stringify(sorted(now.readings ?? {}))) out.push({ part: 'dictionary', label: 'the cell readings' });
   return out;
 }
 

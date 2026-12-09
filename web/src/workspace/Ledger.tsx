@@ -255,8 +255,10 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       {!view.complete && (
         <p className="callout warn" role="alert">
           <Icon name="warning" filled size={16} />
-          <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.{workItemList(view.runNotes.find((n) => n.kind === 'items-not-read')?.tfsIds)}{readAgain?.error && !readAgain.busy && <> Reading again failed: {readAgain.error}</>}</span>
-          {readAgain && <button type="button" className="btn small" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Retry TFS read</button>}
+          <span>{view.unread > 0
+            ? <><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.</>
+            : <><b>The query returned the server's limit of results.</b> Some work items may be missing, so Customer only results are provisional. Narrow the query so it returns every requirement.</>}{workItemList(view.runNotes.find((n) => n.kind === 'items-not-read')?.tfsIds)}{readAgain?.error && !readAgain.busy && <> Reading again failed: {readAgain.error}</>}</span>
+          {readAgain && view.unread > 0 && <button type="button" className="btn small" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Retry TFS read</button>}
         </p>
       )}
       {/* The unread items are named in the incomplete-run warning above, so their note is not repeated. */}
@@ -431,11 +433,12 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
 }
 
 
-const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
+// An empty customer title means the file gives none (no Title column): not a difference, as the update flow agrees (A5).
+const titleDiffers = (r: ViewRow) => !!r.customerTitle?.trim() && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
 
 function shortReason(row: ViewRow): string {
   const k = row.exceptions[0]?.kind;
-  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : 'Needs a look';
+  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : k === 'cell-not-read' ? 'Cell not read yet' : k === 'several-values' ? 'Several values' : 'Needs a look';
 }
 
 /** The fields that differ, as chips; for an exception with nothing to list, its reason. */
@@ -459,7 +462,7 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
     <>
       <div role="gridcell" className="c id"><bdi className="mono" title={r.customerId}>{r.customerId}</bdi></div>
       <div role="gridcell" className="c ctitle">
-        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : <span dir="auto" title={r.customerTitle}>{r.customerTitle}</span>}
+        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : (r.requirementText ?? r.customerTitle) ? <span dir="auto" title={r.requirementText ?? r.customerTitle}>{r.requirementText ?? r.customerTitle}</span> : <span className="missing">No requirement text</span>}
         {r.hidden && <span className="tag is-hidden" title="This row is hidden in Excel">hidden</span>}
       </div>
       <div role="gridcell" className="c seam">
@@ -471,7 +474,7 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
       </div>
       <div role="gridcell" className="c tfs">
         {/* Provisional (VCRM-E04): some items were not read, so "not in TFS" is not known. */}
-        {r.workItem === undefined ? <span className="missing">{r.provisional ? 'Not verified in TFS' : 'Not in TFS'}</span> : <span className="mono wi">{r.workItem}</span>}
+        {r.workItem === undefined ? <span className="missing">{r.provisional ? 'Not verified in the selected query' : 'Not in the selected query'}</span> : <span className="mono wi">{r.workItem}</span>}
         {r.tfsTitle !== null && (r.customerTitle === null || titleDiffers(r)) && <span dir="auto" className="alt" title={r.tfsTitle}>{r.tfsTitle}</span>}
       </div>
     </>
@@ -576,6 +579,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         <h3>{f.mark !== 'none' && <FieldMark mark={f.mark} label={f.label} />}{f.label}</h3>
         <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={differs} parts={f.parts} />
         {f.note && <p className="note">{f.note}</p>}
+        {f.notes && <p className="note">Not compared, read as {f.notes.length === 1 ? 'a note' : 'notes'}: {f.notes.map((n, i) => <bdi key={i} dir="auto">{i ? '; ' : ''}{n}</bdi>)}</p>}
       </>
     );
     return <section className="fieldcmp" key={f.field} aria-label={f.label}>{body}</section>;
@@ -605,7 +609,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         </div>
         <span className="sr" aria-live="polite">{copied === 'done' ? `Copied ${row.customerId}` : ''}</span>
         {copied === 'failed' && <p className="callout warn copy-failed" role="alert"><Icon name="warning" filled size={16} /><span>Could not copy: the browser did not allow it. Select the Customer ID below and copy it.</span></p>}
-        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.customerTitle ?? row.tfsTitle}</span></h2>
+        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.requirementText ?? row.customerTitle ?? row.tfsTitle}</span></h2>
         <div className="meta">
           <span><bdi className="mono">{row.customerId}</bdi></span>
           {row.row !== undefined && <span>Row {row.row} in the customer file{row.hidden ? ', hidden in Excel' : ''}</span>}

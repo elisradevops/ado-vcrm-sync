@@ -5,7 +5,14 @@
 // (pairs and the dictionary) is saved on Compare (DEC-081); the dictionary
 // drawer saves the dictionary at once (DEC-087).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { applyMapping, compareRun, headersOf, readWorkbook, workbookFormatProblem, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+import { applyMapping, compareRun, headersOf, readWorkbook, workbookFormatProblem, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, cascadedTargetFields, chooseIdField, type IdFieldChoice, readCustomerCells, cellsNeedingReading, type CellReading, type CellReadings, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+
+/** Saved readings under the ones confirmed in this session, per field. */
+/** A sheet's name in a chooser, marked when the workbook hides it. */
+const sheetLabel = (wb: CustomerWorkbook, sheet: string) => (wb.hidden.includes(sheet) ? `${sheet} (hidden)` : sheet);
+
+const mergeReadings = (saved: CellReadings, mine: CellReadings): CellReadings =>
+  Object.fromEntries([...new Set([...Object.keys(saved), ...Object.keys(mine)])].map((f) => [f, { ...(saved[f] ?? {}), ...(mine[f] ?? {}) }]));
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
 import '@fontsource/manrope/latin-700.css';
@@ -16,13 +23,13 @@ import type { AdoRest } from '../probe/adoRest';
 import { AdoHttpError, adoErrorCode, describeError } from '../probe/adoRest';
 import { isUnreachable } from '../update/updateTfs';
 import { afterReread } from '../update/runOutcome';
-import { toTfsItems } from '../compare/retrieve';
+import { fieldText, toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { Trail } from './Trail';
 import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
-import { ALM_WHY, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
+import { ALM_WHY, valuesFrom, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
 import { DictionaryDrawer, type DictFailure, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
 import type { SpFile } from '../source/sharepoint';
@@ -42,13 +49,15 @@ import { AiStudyPanel } from '../study/AiStudyPanel';
 import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
 import { AiContext } from '../study/aiContext';
 import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
-import { aiRouteFor, relayAi, routeScope } from '../study/aiStudy';
+import { aiRouteFor, relayAi, routeScope, runCellStudy } from '../study/aiStudy';
+import { CellReadingList } from './CellReadingList';
 import { runtimeConfig, sharePointOn } from '../runtimeConfig';
 import { canRemember } from '../session/sessionStore';
 import { checkAll, historyNote, updateAll, type CheckOutcome, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
 import type { Refusal, UpdateRun } from './Ledger';
 import type { RuleRefusal } from '../report/report';
 import type { StudyResult } from '../study/aiStudy';
+import type { StudyApplied } from '../study/AiStudyPanel';
 import { AiChip } from '../study/AiChip';
 import { Guide, HelpButton, Info, Tip, Tour } from '../help/Help';
 import { HelpContext, tourSeen } from '../help/helpContext';
@@ -272,7 +281,14 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const fileShown = useShownBusy(!!fileReading) || !!fileReading?.now;
   const [comparingNow, setComparingNow] = useState(false);
   const [idField, setIdField] = useState('');
+  /** How the Customer ID field was decided (A4): by the file's IDs, the saved setup, or the person ('you' stands). */
+  const [idChoice, setIdChoice] = useState<IdFieldChoice | null>(null);
+  const [idByYou, setIdByYou] = useState(false);
+  const chooseId = (f: string) => { setIdField(f); setIdByYou(true); };
   const [file, setFile] = useState<FileState | null>(null);
+  /** A workbook with several sheets waits here until the person chooses one (A1): nothing is read, suggested or sent
+   *  to AI from a sheet nobody chose. */
+  const [book, setBook] = useState<Omit<FileState, 'sheet' | 'grid'> | null>(null);
   // The customer file comes from an upload or a SharePoint/OneDrive link (DEC-089); the link is kept in the saved setup.
   const [source, setSource] = useState<'upload' | 'sharepoint'>('upload');
   const [spLink, setSpLink] = useState('');
@@ -287,6 +303,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   /** Where each column pair came from, shown as "Paired by" (DEC-094); AI's pairs keep its reason. */
   const [pairBy, setPairBy] = useState<Record<string, { by: 'ai' | 'saved' | 'name' | 'you'; why?: string }>>({});
   const [dictionary, setDictionary] = useState<Record<string, Record<string, string>>>({});
+  /** Confirmed readings of cells no rule could read (DEC-103), per field and cell text; saved with the setup. */
+  const [readings, setReadings] = useState<CellReadings>({});
   const [view, setView] = useState<RunView | null>(null);
   const [comparedAt, setComparedAt] = useState(() => new Date());
   const [showSetup, setShowSetup] = useState(true);
@@ -319,6 +337,14 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
 
   const columns = useMemo(() => query.data?.columns ?? [], [query.data]);
   const pairable = columns.filter((c) => c.referenceName !== idField && c.referenceName !== 'System.Id' && c.referenceName !== 'System.WorkItemType');
+  /** What AI may pair with (A3, A7): the query's fields but the work item type, each choice field with its values. */
+  const studyFields = useMemo(() => {
+    const specs = new Map(buildFieldSpecs(columns, columns.map((c) => c.referenceName), dictionary).map((x) => [x.field, x]));
+    return columns.filter((c) => c.referenceName !== 'System.WorkItemType').map((c) => {
+      const spec = specs.get(c.referenceName);
+      return { referenceName: c.referenceName, name: c.name, allowed: spec?.allowedValues, pairs: dictionary[c.referenceName], multi: spec?.kind === 'multi' };
+    });
+  }, [columns, dictionary]);
   const headers = useMemo(() => (file ? headersOf(file.grid, headerRow) : []), [file, headerRow]);
 
   // The saved setup for this ADO project (DEC-081, DEC-082): loaded once, applied over the suggestions.
@@ -339,7 +365,9 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         saved.current = s;
         if (!s) return setSavedInfo({ kind: 'none' });
         setQueryRef((q) => q || s.setup.queryRef);
+        lateSetup.current(); // a file read before the setup arrived is read again with its saved layout
         setDictionary((d) => ({ ...s.setup.valuePairs, ...d }));
+        setReadings((r) => mergeReadings(s.setup.cellReadings ?? {}, r));
         if (s.setup.sourceLink && spOn) {
           setSpLink((l) => l || s.setup.sourceLink!);
           setSource('sharepoint');
@@ -352,6 +380,12 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       live = false;
     };
   }, [store, ado.project, spOn]);
+
+  /** Reads the current file again once the saved setup arrives, unless the person has already paired a column. */
+  const lateSetup = useRef(() => {});
+  lateSetup.current = () => {
+    if (file && !Object.values(pairBy).some((p) => p.by === 'you')) suggest(file.grid);
+  };
 
   function suggest(grid: SheetGrid, cols = columns, idf = idField) {
     const s = saved.current?.setup;
@@ -382,7 +416,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       return;
     }
     const layout = { headers: headers.filter(Boolean), headerRow, idColumn };
-    const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout, sourceLink: file?.sp ? spLink.trim() : undefined };
+    const run = { queryRef: queryRef.trim(), idField, valuePairs: dict, cellReadings: readings, columnPairs: Object.fromEntries(headers.filter((h) => h && h !== idColumn).map((h) => [h, pairs[h] ?? ''])), layout, sourceLink: file?.sp ? spLink.trim() : undefined };
     try {
       if (force) saved.current = await store.load(); // take the newer version's etag, then save over it knowingly
       const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
@@ -422,6 +456,12 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     };
   }, [ado]);
 
+  /** A4: the Customer ID field by how many of the file's IDs each candidate holds; never just the first listed. */
+  function decideIdField(data: QueryData, rows = mapped?.customer): IdFieldChoice {
+    const fileIds = rows?.length ? rows.map((r) => r.id ?? '') : null;
+    return chooseIdField(data.idFields, (f) => data.retrieval.items.map((i) => fieldText(i.fields[f])), fileIds, saved.current?.setup.idField);
+  }
+
   async function readQuery(ref = queryRef) {
     setQuery({ busy: true });
     setReadProgress(null);
@@ -430,10 +470,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       setQuery({ busy: false, data });
       setEditQuery(false);
       setQueryRef(data.retrieval.query.path || ref.trim()); // a pasted link or ID reads back as the query's path
-      const savedId = saved.current?.setup.idField;
-      const idf = savedId && data.idFields.includes(savedId) ? savedId : data.idFields[0];
-      setIdField(idf);
-      if (file) suggest(file.grid, data.columns, idf);
+      const c = decideIdField(data);
+      setIdChoice(c);
+      setIdByYou(false);
+      setIdField(c.field);
+      if (file) suggest(file.grid, data.columns, c.field);
     } catch (err) {
       setQuery({ busy: false, error: describeError(err) });
     }
@@ -475,14 +516,21 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         return;
       }
       const wb = readWorkbook(data);
-      const sheet = wb.sheets[0];
-      const grid = wb.grid(sheet);
-      setFile({ name, wb, sheet, grid, sp });
       if (view) dropResults(); // results belong to the file they compared (DEC-096)
       setNewRun(false);
-      setEditFile(false);
       setLeftOut([]);
-      suggest(grid);
+      if (wb.sheets.length > 1) {
+        setFile(null);
+        setBook({ name, wb, sp });
+        setEditFile(true);
+      } else {
+        const sheet = wb.sheets[0];
+        const grid = wb.grid(sheet);
+        setBook(null);
+        setFile({ name, wb, sheet, grid, sp });
+        setEditFile(false);
+        suggest(grid);
+      }
     } catch (err) {
       setFileError(`${name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
       setFileFailed(name);
@@ -494,6 +542,16 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     e.preventDefault();
     setDragOver(false);
     void pickFile(e.dataTransfer.files[0]);
+  }
+
+  /** The first sheet choice of a workbook with several sheets. */
+  function chooseSheet(sheet: string) {
+    if (!book || !sheet) return;
+    const grid = book.wb.grid(sheet);
+    setFile({ ...book, sheet, grid });
+    setBook(null);
+    setEditFile(false);
+    suggest(grid);
   }
 
   function pickSheet(sheet: string) {
@@ -514,7 +572,12 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
 
   const pairList = Object.entries(pairs).filter(([h, f]) => f && h !== idColumn).map(([header, field]) => ({ header, field }));
   const mapped = useMemo(() => (file && idColumn ? applyMapping(file.grid, { headerRow, idColumn, pairs: pairList }) : null), [file, idColumn, headerRow, JSON.stringify(pairList)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pending = useMemo(() => (mapped ? valuesNeedingPairs(mapped.customer, buildFieldSpecs(columns, pairList.map((p) => p.field), {})) : {}), [mapped, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Cells are read before their codes are listed (DEC-103): a note is never offered as a code, and a cell no rule could
+  // read waits in the reading list instead of appearing as one long code.
+  const readSpecs = useMemo(() => buildFieldSpecs(columns, pairList.map((p) => p.field), dictionary), [columns, JSON.stringify(pairList), dictionary]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readRows = useMemo(() => (mapped ? readCustomerCells(mapped.customer, readSpecs, readings) : null), [mapped, readSpecs, readings]);
+  const cellsToRead = useMemo(() => (mapped ? cellsNeedingReading(mapped.customer, readSpecs, readings) : []), [mapped, readSpecs, readings]);
+  const pending = useMemo(() => (readRows ? valuesNeedingPairs(readRows, buildFieldSpecs(columns, pairList.map((p) => p.field), {})) : {}), [readRows, columns]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each field's acceptable values, as fetched from ADO and resolved once (the picklist, the multivalue control's own
   // Values): the same list for every picker, suggestion and check, so a value chosen here is never refused later (DEC-098).
   const fieldLists = useMemo(() => new Map(buildFieldSpecs(columns, columns.map((c) => c.referenceName), {}).map((sp) => [sp.field, sp.allowedValues ?? []])), [columns]);
@@ -523,12 +586,45 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const stalePair = (field: string, code: string) => isStalePair(dictionary[field]?.[code], listOf(field));
   const needsPair = (field: string, code: string) => !dictionary[field]?.[code] || stalePair(field, code);
   const unpairedValues = Object.entries(pending).reduce((n, [f, vs]) => n + vs.filter((v) => needsPair(f, v.value)).length, 0);
-  const ready = !!query.data && !!mapped && mapped.customer.length > 0;
+  const ready = !!query.data && !!idField && !!mapped && mapped.customer.length > 0;
+  // A4: once the file's IDs are known, the field is decided again from them, unless the person chose it.
+  useEffect(() => {
+    if (!query.data || idByYou || !mapped?.customer.length) return;
+    const c = decideIdField(query.data, mapped.customer);
+    setIdChoice(c);
+    setIdField(c.field);
+  }, [query.data, mapped?.customer, idByYou]); // eslint-disable-line react-hooks/exhaustive-deps
   const labels = Object.fromEntries(columns.map((c) => [c.referenceName, c.name]));
+  const idNote = idChoice && !idByYou && query.data ? (() => {
+    const [a, b] = idChoice.scores;
+    const name = (f: string) => labels[f] ?? f;
+    if (idChoice.by === 'overlap') return <p className="note" id="id-why">{name(a.referenceName)} holds {plural(a.overlap, 'ID')} of the file{b ? `; ${name(b.referenceName)} holds ${fmt(b.overlap)}` : ''}. Chosen for that.</p>;
+    if (idChoice.by === 'ask') return <p className="warn-text hang" id="id-why"><Icon name="warning" filled size={16} /><span>Choose the field that holds the Customer ID.{mapped?.customer.length ? ` No field clearly holds the file's IDs (${idChoice.scores.map((x) => `${name(x.referenceName)}: ${fmt(x.overlap)}`).join(', ')}).` : ''}</span></p>;
+    return null;
+  })() : null;
+  // A3: each column says where its values come from and how many; the query says which type gave them and what
+  // could not be read. Nothing about the metadata is decided silently.
+  const meta = query.data?.meta;
+  const cascadedFields = cascadedTargetFields(query.data?.manifest ?? null);
+  const queryColumns = columns.filter((c) => c.referenceName !== 'System.Id').map((c) => {
+    const from = valuesFrom(c, listOf(c.referenceName), meta?.workItemType, cascadedFields.includes(c.referenceName));
+    return (
+      <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
+        {c.referenceName === idField ? <><Icon name="checkmark_circle" size={16} />{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
+        {from && <span className="muted values-from"> · values from {from}</span>}
+      </li>
+    );
+  });
+  const metaNote = meta && (meta.types.length > 1 || meta.problems.length > 0) ? (
+    <div className="meta-note" id="query-meta">
+      {meta.types.length > 1 && <p className="warn-text hang"><Icon name="warning" filled size={16} /><span>The query holds {listWords(meta.types.map(([t, n]) => `${plural(n, t)}`))}. Allowed values come from <b>{meta.workItemType}</b>, the most common type.</span></p>}
+      {meta.problems.map((m) => <p key={m} className="warn-text hang"><Icon name="warning" filled size={16} /><span>{m}</span></p>)}
+    </div>
+  ) : null;
   /** The setup as it is now, in the parts a comparison depends on (DEC-096). */
   const setupNow = (dict = dictionary, data = query.data): SetupSig => ({
     query: data?.retrieval.query.path || queryRef.trim(), idField, headerRow, idColumn,
-    pairs: Object.fromEntries(pairList.map((p) => [p.header, p.field])), dictionary: dict,
+    pairs: Object.fromEntries(pairList.map((p) => [p.header, p.field])), dictionary: dict, readings,
   });
   // Restored results have no file in memory: they are marked as restored, not as out of date.
   const changes = view && comparedWith && !restored ? setupChanges(comparedWith, setupNow()) : [];
@@ -562,12 +658,19 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   });
   const suggestedCodes = codes.filter((c) => c.to);
   const codeQuestions = codes.filter((c) => !c.to);
-  const acceptSuggestions = () =>
+  /** Accepts the offered pairs, each checked again against its field's list as it is now; a stale one is skipped and said. */
+  const [skippedNote, setSkippedNote] = useState('');
+  const acceptSuggestions = () => {
+    const fresh = suggestedCodes.filter((c) => listOf(c.field).includes(c.to!) && suggestValue(c.code, listOf(c.field)) === c.to);
+    const skipped = suggestedCodes.length - fresh.length;
+    setSkippedNote(skipped ? `${skipped} ${skipped === 1 ? 'suggestion no longer matches its field\'s values' : 'suggestions no longer match their fields\' values'}; not accepted.` : '');
     setDictionary((d) => {
       const next = { ...d };
-      for (const c of suggestedCodes) next[c.field] = { ...(next[c.field] ?? {}), [c.code]: c.to! };
+      for (const c of fresh) next[c.field] = { ...(next[c.field] ?? {}), [c.code]: c.to! };
       return next;
     });
+  };
+  const confirmReading = (field: string, cell: string, reading: CellReading) => setReadings((r) => ({ ...r, [field]: { ...(r[field] ?? {}), [cell]: reading } }));
   const pickup = !fresh && !view && !!saved.current && savedInfo.kind === 'loaded' && !query.data && !query.busy && !file;
   /** In a new comparison the file step asks for the next file: the drop shows empty (DEC-096). */
   const dropFile = newRun ? null : file;
@@ -579,10 +682,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     setSource('upload');
   }
   const layoutNeedsReview = !idColumn || !mapped?.customer.length || columnQuestions.length > 0;
-  const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.'
+  const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.' : !idField ? 'Next: choose the field that holds the Customer ID.'
     : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
     : columnQuestions.length ? `Next: pair the ${columnQuestions[0].header} column, or leave it out.`
-    : suggestedCodes.length ? `Next: check ${plural(suggestedCodes.length, 'suggested value pair')}.` : null;
+    : suggestedCodes.length ? `Next: check ${plural(suggestedCodes.length, 'suggested value pair')}.`
+    : cellsToRead.length ? `Next: read ${plural(cellsToRead.length, 'cell')} under Customer codes.` : null;
 
   // The dictionary drawer (task 6, DEC-087): every field with saved pairs or codes in the file that need one.
   const [dictOpen, setDictOpen] = useState(false);
@@ -606,11 +710,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         label: columns.find((c) => c.referenceName === field)?.name ?? field,
         allowed: spec?.allowedValues ?? [],
         open: !!spec?.openValues,
-        usage: mapped && spec ? valueUsage(mapped.customer, spec) : undefined,
+        usage: readRows && spec ? valueUsage(readRows, spec) : undefined,
         unpaired: (pending[field] ?? []).map((v) => v.value),
       };
     }).sort((a, b) => a.label.localeCompare(b.label));
-  }, [dictionary, pending, columns, mapped]);
+  }, [dictionary, pending, columns, readRows]);
   const dictPairs = Object.values(dictionary).reduce((n, m) => n + Object.keys(m).length, 0);
   function openDictionary() {
     setDictDraft((d) => (d && countDictChanges(dictionary, d) ? rebaseDraft(dictionary, d) : { draft: dictionary, removed: {} }));
@@ -669,8 +773,9 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     const cols = data.columns;
     const specs = buildFieldSpecs(cols, pairList.map((p) => p.field), dict);
     const tfs = toTfsItems(data.retrieval.items, idField);
-    const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName), manifest: data.manifest });
-    const v = toView(out, mapped.customer, tfs, specs, Object.fromEntries(cols.map((c) => [c.referenceName, c.name])));
+    const customer = readCustomerCells(mapped.customer, specs, readings);
+    const out = compareRun({ customer, tfs, fields: specs, retrieval: data.retrieval.retrieval, availableFields: cols.map((c) => c.referenceName), manifest: data.manifest });
+    const v = toView(out, customer, tfs, specs, Object.fromEntries(cols.map((c) => [c.referenceName, c.name])));
     const note = notComparedNote(columnsNotCompared(cols, pairList.map((p) => p.field), idField));
     const shown = note ? { ...v, runNotes: [...v.runNotes, note] } : v;
     const ranWith = setupNow(dict, data);
@@ -811,18 +916,25 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
 
   const [layoutKnown, setLayoutKnown] = useState(false);
   /** AI layout suggestions (task 5, DEC-090), already checked against the sheet: applied over the current choices; returns the undo. */
-  function applyStudy(r: StudyResult): () => void {
+  /**
+   * A7: applies AI's reading except pairs kept for review, and never over a column the person paired themselves; those
+   * differing from AI's are returned as kept. The undo restores the setup as it was.
+   */
+  function applyStudy(r: StudyResult): StudyApplied {
     const before = { headerRow, idColumn, pairs, pairBy };
     if (r.headerRow !== undefined) setHeaderRow(r.headerRow);
     if (r.idColumn) setIdColumn(r.idColumn);
-    setPairs((p) => ({ ...p, ...Object.fromEntries(r.pairs.map((x) => [x.header, x.field])) }));
-    setPairBy((b) => ({ ...b, ...Object.fromEntries(r.pairs.filter((x) => x.field).map((x) => [x.header, { by: 'ai' as const, why: x.reason }])) }));
-    return () => {
+    const mine = (h: string) => pairBy[h]?.by === 'you';
+    const applied = r.pairs.filter((x) => !x.review && !mine(x.header));
+    const kept = r.pairs.filter((x) => !x.review && mine(x.header) && (pairs[x.header] ?? '') !== x.field).map((x) => x.header);
+    setPairs((p) => ({ ...p, ...Object.fromEntries(applied.map((x) => [x.header, x.field])) }));
+    setPairBy((b) => ({ ...b, ...Object.fromEntries(applied.filter((x) => x.field).map((x) => [x.header, { by: 'ai' as const, why: x.reason }])) }));
+    return { applied: applied.map((x) => x.header), kept, undo: () => {
       setHeaderRow(before.headerRow);
       setIdColumn(before.idColumn);
       setPairs(before.pairs);
       setPairBy(before.pairBy);
-    };
+    } };
   }
 
   /** From the inspector (task 9): pair a customer value, then compare again with the pair in place. */
@@ -900,27 +1012,26 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
       {!pickup && <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
         <Step id="step-query" changed={changedIn(['query', 'id'])} n={1} icon="text_bullet_list_tree" title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
-          summary={query.data && !editQuery && !query.busy ? (
+          summary={query.data && idField && !editQuery && !query.busy ? (
             <>
               <p className="summary-line" role="status" id="query-status">
                 <b>{query.data.retrieval.query.name}</b> · {plural(query.data.retrieval.retrieval.returnedIds.length, 'work item')} · matched on <b>{labels[idField] ?? idField}</b>
                 {query.data.retrieval.unread.length > 0 && <span className="warn-text"> · {plural(query.data.retrieval.unread.length, 'item')} could not be read</span>}
               </p>
+              {metaNote}
               <details className="more">
                 <summary>Query details</summary>
                 <ul className="col-check" aria-label="Query columns">
-                  {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
-                    <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
-                      {c.referenceName === idField ? <><Icon name="checkmark_circle" size={16} />{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
-                    </li>
-                  ))}
+                  {queryColumns}
                 </ul>
                 <label className="field" htmlFor="id-field" style={{ maxWidth: 320 }}>
                   Field that holds the Customer ID
-                  <select id="id-field" value={idField} onChange={(e) => setIdField(e.target.value)}>
+                  <select id="id-field" value={idField} required onChange={(e) => chooseId(e.target.value)}>
+                    {!idField && <option value="">Choose the field that holds the Customer ID</option>}
                     {query.data.idFields.map((f) => <option key={f} value={f}>{labels[f] ?? f}</option>)}
                   </select>
                 </label>
+                {idNote}
               </details>
             </>
           ) : undefined}>
@@ -949,19 +1060,18 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                 <b>{query.data.retrieval.query.name}</b>: {plural(query.data.retrieval.retrieval.returnedIds.length, 'work item')}, {plural(columns.length, 'column')}.
                 {query.data.retrieval.unread.length > 0 && <span className="warn-text"> {plural(query.data.retrieval.unread.length, 'item')} could not be read.</span>}
               </p>
+              {metaNote}
               <ul className="col-check" aria-label="Query columns">
-                {columns.filter((c) => c.referenceName !== 'System.Id').map((c) => (
-                  <li key={c.referenceName} className={c.referenceName === idField ? 'key' : undefined}>
-                    {c.referenceName === idField ? <><Icon name="checkmark_circle" size={16} />{c.name}<span className="sr"> (the Customer ID)</span></> : c.name}
-                  </li>
-                ))}
+                {queryColumns}
               </ul>
               <label className="field" htmlFor="id-field" style={{ maxWidth: 320 }}>
                 Field that holds the Customer ID
-                <select id="id-field" value={idField} onChange={(e) => setIdField(e.target.value)}>
+                <select id="id-field" value={idField} required onChange={(e) => chooseId(e.target.value)}>
+                    {!idField && <option value="">Choose the field that holds the Customer ID</option>}
                   {query.data.idFields.map((f) => <option key={f} value={f}>{labels[f] ?? f}</option>)}
                 </select>
               </label>
+              {idNote}
             </>
           )}
         </Step>
@@ -997,7 +1107,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                   <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
                     Sheet
                     <select id="sheet" value={file.sheet} onChange={(e) => pickSheet(e.target.value)}>
-                      {file.wb.sheets.map((sh) => <option key={sh} value={sh}>{sh}</option>)}
+                      {file.wb.sheets.map((sh) => <option key={sh} value={sh}>{sheetLabel(file.wb, sh)}</option>)}
                     </select>
                   </label>
                 )}
@@ -1031,8 +1141,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           <label className={`drop${dragOver ? ' over' : ''}${dropFile || fileReading ? '' : ' drop-empty'}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             {!dropFile && !fileReading && <Icon name="vcrm-file" size={48} className="drop-ic" />}
-            {fileShown && fileReading ? <b className="file-reading">{fileReading.name}<span className="file-state"><Spinner /> Reading workbook…</span></b> : fileFailed ? <b className="file-reading">{fileFailed}<span className="file-state bad"><Icon name="warning" filled size={16} />Not read</span></b> : dropFile && file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
-            <span>{dropFile && file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
+            {fileShown && fileReading ? <b className="file-reading">{fileReading.name}<span className="file-state"><Spinner /> Reading workbook…</span></b> : fileFailed ? <b className="file-reading">{fileFailed}<span className="file-state bad"><Icon name="warning" filled size={16} />Not read</span></b> : book ? <b className="file-reading">{book.name}</b> : dropFile && file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
+            <span>{dropFile && file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : book ? 'Choose its worksheet below, or another file to replace it.' : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           </>
           )}
@@ -1047,11 +1157,20 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           {file && !file.grid.rows.some((r) => r.some((c) => c.trim())) && (
             <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet.' : ' Choose another file.'}</p>
           )}
+          {book && (
+            <label className="field" htmlFor="choose-sheet" style={{ maxWidth: 320 }} id="sheet-choice">
+              <span><b>{book.name}</b> has {plural(book.wb.sheets.length, 'worksheet')}. Which one holds the requirements?</span>
+              <select id="choose-sheet" required value="" onChange={(e) => chooseSheet(e.target.value)}>
+                <option value="">Choose a worksheet</option>
+                {book.wb.sheets.map((s) => <option key={s} value={s}>{sheetLabel(book.wb, s)}</option>)}
+              </select>
+            </label>
+          )}
           {file && file.wb.sheets.length > 0 && (
             <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
               Sheet
               <select id="sheet" value={file.sheet} onChange={(e) => pickSheet(e.target.value)}>
-                {file.wb.sheets.map((s) => <option key={s} value={s}>{s}</option>)}
+                {file.wb.sheets.map((s) => <option key={s} value={s}>{sheetLabel(file.wb, s)}</option>)}
               </select>
             </label>
           )}
@@ -1065,7 +1184,10 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             <>
               {query.data && aiRoute && (
                 <AiStudyPanel key={`${file.name}|${file.sheet}`} route={aiRoute} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
-                  grid={file.grid} sheet={file.sheet} fields={columns} idField={idField} onApply={applyStudy} onReading={setAiReading} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
+                  grid={file.grid} sheet={file.sheet} fields={studyFields} idField={idField} onApply={applyStudy} onReading={setAiReading} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
+              )}
+              {query.data && mapped && !pairList.some((p) => p.field === 'System.Description' || p.field === 'System.Title') && (
+                <p className="warn-text hang" id="no-requirement-text"><Icon name="warning" filled size={16} /><span>No column gives the requirement text. Pair the Requirement column with Description (or Title), or results show no requirement text.</span></p>
               )}
               {query.data && (
                 <p id="read-sentence">
@@ -1112,7 +1234,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                         <td>
                           <select id={`pair-${h}`} aria-label={`TFS field for ${h}`} value={pairs[h] ?? ''} onChange={(e) => setPair(h, e.target.value)}>
                             <option value="">Not compared</option>
-                            {pairable.map((c) => <option key={c.referenceName} value={c.referenceName}>{c.name}</option>)}
+                            {pairable.map((c) => <option key={c.referenceName} value={c.referenceName}>{c.name} ({c.referenceName})</option>)}
                           </select>
                           <span className="pair-meta">
                             {pairs[h] && <PairedBy src={pairBy[h]} />}
@@ -1158,10 +1280,16 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
 
         <Step id="step-codes" changed={changedIn(['dictionary'])} n={4} icon="book_letter" title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
           action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}><Icon name="book_letter" size={16} />Dictionary · {plural(dictPairs, 'pair')}</button>}>
-          {!mapped || !Object.keys(pending).length ? (
+          {!mapped || (!Object.keys(pending).length && !cellsToRead.length) ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
           ) : (
             <>
+              {cellsToRead.length > 0 && (
+                <CellReadingList key={file ? `${file.name}|${file.sheet}` : ''} cells={cellsToRead} labels={labels} listOf={listOf}
+                  pairsOf={(f) => dictionary[f] ?? {}} multiOf={(f) => readSpecs.find((x) => x.field === f)?.kind === 'multi'}
+                  draftWith={aiAvailable && aiRoute && aiStatus.state === 'ok' ? (field, cells, signal) => runCellStudy({ route: aiRoute, key: aiStatus.settings.key }, aiStatus.settings.model, field, cells, signal) : undefined}
+                  onConfirm={confirmReading} />
+              )}
               {suggestedCodes.length > 0 && (
                 <div className="suggest">
                   <p className="hang"><Icon name="lightbulb" size={16} className="accent-ic" /><span>Likely TFS values for {plural(suggestedCodes.length, 'code')}, <b>suggested by matching rules</b> (not AI):</span></p>
@@ -1173,6 +1301,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                   <div className="inline"><button type="button" className={columnQuestions.length ? 'btn' : 'btn primary'} id="accept-suggestions" onClick={acceptSuggestions}><Icon name="checkmark_circle" size={20} />Accept {plural(suggestedCodes.length, 'suggestion')}</button></div>
                 </div>
               )}
+              {skippedNote && <p className="note warn-text" role="status">{skippedNote}</p>}
               {codeQuestions.map((c) => (
                 <div key={`${c.field}|${c.code}`} className="ask">
                   <label className="inline" htmlFor={`ask-${c.field}-${c.code}`}>

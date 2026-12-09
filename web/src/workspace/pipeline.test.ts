@@ -57,3 +57,37 @@ describe('column samples (performance review #11)', () => {
     expect(columnSample([])).toEqual([]);
   });
 });
+
+describe('field metadata honesty (A3)', () => {
+  const cols = [...columns, { referenceName: 'Sample.Stage', name: 'Stage' }, { referenceName: 'Sample.Method', name: 'Method' }];
+  const mixed = (id: number) => ({ id, fields: { ...record(id).fields, 'System.WorkItemType': id === 3 ? 'Task' : 'Requirement' } });
+  const meta = (extra: [RegExp, FakeHandler][]) => fakeAdo([
+    ...routes(cols).slice(0, 2),
+    [/^POST _apis\/wit\/workitemsbatch/, (b) => ({ value: (b as { ids: number[] }).ids.map(mixed) })],
+    [/^GET _apis\/wit\/fields\/Sample\.Stage/, () => ({ referenceName: 'Sample.Stage', name: 'Stage', type: 'string', isPicklist: true, isPicklistSuggested: true, picklistId: 'pl-stage' })],
+    [/^GET _apis\/wit\/fields\/Sample\.Method/, () => ({ referenceName: 'Sample.Method', name: 'Method', type: 'string', isPicklist: true, picklistId: 'pl-method' })],
+    [/^GET _apis\/wit\/fields\//, (_b, p) => ({ referenceName: p!.split('/')[3].split('?')[0], name: 'x', type: 'string' })],
+    [/^GET \{project\}\/_apis\/wit\/workitemtypes\/Requirement\/fields/, () => ({ value: [{ referenceName: 'Sample.Stage', allowedValues: ['STAGE-A'] }, { referenceName: 'Sample.Method', allowedValues: ['METHOD-A', 'METHOD-B'] }] })],
+    [/^GET _apis\/work\/processes\/lists\/pl-method/, () => ({ items: ['METHOD-A', 'METHOD-B'] })],
+    ...extra,
+  ]);
+
+  it('names the type the values came from, the mix of types, and where each list came from', async () => {
+    const data = await loadQuery(meta([[/^GET _apis\/work\/processes\/lists\/pl-stage/, () => ({ items: ['STAGE-A', 'STAGE-B'] })]]), 'q');
+    expect(data.meta.workItemType).toBe('Requirement');
+    expect(data.meta.types).toEqual([['Requirement', 2], ['Task', 1]]);
+    const col = (r: string) => data.columns.find((c) => c.referenceName === r)!;
+    expect([col('Sample.Stage').allowedFrom, col('Sample.Stage').allowed]).toEqual(['picklist', ['STAGE-A', 'STAGE-B']]);
+    expect(col('Sample.Method').allowedFrom).toBe('picklist');
+  });
+
+  it('says each failed read instead of swallowing it, and keeps the type rules as the fallback', async () => {
+    const data = await loadQuery(meta([[/^GET _apis\/work\/processes\/lists\/pl-stage/, () => { throw http(500); }]]), 'q');
+    const col = data.columns.find((c) => c.referenceName === 'Sample.Stage')!;
+    expect([col.allowedFrom, col.allowed]).toEqual(['type', ['STAGE-A']]);
+    expect(data.meta.problems.some((m) => m.startsWith('The picklist of Stage could not be read, so its values come from the Requirement rules.'))).toBe(true);
+    // The project properties are not mocked: the form layout and the cascade rules are said to be unreadable.
+    expect(data.meta.problems.some((m) => m.startsWith('The form layout of Requirement could not be read'))).toBe(true);
+    expect(data.meta.problems.some((m) => m.startsWith('The project\'s cascade rules could not be read'))).toBe(true);
+  });
+});

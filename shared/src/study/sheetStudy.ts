@@ -6,7 +6,10 @@
 // family on the production route; a deterministic check against the whole
 // sheet decides what is shown, as in req2ado's sheet study.
 import { z } from 'zod';
-import { headersOf, suggestHeaderRow } from '../vcrm/mapping.js';
+import { headersOf, suggestHeaderRow, suggestIdColumn } from '../vcrm/mapping.js';
+import { suggestValue } from '../vcrm/suggest.js';
+import { comparisonForm } from '../compare/text.js';
+import { indexOfAllowed, splitMulti } from '../compare/multiValue.js';
 import type { SheetGrid } from '../vcrm/readSheet.js';
 
 /** Sample rows sent under the (suggested) header row (DEC-083: about 10). */
@@ -20,7 +23,15 @@ export const STUDY_PROMPT_VERSION = 'sheet-study-1';
 export interface StudyField {
   referenceName: string;
   name: string;
+  /** A choice field's values (DEC-098): a pair whose column mostly holds other text needs review (A7). Not sent to AI. */
+  allowed?: string[];
+  /** The project's code pairs for the field (the dictionary). */
+  pairs?: Record<string, string>;
+  multi?: boolean;
 }
+
+/** Below this share of filled cells that are the field's values or known codes, AI's pair is not applied (A7). */
+export const STUDY_VALUE_FIT = 0.6;
 
 export interface ColumnStats {
   column: string;
@@ -123,6 +134,8 @@ export interface StudyPair {
   field: string;
   confidence: 'high' | 'medium' | 'low';
   reason: string;
+  /** Set when the pair is kept for review instead of applied (A7): why, in plain words. */
+  review?: string;
 }
 
 export interface CheckedStudy {
@@ -168,10 +181,18 @@ export function checkStudy(ans: StudyAnswer, grid: SheetGrid, fields: StudyField
     } else if (new Set(filled).size < filled.length * 0.95) {
       problems.push(`"${ans.idColumn}" repeats too many values to be the Customer ID column; it was not used.`);
       idColumn = undefined;
+    } else {
+      // A7: another column just as ID-like (filled, unique, short codes) makes the choice a guess: the person decides,
+      // unless the header itself names the Customer ID.
+      const rival = headers.find((h, i) => h && i !== idIndex && looksLikeIdColumn(below.map((r) => (r[i] ?? '').trim()), below.length));
+      if (rival && suggestIdColumn(headers) !== ans.idColumn) {
+        problems.push(`"${ans.idColumn}" and "${rival}" both look like the Customer ID column, so neither was chosen. Choose it below.`);
+        idColumn = undefined;
+      }
     }
   }
 
-  const known = new Set(fields.map((f) => f.referenceName).filter((f) => f !== idField && f !== 'System.Id'));
+  const known = new Set(fields.map((f) => f.referenceName).filter((f) => f !== idField && f !== 'System.Id' && f !== 'System.WorkItemType'));
   const used = new Set<string>();
   const pairs: StudyPair[] = [];
   for (const p of [...ans.pairs].sort((a, b) => RANK[a.confidence] - RANK[b.confidence])) {
@@ -189,7 +210,32 @@ export function checkStudy(ans: StudyAnswer, grid: SheetGrid, fields: StudyField
       continue;
     }
     if (p.field) used.add(p.field);
-    pairs.push({ header: p.header, field: p.field, confidence: p.confidence, reason: p.reason.slice(0, 300) });
+    pairs.push({ header: p.header, field: p.field, confidence: p.confidence, reason: p.reason.slice(0, 300), ...reviewOf(p, grid, ans.headerRow, headers, fields) });
   }
   return { headerRow: ans.headerRow, idColumn, pairs, problems };
+}
+
+/** Filled in almost every row, almost never repeated, and short code-like values: what a Customer ID column holds. */
+function looksLikeIdColumn(values: string[], rows: number): boolean {
+  const filled = values.filter(Boolean);
+  if (!rows || filled.length / rows < 0.8 || new Set(filled).size < filled.length * 0.95) return false;
+  const codeLike = filled.filter((v) => v.length <= 24 && v.split(/\s+/).length <= 2).length;
+  return codeLike >= filled.length * 0.9;
+}
+
+/** A7: a low-confidence pair, or a choice field whose column mostly holds other text, is kept for review. */
+function reviewOf(p: { header: string; field: string; confidence: string }, grid: SheetGrid, headerRow: number, headers: string[], fields: StudyField[]): { review?: string } {
+  if (!p.field) return {};
+  if (p.confidence === 'low') return { review: 'AI was not sure of this pair.' };
+  const f = fields.find((x) => x.referenceName === p.field);
+  if (!f?.allowed?.length) return {};
+  const at = headers.indexOf(p.header);
+  const cells = grid.rows.slice(headerRow - grid.firstRow + 1).map((r) => (r[at] ?? '').trim()).filter(Boolean);
+  if (!cells.length) return {};
+  const index = indexOfAllowed(f.allowed);
+  const known = (piece: string) => index.has(comparisonForm(piece)) || !!f.pairs?.[piece] || !!suggestValue(piece, f.allowed!);
+  // A cell fits when its first piece is a value or a known code: a note beside it is the cell reading's to settle.
+  const fits = cells.filter((c) => { const first = (f.multi ? splitMulti(c) : c.split(/\r?\n/))[0]?.trim(); return !!first && known(first); }).length;
+  const share = fits / cells.length;
+  return share < STUDY_VALUE_FIT ? { review: `Only ${Math.round(share * 100)}% of its ${cells.length} filled cells are ${f.name} values or known codes.` } : {};
 }
