@@ -143,6 +143,10 @@ Found by this gate's own checks (G-052 and this re-run) and fixed before the PAS
 
 Lint 0; 436 unit tests; 448 of 448 e2e checks on the production build; `zoom-states.txt` 65 of 65 after these fixes.
 
+## Performance fixes (owner, 2026-12-09)
+
+[performance-review-2026-12-09.md](../../performance-review-2026-12-09.md). One visible change: in the details panel, two long texts whose differing middle exceeds 4M table cells (about 1,000 words on each side) are marked changed as a whole instead of word by word (`wordDiff`, unit tests "long texts"); every other diff reads as before. No layout, colour or copy changed. 449 unit tests and 448 e2e checks on the production build pass after the fixes.
+
 ## Not verified
 
 - The real Azure DevOps Server, including how it answers `validateOnly` and how a real gateway times out (V-002, B8 in `docs/prod-verification-prompt.md`).

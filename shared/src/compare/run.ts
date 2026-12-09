@@ -2,7 +2,7 @@
 // Customer ID (N-9), statuses (DEC-004), exceptions (EXC-1..3, DEC-045),
 // empty values (N-8, N-11) and run integrity (PF-04, R-001..R-004).
 import { customerIdKey } from './ids.js';
-import { byRuleNumber, compareMulti, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
+import { byRuleNumber, compareMulti, indexOfAllowed, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
 import { compareText, comparisonForm } from './text.js';
 import { allowedValuesFor, cascadedTargetFields, type CascadeManifest } from '../cascade.js';
 
@@ -254,7 +254,7 @@ export function compareRun(input: RunInput): RunOutput {
       // One exception per cause (DEC-100): a value the list lacks, and one a cascade rule rules out for this item. One
       // entry per customer code (values[i] is what customerValues[i] pairs to), so two codes paired to the same value
       // are both named.
-      const onList = (v: string) => !!spec.allowedValues?.some((a) => comparisonForm(a) === comparisonForm(v));
+      const onList = (v: string) => !!spec.allowedValues && indexOfAllowed(spec.allowedValues).has(comparisonForm(v));
       const given = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
       const seen = new Set<string>();
       const refused = given
@@ -304,7 +304,7 @@ function compareField(spec: FieldSpec, c: string, t: string, allowed: string[] |
   const choice = spec.kind === 'single' || spec.kind === 'multi';
   const values = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
   const notAllowed = choice && allowed
-    ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !allowed.some((a) => comparisonForm(a) === comparisonForm(m)))
+    ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !indexOfAllowed(allowed).has(comparisonForm(m)))
     : [];
   if (isEmpty(c) || isEmpty(t)) {
     // An empty TFS field is exactly where a customer value would be written, so it is checked too.

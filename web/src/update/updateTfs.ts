@@ -6,6 +6,7 @@
 // progress is exact and a failure affects only its own item.
 import { AdoHttpError, AdoNetworkError, adoErrorCode, type AdoRest } from '../probe/adoRest';
 import type { FieldWrite } from '../workspace/model';
+import { inFlight } from '../compare/retrieve';
 
 export interface UpdateItem {
   key: string;
@@ -105,13 +106,17 @@ export async function checkOne(ado: AdoRest, item: UpdateItem, note: string): Pr
   }
 }
 
-/** Checks the items one by one with ADO's dry run, reporting each outcome as it lands. Stops early only when cancelled. */
+/**
+ * Checks the items with ADO's dry run, a few at a time (it saves nothing, so order does not matter; performance review
+ * #5), reporting each outcome as it lands. Cancelling starts no further check.
+ */
 export async function checkAll(ado: AdoRest, items: UpdateItem[], note: (item: UpdateItem) => string, onOutcome: (key: string, o: CheckOutcome, done: number) => void, signal?: AbortSignal): Promise<void> {
   let done = 0;
-  for (const item of items) {
+  await inFlight(items.map((item) => async () => {
     if (signal?.aborted) return;
-    onOutcome(item.key, await checkOne(ado, item, note(item)), ++done);
-  }
+    const o = await checkOne(ado, item, note(item));
+    if (!signal?.aborted) onOutcome(item.key, o, ++done); // an answer after the cancel is not reported
+  }));
 }
 
 export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): Promise<UpdateOutcome> {

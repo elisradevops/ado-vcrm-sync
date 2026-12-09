@@ -747,8 +747,9 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     await checkAll(ado, items, noteFor, (key, o) => onOutcome(key, o), signal);
   }
   async function runUpdate(items: UpdateItem[], refused: Refusal[] = []) {
+    const rowByKey = new Map(view?.rows.map((r) => [r.key, r]));
     const entry = (key: string, outcome: UpdateOutcome) => {
-      const row = view?.rows.find((r) => r.key === key);
+      const row = rowByKey.get(key);
       return { key, outcome, workItem: row?.workItem, customerId: row?.customerId ?? key };
     };
     // What the dry run refused is listed with the results, and never sent.
@@ -787,7 +788,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   async function compareAgain(keepUpdateRun = false): Promise<boolean> {
     setComparing(true);
     try {
-      const data = await loadQuery(ado, queryRef.trim());
+      const data = await loadQuery(ado, queryRef.trim(), undefined, query.data);
       setQuery({ busy: false, data });
       compare(dictionary, data, keepUpdateRun);
       setReadFail('');

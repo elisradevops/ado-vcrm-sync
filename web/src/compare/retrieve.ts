@@ -12,6 +12,22 @@ import { queryRefToPath, type QueryColumn } from '../probe/queryProbe';
 export const WIQL_CAP = 20000;
 /** workitemsbatch accepts at most 200 IDs per call. */
 export const BATCH_SIZE = 200;
+/** Calls to ADO in flight at once: faster than one at a time, gentle on ADO's request limits. */
+export const IN_FLIGHT = 4;
+
+/** Runs the tasks at most `limit` at a time; the results keep the tasks' order. */
+export async function inFlight<T>(tasks: (() => Promise<T>)[], limit = IN_FLIGHT): Promise<T[]> {
+  const out = new Array<T>(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      out[i] = await tasks[i]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return out;
+}
 
 export interface RetrievedItem {
   id: number;
@@ -82,32 +98,39 @@ export async function retrieveQuery(opts: RetrieveOptions): Promise<QueryRetriev
   const fields = [...new Set(['System.Id', ...columns.map((c) => c.referenceName), ...(opts.extraFields ?? [])])];
   const unknownFields: string[] = [];
 
-  const items: RetrievedItem[] = [];
-  const unread: UnreadItem[] = [];
   opts.onProgress?.(0, requestedIds.length);
-  for (let i = 0; i < requestedIds.length; i += batchSize) {
-    const ids = requestedIds.slice(i, i + batchSize);
+  const chunks: number[][] = [];
+  for (let i = 0; i < requestedIds.length; i += batchSize) chunks.push(requestedIds.slice(i, i + batchSize));
+  let read = 0;
+  const readChunk = async (ids: number[]) => {
     const started = performance.now();
     const got = await readBatch(ado, ids, fields, unknownFields, opts.requiredFields ?? []);
     opts.onBatch?.({ size: ids.length, ms: Math.round(performance.now() - started), ok: got !== null });
     const byId = new Map((got ?? []).map((r) => [r.id, r]));
-    for (const id of ids) {
+    // Omitted from the batch (deleted, no permission) or the batch failed twice: read each alone to learn why.
+    // No field filter here: a filtered read fails on a field the project lacks, an unfiltered one just omits it (F-1).
+    const outcomes = await inFlight(ids.map((id) => async (): Promise<RetrievedItem | UnreadItem> => {
       const hit = byId.get(id);
-      if (hit) {
-        items.push(hit);
-        continue;
-      }
-      // Omitted from the batch (deleted, no permission) or the batch failed twice: read it alone to learn why.
-      // No field filter here: a filtered read fails on a field the project lacks, an unfiltered one just omits it (F-1).
+      if (hit) return hit;
       try {
         const one = await ado.get<RetrievedItem>(`_apis/wit/workitems/${id}?api-version=${API}`);
-        const wanted = Object.entries(one.fields ?? {}).filter(([k]) => fields.includes(k));
-        items.push({ id, fields: Object.fromEntries(wanted) });
+        return { id, fields: Object.fromEntries(Object.entries(one.fields ?? {}).filter(([k]) => fields.includes(k))) };
       } catch (err) {
-        unread.push({ id, code: adoErrorCode(err), reason: describeError(err) });
+        return { id, code: adoErrorCode(err), reason: describeError(err) };
       }
-    }
-    opts.onProgress?.(Math.min(i + batchSize, requestedIds.length), requestedIds.length);
+    }));
+    read += ids.length;
+    opts.onProgress?.(read, requestedIds.length);
+    return outcomes;
+  };
+  // The first batch alone finds the fields the project lacks (F-1); the rest then run a few at a time (performance
+  // review #3), each kept in its place, so items come back in the query's order.
+  const perChunk = chunks.length ? [await readChunk(chunks[0]), ...(await inFlight(chunks.slice(1).map((ids) => () => readChunk(ids))))] : [];
+  const items: RetrievedItem[] = [];
+  const unread: UnreadItem[] = [];
+  for (const o of perChunk.flat()) {
+    if ('fields' in o) items.push(o);
+    else unread.push(o);
   }
 
   return {

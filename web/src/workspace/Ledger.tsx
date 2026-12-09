@@ -721,7 +721,9 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
   const fail = items.filter((i) => checked[i.key] && checked[i.key].kind !== 'ok' && checked[i.key].kind !== 'unreachable');
   const fields = pass.reduce((n, i) => n + i.writes.length, 0);
   const many = (n: number) => (n === 1 ? 'work item' : 'work items');
-  const rowOf = (i: UpdateItem) => rows.find((x) => x.key === i.key);
+  // One map per dialog: the dialog renders again as each check lands (performance review #8).
+  const rowByKey = useMemo(() => new Map(rows.map((x) => [x.key, x])), [rows]);
+  const rowOf = (i: UpdateItem) => rowByKey.get(i.key);
   const confirm = () => onConfirm(pass, fail.map((i) => ({ key: i.key, outcome: refusalOutcome(checked[i.key]) })));
   const checkAgain = () => {
     rechecking.current = true;

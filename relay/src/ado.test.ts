@@ -76,6 +76,21 @@ describe('/ado forwarding (standalone variant)', () => {
     expect(init.redirect).toBe('manual');
   });
 
+  it('gzips a large JSON answer for a client that accepts it, and leaves small ones plain (performance review #6)', async () => {
+    const big = { value: Array.from({ length: 400 }, (_, i) => ({ id: i, fields: { 'System.Title': `Requirement ${i}` } })) };
+    const fetchFn = vi.fn(async () => okJson(big));
+    const app = setup(fetchFn as unknown as typeof fetch);
+    const zipped = await request(app).get('/ado/_apis/wit/workitems?ids=1').set('X-Ado-Org-Url', ORG).set('X-Ado-PAT', 'p').set('Accept-Encoding', 'gzip');
+    expect(zipped.headers['content-encoding']).toBe('gzip');
+    expect(zipped.body).toEqual(big);
+    const plain = await request(app).get('/ado/_apis/wit/workitems?ids=1').set('X-Ado-Org-Url', ORG).set('X-Ado-PAT', 'p').set('Accept-Encoding', 'identity');
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body).toEqual(big);
+    fetchFn.mockImplementation(async () => okJson({ id: 1 }));
+    const small = await request(app).get('/ado/_apis/wit/workitems/1').set('X-Ado-Org-Url', ORG).set('X-Ado-PAT', 'p').set('Accept-Encoding', 'gzip');
+    expect(small.headers['content-encoding']).toBeUndefined();
+  });
+
   it('forwards a PATCH body with its content type (validateOnly json-patch)', async () => {
     const fetchFn = vi.fn(async () => okJson({ id: 1 }));
     const app = setup(fetchFn as unknown as typeof fetch);

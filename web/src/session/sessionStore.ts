@@ -106,6 +106,17 @@ export async function unseal(keys: KeyStore, sealed: Sealed): Promise<string> {
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(sealed.iv) }, await keyOf(keys), unb64(sealed.data)));
 }
 
+/** Bytes sealed the same way, for content compressed before it is sealed (the kept comparison). */
+export async function sealBytes(keys: KeyStore, bytes: Uint8Array<ArrayBuffer>): Promise<Sealed> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(keys), bytes));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+export async function unsealBytes(keys: KeyStore, sealed: Sealed): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(sealed.iv) }, await keyOf(keys), unb64(sealed.data)));
+}
+
 export function createSessionStore(keys: KeyStore = indexedDbKeyStore, storage: Storage = window.localStorage, now: () => number = Date.now) {
   const read = (k: string) => {
     try {

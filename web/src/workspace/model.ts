@@ -4,6 +4,7 @@
 import {
   comparisonClass,
   comparisonForm,
+  indexOfAllowed,
   mapValue,
   resolveFieldDomain,
   splitMulti,
@@ -58,7 +59,7 @@ export function buildFieldSpecs(columns: ColumnInfo[], pairedFields: string[], d
 
 /** A saved pair whose TFS value the field's list (as fetched from ADO) no longer holds: it needs pairing again (DEC-098). No list known: never stale. */
 export function isStalePair(to: string | undefined, list: string[]): boolean {
-  return !!to && list.length > 0 && !list.some((a) => comparisonForm(a) === comparisonForm(to));
+  return !!to && list.length > 0 && !indexOfAllowed(list).has(comparisonForm(to));
 }
 
 export interface PendingValue {
@@ -249,7 +250,7 @@ export function updateWrites(status: ViewStatus, fields: FieldView[], customerTi
       const mapped = (spec.kind === 'multi' ? splitMulti(raw) : raw.trim() ? [raw.trim()] : []).map((v) => mapValue(v, { pairs: spec.pairs, allowedValues: spec.allowedValues }).mapped);
       if (mapped.some((m) => m === null)) continue;
       // Second safety net (DEC-098): only values on the field's list reach TFS, whatever the comparison said.
-      if (spec.allowedValues && mapped.some((m) => !spec.allowedValues!.some((a) => comparisonForm(a) === comparisonForm(m!)))) continue;
+      if (spec.allowedValues && mapped.some((m) => !indexOfAllowed(spec.allowedValues!).has(comparisonForm(m!)))) continue;
       const value = (mapped as string[]).join(';');
       add(spec, { field: f.field, label: f.label, now, value, shown: (mapped as string[]).join('; ') });
     } else if (spec.kind === 'html') {
@@ -341,6 +342,16 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
   // exception, so one exception shared by several rows stays one object (the report lists it once).
   const named = (e: RunException): RunException => (e.field && labels[e.field] ? { ...e, detail: e.detail.split(e.field).join(labels[e.field]) } : e);
   const rowExceptions = out.exceptions.filter((e) => e.scope === 'row').map(named);
+  // Each exception indexed by its rows and work items, so a result finds its own without a scan (performance review #9).
+  const byRowNum = new Map<number, RunException[]>();
+  const byTfsId = new Map<number, RunException[]>();
+  for (const e of rowExceptions) {
+    for (const n of e.rows ?? []) byRowNum.set(n, [...(byRowNum.get(n) ?? []), e]);
+    for (const n of e.tfsIds ?? []) byTfsId.set(n, [...(byTfsId.get(n) ?? []), e]);
+  }
+  const order = new Map(rowExceptions.map((e, i) => [e, i]));
+  const exceptionsOf = (res: RunOutput['results'][number]) =>
+    [...new Set([...res.customerRows.flatMap((n) => byRowNum.get(n) ?? []), ...res.tfsIds.flatMap((n) => byTfsId.get(n) ?? [])])].sort((a, b) => order.get(a)! - order.get(b)!); // the run's order, as before
   const rows: ViewRow[] = out.results.map((res) => {
     const c = res.customerRows.length ? byRow.get(res.customerRows[0]) : undefined;
     const t = res.tfsIds.length ? byId.get(res.tfsIds[0]) : undefined;
@@ -371,7 +382,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       provisional: res.provisional,
       hidden: res.hidden,
       fields,
-      exceptions: rowExceptions.filter((e) => (e.rows ?? []).some((n) => res.customerRows.includes(n)) || (e.tfsIds ?? []).some((n) => res.tfsIds.includes(n))),
+      exceptions: exceptionsOf(res),
       ...(c && t ? updateWrites(res.status, fields, c.values['System.Title'] ?? '', t.values['System.Title'] ?? '', specs, c.values) : { writes: [], skipped: [] }),
     };
   });

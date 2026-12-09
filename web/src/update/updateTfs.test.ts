@@ -94,15 +94,33 @@ describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
     const out = await checkOne(fakeAdo({ 7: { rev: 1, fields: {} } }, [7]), item('a', 7, 1), 'n');
     expect(out).toMatchObject({ kind: 'refused', rule: false, fields: [] });
   });
-  it('checks every item in order and stops when cancelled', async () => {
+  it('checks every item, counting as they land, and reports nothing after a cancel', async () => {
     const ado = fakeAdo({ 1: { rev: 1, fields: {} }, 2: { rev: 1, fields: {} }, 3: { rev: 1, fields: {} } }, [], [2]);
     const seen: string[] = [];
     await checkAll(ado, [item('a', 1, 1), item('b', 2, 1), item('c', 3, 1)], () => 'n', (k, o, done) => seen.push(`${done}:${k}:${o.kind}`));
-    expect(seen).toEqual(['1:a:ok', '2:b:refused', '3:c:ok']);
+    expect(seen.map((s) => s.slice(2)).sort()).toEqual(['a:ok', 'b:refused', 'c:ok']);
+    expect(seen.map((s) => s.split(':')[0])).toEqual(['1', '2', '3']);
     const ctl = new AbortController();
     const once: string[] = [];
     await checkAll(ado, [item('a', 1, 1), item('b', 2, 1)], () => 'n', (k) => { once.push(k); ctl.abort(); }, ctl.signal);
     expect(once).toEqual(['a']);
+  });
+  it('checks a few items at a time, never more than four (performance review #5)', async () => {
+    const ado = fakeAdo(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, { rev: 1, fields: {} }])), [], []);
+    let now = 0;
+    let most = 0;
+    const send = ado.send.bind(ado);
+    ado.send = async (...args: Parameters<typeof send>) => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 5));
+      now--;
+      return send(...args);
+    };
+    const seen: string[] = [];
+    await checkAll(ado, Array.from({ length: 10 }, (_, i) => item(String(i), i + 1, 1)), () => 'n', (k) => seen.push(k));
+    expect(seen).toHaveLength(10);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
   });
 });
 
