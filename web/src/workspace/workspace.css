@@ -327,12 +327,14 @@ body:has(.vcrm) { background: transparent; }
 .vcrm .qp-box input { flex: 1; padding-right: 34px; }
 .vcrm .qp-toggle { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 32px; border: 0; background: transparent; color: var(--ink-2); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .vcrm .qp-toggle:hover { background: var(--surface-2); }
-.vcrm .qp-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgb(16 24 40 / .14); }
-.vcrm .qp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+/* DEC-104: as wide as it needs (up to 640 px) within the room right of the input (--qp-room, set on open); names and
+   folders wrap rather than being cut; the query type is small text on the folder line. */
+.vcrm .qp-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max(100%, min(640px, var(--qp-room, calc(100vw - 32px)))); max-height: min(420px, 60vh); overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgb(16 24 40 / .14); }
+.vcrm .qp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 1px; padding: 7px 10px; border-radius: 4px; cursor: pointer; }
 .vcrm .qp-list li.active { background: var(--select); }
-.vcrm .qp-folder { grid-column: 1; font-size: 11.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vcrm .qp-name { grid-column: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vcrm .qp-list .tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.vcrm .qp-folder { grid-column: 1; grid-row: 1; font-size: 11.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.vcrm .qp-name { grid-column: 1 / -1; grid-row: 2; font-weight: 700; overflow-wrap: anywhere; }
+.vcrm .qp-list .tag { grid-column: 2; grid-row: 1; align-self: start; margin: 0; border: 0; padding: 0; font-size: 11.5px; color: var(--ink-2); }
 .vcrm .qp-list li.qp-note { display: block; cursor: default; color: var(--ink-2); font-size: 12.5px; }
 .vcrm .col-check { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .vcrm .col-check li { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); }
@@ -377,7 +379,7 @@ body:has(.vcrm) { background: transparent; }
 .vcrm .sp-file b { color: var(--ink); }
 
 /* The calmer setup (DEC-091, mockup M08): summaries with Change, one-line readings, only open questions asked. */
-.vcrm .step-list.two-up { grid-template-columns: 1fr 1fr; align-items: start; }
+.vcrm .step-list.two-up { grid-template-columns: 1fr 1fr; align-items: stretch; } /* DEC-104: cards of equal height */
 /* The query field and its Read button stay on one line, also in the half-width card; the list opens below both. */
 .vcrm .qp-wrap { flex: 1 1 200px; min-width: 0; }
 @media (max-width: 1100px) { .vcrm .step-list.two-up { grid-template-columns: 1fr; } }
@@ -625,8 +627,8 @@ body:has(.vcrm) { background: transparent; }
 .vcrm .step.done .step-mark { color: var(--brand); }
 .vcrm .step.attention .step-mark { color: var(--warn); }
 .vcrm .step-title .step-icon { color: var(--ink-2); }
-/* The body lines up with the title's text, past the step icon. */
-.vcrm .step-body > :not(.step-head):not(.step-title) { margin-left: 28px; }
+/* DEC-104 (2A): one body column, at the heading icon's edge; the card's padding is the same on both sides. */
+.vcrm .step-body > .seg { justify-self: start; }
 .vcrm .file-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--add-bg); color: var(--add-ink); font-size: 11.5px; font-weight: 800; letter-spacing: .02em; vertical-align: 1px; }
 .vcrm .drop.drop-empty { grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; padding: 18px; }
 .vcrm .drop .drop-ic { grid-row: span 2; color: var(--accent-ink); }
@@ -843,3 +845,81 @@ body:has(.vcrm) { background: transparent; }
 .vcrm .results > .callout:has(> .btn) > span:not(.ic) { flex: 1 1 220px; min-width: 0; } /* the text stays beside its icon; only the button wraps */
 /* The results heading is for screen readers; when it has keyboard focus (after Compare), the summary shows the ring. */
 .vcrm .results:has(#results-title:focus-visible) > .summary { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* DEC-104 (3B): the worksheet choice, every sheet a row with its size; none chosen until the person picks one. */
+.vcrm .sheet-choice { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; max-width: 480px; }
+.vcrm .sheet-choice legend { padding: 0 0 6px; font-weight: 700; display: grid; gap: 2px; }
+.vcrm .sheet-choice legend .muted { font-weight: 400; font-size: 12.5px; }
+.vcrm .sheet-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); }
+.vcrm .sheet-row:hover { border-color: var(--edge); }
+.vcrm .sheet-row:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vcrm .sheet-row .sheet-name { font-weight: 700; overflow-wrap: anywhere; }
+.vcrm .sheet-row .tag { margin: 0; }
+.vcrm .sheet-row .sheet-rows { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* DEC-104 (4B): the AI panel. A short summary with its actions, a secondary line naming the checks run, then the pairs
+   grouped by state; amber only for Needs your review. */
+.vcrm .ai-sum { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.vcrm .ai-sum > p { margin: 0; font-size: 14px; }
+.vcrm .ai-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.vcrm .ai-meta { margin: 0; font-size: 12px; color: var(--ink-2); }
+.vcrm .ai-instr { margin: 0; font-size: 13.5px; font-weight: 600; }
+.vcrm .ai-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.vcrm .ai-state.review { color: var(--warn); }
+.vcrm .ai-state.applied .ic { color: var(--add-ink); }
+.vcrm .ai-group { display: grid; gap: 6px; }
+.vcrm .ai-group-head, .vcrm .ai-group > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.vcrm .ai-group h3 { margin: 0; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.vcrm .ai-group .muted { font-size: 12.5px; }
+.vcrm .ai-count { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--ink); }
+.vcrm .ai-table-box { overflow-x: auto; }
+.vcrm .ai-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vcrm .ai-table th, .vcrm .ai-table td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--rule); }
+.vcrm .ai-table thead th { border-top: 0; font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.vcrm .ai-table tbody th { font-weight: 700; overflow-wrap: anywhere; }
+.vcrm .ai-table tr.attn > * { background: var(--warn-bg); }
+.vcrm .ai-table tr.attn > :first-child { box-shadow: inset 3px 0 0 var(--warn); padding-left: 8px; }
+.vcrm .ai-why { min-width: 180px; max-width: 340px; }
+.vcrm .ai-why p { margin: 0; font-size: 12.5px; }
+.vcrm .ai-why details summary { font-size: 12px; color: var(--ink-2); }
+.vcrm .ai-why details p { color: var(--ink-2); padding-top: 2px; }
+.vcrm .ai-refused { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+
+/* DEC-104 (5A): customer codes and cells to read, one table per field; amber only for what is unresolved. */
+.vcrm .code-review { display: grid; gap: 12px; }
+.vcrm .code-sum { display: grid; gap: 6px; justify-items: start; }
+.vcrm .code-sum p { margin: 0; }
+.vcrm #code-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.vcrm .code-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.vcrm .code-state.accepted .ic { color: var(--add-ink); }
+.vcrm .code-state.proposed { color: var(--accent-ink); }
+.vcrm .code-state.unresolved { color: var(--warn); }
+.vcrm .code-table-box { overflow-x: auto; }
+.vcrm .code-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vcrm .code-table caption { text-align: left; padding: 4px 0 6px; }
+.vcrm .code-table caption .gfield { font-weight: 800; }
+.vcrm .code-table caption .muted { font-size: 12.5px; }
+.vcrm .code-table th, .vcrm .code-table td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--rule); }
+.vcrm .code-table thead th { border-top: 0; font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.vcrm .code-table tbody th { font-weight: 700; overflow-wrap: anywhere; }
+.vcrm .code-table .num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 16px; }
+.vcrm .code-table tr.attn > * { background: var(--warn-bg); }
+.vcrm .code-table tr.attn > :first-child { box-shadow: inset 3px 0 0 var(--warn); padding-left: 8px; }
+.vcrm .code-table select { max-width: 240px; }
+.vcrm .code-table .cell-text { margin: 0; font: inherit; font-weight: 700; white-space: pre-wrap; }
+.vcrm .code-table .cell-pieces { display: grid; gap: 4px; justify-items: start; }
+.vcrm .code-src { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.vcrm .code-src.ai { background: var(--tfs-side); color: var(--accent-ink); }
+.vcrm .code-reason { display: block; font-size: 12px; margin-top: 2px; }
+.vcrm .code-why summary { font-size: 12px; color: var(--ink-2); }
+.vcrm .code-why p { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.vcrm .code-act { white-space: nowrap; }
+.vcrm .code-act .btn + .btn { margin-left: 6px; }
+
+/* DEC-104 (6A): how the counts add up, under the summary; each line names its unit. */
+.vcrm .acct { display: grid; gap: 2px; margin: 0; font-size: 13px; max-width: 820px; }
+.vcrm .acct > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; padding: 2px 0; }
+.vcrm .acct dt { color: var(--ink-2); font-weight: 700; }
+.vcrm .acct dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.vcrm .acct .total { border-top: 1px solid var(--rule); padding-top: 5px; margin-top: 2px; }
+@media (max-width: 760px) { .vcrm .acct > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

@@ -5,12 +5,9 @@
 // (pairs and the dictionary) is saved on Compare (DEC-081); the dictionary
 // drawer saves the dictionary at once (DEC-087).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { applyMapping, compareRun, headersOf, readWorkbook, workbookFormatProblem, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, cascadedTargetFields, chooseIdField, type IdFieldChoice, readCustomerCells, cellsNeedingReading, type CellReading, type CellReadings, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+import { applyMapping, compareRun, headersOf, readWorkbook, workbookFormatProblem, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, cascadedTargetFields, chooseIdField, type IdFieldChoice, readCustomerCells, cellsNeedingReading, type CellReading, type CellReadings, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 
 /** Saved readings under the ones confirmed in this session, per field. */
-/** A sheet's name in a chooser, marked when the workbook hides it. */
-const sheetLabel = (wb: CustomerWorkbook, sheet: string) => (wb.hidden.includes(sheet) ? `${sheet} (hidden)` : sheet);
-
 const mergeReadings = (saved: CellReadings, mine: CellReadings): CellReadings =>
   Object.fromEntries([...new Set([...Object.keys(saved), ...Object.keys(mine)])].map((f) => [f, { ...(saved[f] ?? {}), ...(mine[f] ?? {}) }]));
 import '@fontsource/manrope/latin-400.css';
@@ -29,7 +26,7 @@ import { Trail } from './Trail';
 import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
-import { ALM_WHY, valuesFrom, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
+import { valuesFrom, codeReviewRows, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
 import { DictionaryDrawer, type DictFailure, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
 import type { SpFile } from '../source/sharepoint';
@@ -50,7 +47,7 @@ import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
 import { AiContext } from '../study/aiContext';
 import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
 import { aiRouteFor, relayAi, routeScope, runCellStudy } from '../study/aiStudy';
-import { CellReadingList } from './CellReadingList';
+import { CodeReview } from './CodeReview';
 import { runtimeConfig, sharePointOn } from '../runtimeConfig';
 import { canRemember } from '../session/sessionStore';
 import { checkAll, historyNote, updateAll, type CheckOutcome, type UpdateItem, type UpdateOutcome } from '../update/updateTfs';
@@ -62,7 +59,6 @@ import { AiChip } from '../study/AiChip';
 import { Guide, HelpButton, Info, Tip, Tour } from '../help/Help';
 import { HelpContext, tourSeen } from '../help/helpContext';
 import { Icon, type IconName } from '../icons/Icon';
-import { AlmChip } from './marks';
 
 interface FileState {
   name: string;
@@ -554,12 +550,13 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     suggest(grid);
   }
 
-  function pickSheet(sheet: string) {
+  /** DEC-104: Change sheet goes back to the choice; everything read from the old sheet is dropped with it (A1). */
+  function changeSheet() {
     if (!file) return;
-    const grid = file.wb.grid(sheet);
-    if (view && sheet !== file.sheet) dropResults();
-    setFile({ ...file, sheet, grid });
-    suggest(grid);
+    if (view) dropResults();
+    setBook({ name: file.name, wb: file.wb, sp: file.sp });
+    setFile(null);
+    setEditFile(true);
   }
 
   /** The first non-empty value under a header, shown as an example next to each column pair. */
@@ -648,27 +645,15 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       .map((h) => ({ header: h, field: suggestColumnField(below.map((r) => r[headers.indexOf(h)] ?? ''), free) }))
       .filter((q): q is { header: string; field: string } => !!q.field);
   }, [file, query.data, idColumn, headerRow, headers, pairs, leftOut, freeFieldSpecs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const codes = Object.entries(pending).flatMap(([field, vs]) => {
-    const allowed = listOf(field);
-    return vs.filter((v) => needsPair(field, v.value)).map((v) => {
-      const stale = stalePair(field, v.value) ? dictionary[field]![v.value] : undefined;
-      // A stale pair is asked again, never re-suggested silently: the PM chose it once.
-      return { field, code: v.value, rows: v.rows, allowed, stale, to: stale ? undefined : suggestValue(v.value, allowed) };
-    });
-  });
-  const suggestedCodes = codes.filter((c) => c.to);
-  const codeQuestions = codes.filter((c) => !c.to);
-  /** Accepts the offered pairs, each checked again against its field's list as it is now; a stale one is skipped and said. */
-  const [skippedNote, setSkippedNote] = useState('');
-  const acceptSuggestions = () => {
-    const fresh = suggestedCodes.filter((c) => listOf(c.field).includes(c.to!) && suggestValue(c.code, listOf(c.field)) === c.to);
-    const skipped = suggestedCodes.length - fresh.length;
-    setSkippedNote(skipped ? `${skipped} ${skipped === 1 ? 'suggestion no longer matches its field\'s values' : 'suggestions no longer match their fields\' values'}; not accepted.` : '');
-    setDictionary((d) => {
-      const next = { ...d };
-      for (const c of fresh) next[c.field] = { ...(next[c.field] ?? {}), [c.code]: c.to! };
-      return next;
-    });
+  /** DEC-104 (5A): suggestions the person rejected, per field and code; they stay unresolved until paired. */
+  const [rejected, setRejected] = useState<ReadonlySet<string>>(new Set());
+  const reviewRows = useMemo(() => (readRows ? codeReviewRows(readRows, buildFieldSpecs(columns, pairList.map((p) => p.field), {}), dictionary, rejected) : {}), [readRows, columns, dictionary, rejected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const proposedCount = Object.values(reviewRows).flat().filter((r) => r.state === 'proposed').length;
+  /** Pairs a code with a TFS value, checked against the field's list as it is now; '' removes the pair. */
+  const pairCode = (field: string, code: string, to: string): boolean => {
+    if (to && !listOf(field).includes(to)) return false;
+    setValue(field, code, to);
+    return true;
   };
   const confirmReading = (field: string, cell: string, reading: CellReading) => setReadings((r) => ({ ...r, [field]: { ...(r[field] ?? {}), [cell]: reading } }));
   const pickup = !fresh && !view && !!saved.current && savedInfo.kind === 'loaded' && !query.data && !query.busy && !file;
@@ -685,7 +670,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.' : !idField ? 'Next: choose the field that holds the Customer ID.'
     : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
     : columnQuestions.length ? `Next: pair the ${columnQuestions[0].header} column, or leave it out.`
-    : suggestedCodes.length ? `Next: check ${plural(suggestedCodes.length, 'suggested value pair')}.`
+    : proposedCount ? `Next: check ${plural(proposedCount, 'suggested value pair')}.`
     : cellsToRead.length ? `Next: read ${plural(cellsToRead.length, 'cell')} under Customer codes.` : null;
 
   // The dictionary drawer (task 6, DEC-087): every field with saved pairs or codes in the file that need one.
@@ -1083,10 +1068,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                 <span className="file-chip"><Icon name="document_table" size={16} />{fileKind(file.name)}</span><b>{file.name}</b>
                 {/* DEC-102: the file's state beside its name. */}
                 {layoutNeedsReview ? <span className="file-state warn"><Icon name="warning" filled size={16} />Needs review</span> : <span className="file-state ok"><Icon name="checkmark_circle" filled size={16} />Layout ready</span>}
-                {' '}· {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
+                {' '}· {plural(file.grid.rows.length, 'row')} on sheet <b>{file.sheet}</b>{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
+                {file.wb.sheets.length > 1 && <> <button type="button" className="link-btn" id="change-sheet" onClick={changeSheet}>Change sheet</button></>}
               </p>
               {!file.grid.rows.some((r) => r.some((c) => c.trim())) && (
-                <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet under File details.' : ' Choose another file.'}</p>
+                <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Use Change sheet to choose another.' : ' Choose another file.'}</p>
               )}
               {fileFailed && (
                 <>
@@ -1103,25 +1089,18 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                   {file.sp?.lastModified ? ` Latest version from SharePoint, ${formatDateTime(file.sp.lastModified)}${file.sp.modifiedBy ? ` by ${file.sp.modifiedBy}` : ''}.` : ''}
                   {file.sp?.webUrl?.startsWith('https://') && <> <a href={file.sp.webUrl} target="_blank" rel="noopener noreferrer">Open in SharePoint ↗</a></>}
                 </p>
-                {file.wb.sheets.length > 0 && (
-                  <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
-                    Sheet
-                    <select id="sheet" value={file.sheet} onChange={(e) => pickSheet(e.target.value)}>
-                      {file.wb.sheets.map((sh) => <option key={sh} value={sh}>{sheetLabel(file.wb, sh)}</option>)}
-                    </select>
-                  </label>
-                )}
               </details>
               {/* Kept so another file can still be dropped in or chosen; Change shows the full step. */}
               <input id="vcrm-file" className="sr" type="file" tabIndex={-1} aria-label="Customer file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             </>
-          ) : undefined}
-          action={spOn ? (
+          ) : undefined}>
+          {/* DEC-104: the source tabs are the body's first row, in its one column. */}
+          {spOn && (
             <div className="seg" role="group" aria-label="Where the customer file comes from">
               <button type="button" aria-pressed={source === 'upload'} onClick={() => setSource('upload')}>{source === 'upload' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="arrow_upload" size={16} filled={source === 'upload'} /><span>Upload</span></button>
               <button type="button" aria-pressed={source === 'sharepoint'} onClick={() => setSource('sharepoint')}>{source === 'sharepoint' && <span className="fx-seg-bg" aria-hidden="true" />}<Icon name="cloud" size={16} filled={source === 'sharepoint'} /><span>SharePoint / OneDrive</span></button>
             </div>
-          ) : undefined}>
+          )}
           {source === 'sharepoint' && spOn ? (
             <>
               <SharePointSource relayUrl={relayUrl} link={spLink} setLink={setSpLink} access={spAccess} setAccess={setSpAccess} onFile={pickSharePointFile} />
@@ -1158,21 +1137,21 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet.' : ' Choose another file.'}</p>
           )}
           {book && (
-            <label className="field" htmlFor="choose-sheet" style={{ maxWidth: 320 }} id="sheet-choice">
-              <span><b>{book.name}</b> has {plural(book.wb.sheets.length, 'worksheet')}. Which one holds the requirements?</span>
-              <select id="choose-sheet" required value="" onChange={(e) => chooseSheet(e.target.value)}>
-                <option value="">Choose a worksheet</option>
-                {book.wb.sheets.map((s) => <option key={s} value={s}>{sheetLabel(book.wb, s)}</option>)}
-              </select>
-            </label>
+            // DEC-104 (3B): every sheet as a row in workbook order, with its size and a Hidden tag; none chosen.
+            <fieldset className="sheet-choice" id="sheet-choice">
+              <legend>Which worksheet of <b>{book.name}</b> holds the requirements? <span className="muted">Nothing in the file is read until you choose.</span></legend>
+              {book.wb.sheets.map((sh, i) => (
+                <label key={sh} className="sheet-row" htmlFor={`sheet-${i}`}>
+                  <input type="radio" name="sheet-choice" id={`sheet-${i}`} value={sh} checked={false} onChange={() => chooseSheet(sh)} />
+                  <span className="sheet-name">{sh}</span>
+                  {book.wb.hidden.includes(sh) && <span className="tag">Hidden</span>}
+                  <span className="muted sheet-rows">{plural(book.wb.rowsOf(sh), 'row')}</span>
+                </label>
+              ))}
+            </fieldset>
           )}
-          {file && file.wb.sheets.length > 0 && (
-            <label className="field" htmlFor="sheet" style={{ maxWidth: 320 }}>
-              Sheet
-              <select id="sheet" value={file.sheet} onChange={(e) => pickSheet(e.target.value)}>
-                {file.wb.sheets.map((s) => <option key={s} value={s}>{sheetLabel(file.wb, s)}</option>)}
-              </select>
-            </label>
+          {file && file.wb.sheets.length > 1 && (
+            <p className="note">Sheet <b>{file.sheet}</b>. <button type="button" className="link-btn" onClick={changeSheet}>Change sheet</button></p>
           )}
         </Step>
 
@@ -1280,69 +1259,13 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
 
         <Step id="step-codes" changed={changedIn(['dictionary'])} n={4} icon="book_letter" title="Customer codes" info={{ topic: 'codes', text: 'Codes in the file paired with TFS values, saved per ADO project.' }} state={!mapped ? 'todo' : unpairedValues ? 'attention' : 'done'}
           action={<button type="button" className="btn" id="open-dictionary" disabled={!query.data} title={query.data ? undefined : 'Read the query first: its fields give the TFS values'} onClick={openDictionary}><Icon name="book_letter" size={16} />Dictionary · {plural(dictPairs, 'pair')}</button>}>
-          {!mapped || (!Object.keys(pending).length && !cellsToRead.length) ? (
+          {!mapped || (!Object.keys(reviewRows).length && !cellsToRead.length) ? (
             <p className="muted">{mapped ? 'Every value in the file is already a TFS value.' : 'Values that need a TFS equivalent appear here once columns are paired.'}</p>
           ) : (
-            <>
-              {cellsToRead.length > 0 && (
-                <CellReadingList key={file ? `${file.name}|${file.sheet}` : ''} cells={cellsToRead} labels={labels} listOf={listOf}
-                  pairsOf={(f) => dictionary[f] ?? {}} multiOf={(f) => readSpecs.find((x) => x.field === f)?.kind === 'multi'}
-                  draftWith={aiAvailable && aiRoute && aiStatus.state === 'ok' ? (field, cells, signal) => runCellStudy({ route: aiRoute, key: aiStatus.settings.key }, aiStatus.settings.model, field, cells, signal) : undefined}
-                  onConfirm={confirmReading} />
-              )}
-              {suggestedCodes.length > 0 && (
-                <div className="suggest">
-                  <p className="hang"><Icon name="lightbulb" size={16} className="accent-ic" /><span>Likely TFS values for {plural(suggestedCodes.length, 'code')}, <b>suggested by matching rules</b> (not AI):</span></p>
-                  <ul className="suggest-groups">
-                    {[...new Set(suggestedCodes.map((c) => c.field))].map((field) => (
-                      <li key={field}><span className="gfield">{labels[field] ?? field}</span> {suggestedCodes.filter((c) => c.field === field).map((c, i) => <span key={c.code}>{i ? ', ' : ''}<b className="mono">{c.code}</b> → {c.to}</span>)}</li>
-                    ))}
-                  </ul>
-                  <div className="inline"><button type="button" className={columnQuestions.length ? 'btn' : 'btn primary'} id="accept-suggestions" onClick={acceptSuggestions}><Icon name="checkmark_circle" size={20} />Accept {plural(suggestedCodes.length, 'suggestion')}</button></div>
-                </div>
-              )}
-              {skippedNote && <p className="note warn-text" role="status">{skippedNote}</p>}
-              {codeQuestions.map((c) => (
-                <div key={`${c.field}|${c.code}`} className="ask">
-                  <label className="inline" htmlFor={`ask-${c.field}-${c.code}`}>
-                    {c.stale
-                      ? <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) was paired with <b>{c.stale}</b>, which {labels[c.field] ?? c.field} no longer accepts in TFS. It means</span>
-                      : <span><b className="mono">{c.code}</b> in {labels[c.field] ?? c.field} ({plural(c.rows, 'row')}) has no likely TFS value. It means</span>}
-                    <select id={`ask-${c.field}-${c.code}`} value="" onChange={(e) => setValue(c.field, c.code, e.target.value)}>
-                      <option value="">Not paired</option>
-                      {c.allowed.map((a) => <option key={a} value={a}>{a}</option>)}
-                    </select>
-                  </label>
-                </div>
-              ))}
-              <details className="more" id="values-details">
-              <summary>Choose each one</summary>
-              <p className="muted">Customer codes and the TFS values they mean. {storeOff ? 'Pairs last for this session.' : `Pairs are saved with ${ado.project}'s setup when you compare; the Dictionary lists them all.`}</p>
-              {Object.entries(pending).map(([field, values]) => {
-                const allowed = listOf(field);
-                return (
-                  <table className="pairs values" key={field}>
-                    <caption>{labels[field] ?? field}</caption>
-                    <tbody>
-                      {values.map((v) => (
-                        <tr key={v.value} className={needsPair(field, v.value) ? 'unpaired' : undefined}>
-                          <td className="value-code"><b>{v.value}</b> <span className="muted">· {plural(v.rows, 'row')}</span></td>
-                          <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
-                          <td>
-                            <select id={`val-${field}-${v.value}`} aria-label={`TFS value for ${v.value}`} value={stalePair(field, v.value) ? '' : dictionary[field]?.[v.value] ?? ''} onChange={(e) => setValue(field, v.value, e.target.value)}>
-                              <option value="">{stalePair(field, v.value) ? `Not paired (${dictionary[field]![v.value]} is no longer accepted)` : 'Not paired'}</option>
-                              {allowed.map((a) => <option key={a} value={a}>{a}</option>)}
-                            </select>
-                            {stalePair(field, v.value) && <AlmChip why={ALM_WHY['not-in-tfs']} />}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                );
-              })}
-              </details>
-            </>
+            <CodeReview key={file ? `${file.name}|${file.sheet}` : ''} fields={reviewRows} cells={cellsToRead} labels={labels} listOf={listOf}
+              multiOf={(f) => readSpecs.find((x) => x.field === f)?.kind === 'multi'} pairsOf={(f) => dictionary[f] ?? {}}
+              draftWith={aiAvailable && aiRoute && aiStatus.state === 'ok' ? (field, cells, signal) => runCellStudy({ route: aiRoute, key: aiStatus.settings.key }, aiStatus.settings.model, field, cells, signal) : undefined}
+              onPair={pairCode} onReject={(f, c) => setRejected((r) => new Set(r).add(`${f}|${c}`))} onConfirm={confirmReading} project={ado.project} storeOff={storeOff} />
           )}
         </Step>
         </>}

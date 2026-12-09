@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, dictUnsaved, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, valuesFrom, requirementTextOf, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, dictUnsaved, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, valuesFrom, requirementTextOf, codeReviewRows, countsAccounting, type ColumnInfo, type ViewRow as ViewRowT } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -304,5 +304,46 @@ describe('requirementTextOf (A5)', () => {
     expect(requirementTextOf({ 'System.Description': '  ', 'System.Title': 'Fault log' })).toBe('Fault log');
     expect(requirementTextOf({ 'System.Title': 'Fault log' })).toBe('Fault log');
     expect(requirementTextOf({ 'Sample.Method': 'METHOD-A' })).toBeNull();
+  });
+});
+
+describe('codeReviewRows (DEC-104, 5A)', () => {
+  const spec = (field: string, kind: 'single' | 'multi', allowedValues: string[]) => ({ field, kind, allowedValues }) as Parameters<typeof codeReviewRows>[1][number];
+  const rows = (vals: string[]) => vals.map((v, i) => ({ row: i + 2, id: `S-${i}`, values: { 'Sample.Method': v } }));
+  const specs = [spec('Sample.Method', 'multi', ['METHOD-A', 'METHOD-B'])];
+
+  it('lists every distinct value once with its source; the states add up to the values', () => {
+    const out = codeReviewRows(rows(['METHOD-B', 'M-A', 'M-A; METHOD-B', 'M-B', 'T-X', 'OLD']), specs, { 'Sample.Method': { 'M-A': 'METHOD-A', OLD: 'METHOD-Z' } })['Sample.Method'];
+    expect(out.map((r) => [r.code, r.rows, r.source, r.state, r.to ?? r.was ?? ''])).toEqual([
+      ['OLD', 1, 'stale', 'unresolved', 'METHOD-Z'],
+      ['T-X', 1, 'none', 'unresolved', ''],
+      ['M-B', 1, 'rule', 'proposed', 'METHOD-B'],
+      ['M-A', 2, 'dictionary', 'accepted', 'METHOD-A'],
+      ['METHOD-B', 2, 'exact', 'accepted', 'METHOD-B'],
+    ]);
+  });
+  it('a rejected suggestion is unresolved', () => {
+    const out = codeReviewRows(rows(['M-B']), specs, {}, new Set(['Sample.Method|M-B']))['Sample.Method'];
+    expect([out[0].source, out[0].state]).toEqual(['none', 'unresolved']);
+  });
+  it('leaves out a field whose values are all TFS values, and rows with several values in a one-value field', () => {
+    expect(codeReviewRows(rows(['METHOD-A']), specs, {})).toEqual({});
+    const several = [{ row: 2, id: 'S-1', values: { 'Sample.Method': 'M-A\nM-B' }, several: { 'Sample.Method': ['M-A', 'M-B'] } }];
+    expect(codeReviewRows(several, [spec('Sample.Method', 'single', ['METHOD-A'])], {})).toEqual({});
+  });
+});
+
+describe('countsAccounting (DEC-104, 6A)', () => {
+  const r = (over: Partial<ViewRowT>) => ({ key: 'k', customerId: 'x', customerTitle: null, requirementText: null, tfsTitle: null, status: 'matches', provisional: false, fields: [], exceptions: [], writes: [], skipped: [], ...over }) as ViewRowT;
+  it('adds the list up from file rows and query items, each with its unit', () => {
+    const rows = [
+      r({ row: 2, workItem: 1, status: 'matches' }), r({ row: 3, workItem: 2, status: 'differs' }), r({ row: 4, workItem: 3, status: 'exception' }),
+      r({ row: 5, status: 'customer' }), r({ workItem: 4, status: 'tfs' }),
+      r({ row: 6, status: 'exception', exceptions: [{ kind: 'missing-id', scope: 'row', rows: [6], detail: '' }] }),
+      r({ row: 7, status: 'exception', exceptions: [{ kind: 'duplicate-id', scope: 'row', rows: [7, 8], detail: '' }] }),
+    ];
+    const a = countsAccounting({ rows, customerRows: 7, tfsItems: 4, queryItems: 5 });
+    expect(a).toEqual({ fileRows: 7, fileIds: 5, noIdRows: 1, dupIds: 1, dupRows: 2, queryItems: 5, queryIds: 4, both: 3, bothBy: { matches: 1, differs: 1, exception: 1 }, customerOnly: 1, tfsOnly: 1, oneSideExceptions: 2, listRows: 7 });
+    expect(a.both + a.customerOnly + a.tfsOnly + a.oneSideExceptions).toBe(a.listRows);
   });
 });

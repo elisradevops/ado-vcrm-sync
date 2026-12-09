@@ -110,6 +110,8 @@ describe('workbookFormatProblem (UX review VCRM-03)', () => {
   });
 });
 
+const SHEETS_ROWS = (r: { sheets: string[]; rowsOf(s: string): number }) => r.sheets.map((s) => r.rowsOf(s));
+
 describe('readWorkbook hidden sheets (A1)', () => {
   it('lists every sheet in order and marks the hidden ones', () => {
     const wb = XLSX.utils.book_new();
@@ -120,6 +122,7 @@ describe('readWorkbook hidden sheets (A1)', () => {
     const read = readWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
     expect(read.sheets).toEqual(['Sample cover', 'Sample requirements', 'Sample legend']);
     expect(read.hidden).toEqual(['Sample legend']);
+    expect(SHEETS_ROWS(read)).toEqual([1, 1, 1]);
   });
 
   it('marks nothing hidden in a CSV', () => {

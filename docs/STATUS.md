@@ -1,6 +1,6 @@
 # VCRM Sync: project status
 
-**Last updated:** 2026-12-09, release 0.1.1 published; the owner's 9-issue fix spec on 0.1.1 is in progress on `fix/mapping-integrity` (uncommitted). Phase A (data and logic, plan `i-am-not-happy-floofy-wall`) is built and checked locally: worksheet choice, cell reading (DEC-103), code-shaped suggestions only, field metadata sources, Customer ID by overlap, Requirement text from the Description, the selected-query wording, AI quality checks. Phase B (mockup M15, gate G-054) and Phase C (build, G-055) follow; one PR for 0.1.2.
+**Last updated:** 2026-12-09, release 0.1.1 published; the owner's 9-issue fix spec on 0.1.1 is built on `fix/mapping-integrity` (PR #6), for one complete 0.1.2. Phase A (data and logic, DEC-103) and Phase C (the visual part, mockup M15 picked as DEC-104: query list, setup cards, worksheet list, AI panel by state, code review table, counts accounting) are done and checked locally (gates G-054, G-055; 484 e2e checks). Nothing of it has run on a real ADO Server.
 **Current phase:** P1 and P2 built and checked locally (stub ADO, Docker standalone build, 448 e2e checks on the production build); updating TFS (DEC-084) built; release 0.1.0 published. Nothing has run on a real ADO Server yet.
 **Next checkpoint:** the run on a real server with the owner, and the Entra app registration for SharePoint sign-in. Every task in the owner's list is built (SharePoint/OneDrive with a Graph Explorer token today, DEC-089, G-031). Security brief: [security-review.md](security-review.md).
 
@@ -192,7 +192,7 @@ Full registers: [design/risks.md](design/risks.md) and [design/open-questions.md
 
 ## Next
 
-0. **Fix spec on 0.1.1 (plan `i-am-not-happy-floofy-wall`):** Phase A done locally (469 e2e checks, unit suites green, synthetic `sample-multi.xlsx` / `ado/sample.json`). Next: mockup M15 for the visual items (query list width, file card alignment, AI review panel, code review table, results counts) and the owner's pick (G-054), then build it (G-055), then one PR for 0.1.2. Not verified on a real ADO Server: which process endpoints a 2022.1 XML collection answers (documented for inherited processes only).
+0. **Fix spec on 0.1.1 (plan `i-am-not-happy-floofy-wall`):** Phases A to C built locally, PR #6 (484 e2e checks, unit suites green, gates G-054 and G-055 PASS). Next: the owner's merge, which releases 0.1.2, then the run on a real server. Not verified there: which process endpoints a 2022.1 XML collection answers (documented for inherited processes only).
 1. **Entra app for SharePoint sign-in (DEC-089):** register it (delegated `Files.Read.All`, admin consent, redirect `<relay>/auth/callback`), set the relay's three Entra settings, and check the sign-in popup inside the ADO frame. Until then the Graph Explorer token path is used.
 2. **Dev-tool advisories:** vitest is on 5; the tfx-cli advisories (VSIX packaging only) are an accepted risk, [security-review.md](security-review.md) R-2.
 3. **Run on a real ADO Server** with the owner: the V1 runtime checklist ([design/runtime-verification.md](design/runtime-verification.md), V-001–V-018), the extension install, and the AI accuracy on production models (V-004).

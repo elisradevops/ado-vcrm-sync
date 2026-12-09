@@ -2,7 +2,7 @@
 // style, DEC-078): a combobox over the project's queries. Typing filters by
 // folder and name; arrows and Enter choose; a pasted path or link still works
 // and is read with Enter or the Read button.
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { m } from 'motion/react';
 import { EASE, T } from '../fx/motion';
 import { Spinner } from '../fx/busy';
@@ -30,6 +30,16 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
   const matches = useMemo(() => filterQueries(queries, filter), [queries, filter]);
   const shown = matches.slice(0, SHOWN);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // DEC-104: the open list may be wider than the input, up to the room between the input's left edge and 16 px before
+  // the window's right edge, so long names and folders read in full and the list never leaves the window.
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => box.current?.style.setProperty('--qp-room', `${Math.max(0, innerWidth - (box.current?.getBoundingClientRect().left ?? 0) - 16)}px`);
+    measure();
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, [open]);
 
   function pick(q: QueryEntry) {
     setOpen(false);
@@ -59,7 +69,7 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
   return (
     <div className="qp">
       <label className="field" htmlFor="query-ref">Saved query</label>
-      <div className="qp-box">
+      <div className="qp-box" ref={box}>
         {listing && <Spinner size={12} />}
         <input
           id="query-ref"
@@ -71,7 +81,7 @@ export function QueryPicker({ queries, loading, error, cut, value, onChange, onP
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `qp-opt-${active}` : undefined}
           autoComplete="off"
-          placeholder={loading ? 'Loading the project’s queries…' : 'Search queries, or paste a link'}
+          placeholder={loading ? 'Loading the queries…' : 'Search or paste a link'}
           value={value}
           onChange={(e) => { onChange(e.target.value); setFilter(e.target.value); setOpen(true); setActive(0); }}
           onClick={() => setOpen(true)}

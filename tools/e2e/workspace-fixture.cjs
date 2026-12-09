@@ -18,7 +18,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const log = [];
 const ok = (name, pass, detail = '') => log.push(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
 /** A workbook with several sheets waits for the person's choice (A1): the fixture's requirements are on the VCRM sheet. */
-const chooseVcrmSheet = async (pg) => { await pg.waitForSelector('#choose-sheet'); await pg.selectOption('#choose-sheet', 'VCRM'); };
+const chooseVcrmSheet = async (pg) => { await pg.waitForSelector('#sheet-choice'); await pg.locator('#sheet-choice label', { hasText: /^VCRM/ }).click(); };
 
 // The setup keeps detail behind disclosures (DEC-091). Most checks work with the detail, so this opens each disclosure
 // once as it appears; the calmer-setup section runs without it.
@@ -170,8 +170,9 @@ let openBrowser = null;
   const suggested = {};
   for (const h of ['Title', 'Verification Method', 'Test Phase', 'Verification Level', 'Requirement']) suggested[h] = await p.inputValue(`[id="pair-${h}"]`);
   ok('Column pairs suggested by name; Requirement left for the PM', suggested.Title === 'System.Title' && suggested['Verification Method'] === 'Custom.VerificationMethod' && suggested['Test Phase'] === 'Custom.TestPhase' && suggested['Verification Level'] === 'Custom.Level' && suggested.Requirement === '', JSON.stringify(suggested));
-  const pending = await p.locator('.value-code').allTextContents();
-  ok('Values card lists the codes that need a pair, with row counts', pending.some((t) => t.startsWith('T ·')) && pending.some((t) => t.startsWith('Sim ·')) && pending.some((t) => t.startsWith('QT ·')), pending.join(', '));
+  // DEC-104: one row per value, with the rows it covers.
+  const pending = await p.locator('#code-review tbody tr').evaluateAll((trs) => trs.map((tr) => `${tr.querySelector('th').textContent} · ${tr.querySelector('.num').textContent}`));
+  ok('Values card lists the codes that need a pair, with row counts', pending.some((t) => /^T · \d+$/.test(t)) && pending.some((t) => /^Sim · \d+$/.test(t)) && pending.some((t) => /^QT · \d+$/.test(t)), pending.join(', '));
   await p.screenshot({ path: `${OUT}/setup-filled.png`, fullPage: true });
   await axe(p, 'setup, filled');
   await compare(p);
@@ -501,11 +502,11 @@ let openBrowser = null;
   await cs.waitForSelector('#query-status');
   ok('Calm: a read query becomes one summary line with Change', (await cs.locator('#query-status').textContent()).includes('VCRM Falcon · 28 work items · matched on Customer ID') && (await cs.locator('#query-ref').count()) === 0 && (await cs.getByRole('button', { name: 'Change the tfs query' }).count()) === 1);
   await cs.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
-  await cs.waitForSelector('#choose-sheet');
+  await cs.waitForSelector('#sheet-choice');
   {
-    const opts = await cs.locator('#choose-sheet option').allTextContents();
-    ok('A1: a workbook with several sheets waits for a worksheet choice; nothing is read before it',
-      opts.join('|') === 'Choose a worksheet|VCRM|Revision history' && (await cs.locator('#header-row').count()) === 0 && (await cs.locator('#step-read').count()) === 0 && (await cs.inputValue('#choose-sheet')) === '', opts.join('|'));
+    const opts = (await cs.locator('#sheet-choice .sheet-name').allTextContents()).join('|');
+    ok('A1/DEC-104: a workbook with several sheets lists them for a choice, none chosen; nothing is read before it',
+      opts === 'VCRM|Revision history' && (await cs.locator('#sheet-choice input:checked').count()) === 0 && (await cs.locator('#header-row').count()) === 0 && (await cs.locator('#step-read').count()) === 0, opts);
   }
   await chooseVcrmSheet(cs);
   await cs.waitForSelector('#file-status');
@@ -515,7 +516,10 @@ let openBrowser = null;
     // Info marks (DEC-094) are optional help beside each step, not choices to make; they are not counted.
     const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)'); };
     const sc = document.querySelector('.scroll');
-    return { controls: [...main.querySelectorAll('input:not(.sr), select, button:not(.info-mark), summary, a[href]')].filter(visible).length, screens: Math.round((sc.scrollHeight / sc.clientHeight) * 10) / 10 };
+    // DEC-104 (5A): the code review table puts Accept and Reject on every proposed code, as the spec asks; the calm
+    // budget counts the rest of the page, and the table has its own checks below.
+    const table = document.querySelector('#code-review')?.getBoundingClientRect().height ?? 0;
+    return { controls: [...main.querySelectorAll('input:not(.sr), select, button:not(.info-mark), summary, a[href]')].filter((el) => !el.closest('#code-review')).filter(visible).length, screens: Math.round(((sc.scrollHeight - table) / sc.clientHeight) * 10) / 10, table: Math.round(table) };
   });
   // A2: ATP is no longer guessed from its first letter, so it is one more question (one select) than before.
   ok('Calm: after the query and file, about half of the old page (26 controls, 2.2 screens)', calm.controls <= 14 && calm.screens <= 1.4, JSON.stringify(calm));
@@ -524,12 +528,16 @@ let openBrowser = null;
   await axe(cs, 'calm setup with questions');
   await cs.screenshot({ path: `${OUT}/calm-setup.png` });
   await cs.getByRole('button', { name: 'Pair with Description' }).click();
-  ok('Calm: likely value pairs are offered, not applied', (await cs.locator('.suggest').textContent()).includes('A → Analysis') && (await cs.locator('.suggest').textContent()).includes('QT → Qualification') && (await cs.locator('.actionbar .ready').textContent()).includes('5 suggested value pairs') && !(await cs.locator('.suggest').textContent()).includes('ATP'));
-  await cs.getByRole('button', { name: 'Accept 5 suggestions' }).click();
-  ok('Calm: then only the codes with no likely value are asked (ATP: no first-letter guess, A2)', (await cs.locator('.ask').count()) === 2 && (await cs.locator('.ask').allTextContents()).some((t) => t.includes('Sim in Verification Method (1 row) has no likely TFS value')) && (await cs.locator('.ask').allTextContents()).some((t) => t.includes('ATP in Test Phase')));
-  await cs.selectOption('[id="ask-Custom.VerificationMethod-Sim"]', 'Test');
-  await cs.selectOption('[id="ask-Custom.TestPhase-ATP"]', 'Acceptance');
-  ok('Calm: with nothing left to decide, Compare is the one primary action', (await cs.locator('.ask').count()) === 0 && (await cs.locator('.actionbar .btn.primary').textContent()).startsWith('Compare'));
+  const codeCounts = async () => (await cs.locator('#code-counts').textContent()).replace(/\s+/g, ' ');
+  const firstOpt = async (id) => (await cs.locator(`[id="${id}"] option`).first().textContent());
+  ok('DEC-104: likely value pairs are proposed, not applied; the counts add up (ATP: no first-letter guess)', (await codeCounts()).includes('7 values in paired choice columns: 0 accepted 5 proposed 2 unresolved') && (await firstOpt('val-Custom.VerificationMethod-A')) === 'Suggested: Analysis' && (await firstOpt('val-Custom.TestPhase-QT')) === 'Suggested: Qualification' && (await firstOpt('val-Custom.TestPhase-ATP')) === 'Not paired' && (await cs.locator('.actionbar .ready').textContent()).includes('5 suggested value pairs'), await codeCounts());
+  ok('DEC-104: each value says where its TFS value comes from', (await cs.locator('#code-review tr', { has: cs.locator('[id="val-Custom.VerificationMethod-A"]') }).textContent()).includes('Matching rule') && (await cs.locator('#code-review tr', { has: cs.locator('[id="val-Custom.VerificationMethod-Sim"]') }).textContent()).includes('No match'));
+  await axe(cs, 'code review table');
+  await cs.locator('#accept-proposed').click();
+  ok('DEC-104: Accept all takes the proposed pairs; the unmatched stay unresolved', (await codeCounts()).includes('5 accepted 0 proposed 2 unresolved') && (await cs.inputValue('[id="val-Custom.VerificationMethod-A"]')) === 'Analysis', await codeCounts());
+  await cs.selectOption('[id="val-Custom.VerificationMethod-Sim"]', 'Test');
+  await cs.selectOption('[id="val-Custom.TestPhase-ATP"]', 'Acceptance');
+  ok('Calm: with nothing left to decide, Compare is the one primary action', (await codeCounts()).includes('0 unresolved') && (await cs.locator('.actionbar .btn.primary').textContent()).startsWith('Compare'));
   await cs.getByRole('button', { name: /^Compare \d+ rows/ }).click();
   await cs.waitForSelector('[data-key]');
   ok('Calm: with the suggestions accepted, no row is an exception for a value without a pair', (await cs.locator('[data-key] .reason', { hasText: 'Value not in the dictionary' }).count()) === 0 && (await cs.locator('[data-key]').count()) > 0);
@@ -622,20 +630,21 @@ let openBrowser = null;
   await ai.selectOption('[id="pair-Requirement"]', '');
   // Hold the model's answer a moment, to see the reading stages.
   await ai.route('**/llm/chat', async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.continue(); });
-  await ai.getByRole('button', { name: 'Read the layout again' }).click();
+  await ai.getByRole('button', { name: 'Read again' }).click();
   await ai.locator('.ai-stages').waitFor({ timeout: 5000 }).catch(() => undefined);
   const stages = (await ai.locator('.ai-stages').count()) ? (await ai.locator('.ai-stages').textContent()).replace(/\s+/g, ' ') : '';
   ok('While AI reads, its stages say what was sent and to which model, with Cancel (DEC-094)', stages.includes('Read the sheet: 33 rows') && stages.includes('Sent rows 1 to 13 to fixture-good') && stages.includes('Check the answer against all 33 rows') && (await ai.locator('.ai-busy').getByRole('button', { name: 'Cancel' }).count()) === 1, stages);
-  await ai.locator('#ai-result', { hasText: 'AI read the layout with fixture-good' }).waitFor({ timeout: 20000 });
+  await ai.locator('#ai-result', { hasText: 'AI read the layout.' }).waitFor({ timeout: 20000 });
   await ai.unroute('**/llm/chat');
   await axe(ai, 'setup with AI suggestions');
   ok('The result says it was checked against the whole sheet', (await ai.locator('#ai-result').textContent()).includes('checked against all 33 rows'));
   ok('"What AI was sent" names the rows, the sheet and the model', await ai.locator('.ai-sent').innerText().then((t) => t.includes('Rows 1 to 13 of sheet VCRM') && t.includes('fixture-good')));
   ok('Pairs made by AI are marked AI in "Paired by", with the reason on hover', (await ai.locator('.pairs .src-tag.ai').count()) >= 1 && (await ai.locator('.pairs .tip-wrap:has(.src-tag.ai) .tip').first().textContent()).length > 0);
-  ok('Code suggestions say they come from matching rules, not AI', (await ai.locator('#step-codes').textContent()).includes('suggested by matching rules (not AI)'));
+  ok('Code suggestions say they come from matching rules, not AI', (await ai.locator('#code-review').textContent()).includes('Matching rule') && !(await ai.locator('#code-review').textContent()).includes('AI draft'));
   ok('A good answer is applied as the starting point: header row and ID column', (await ai.inputValue('#header-row')) === '3' && (await ai.inputValue('#id-column')) === 'Req ID');
   // A7: the Requirement pair was cleared by hand above, so a new reading keeps that choice and says so.
-  ok('A7: a new reading never overwrites a column the person paired; it says it kept their choice', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-kept').textContent()).includes('Kept your choice for "Requirement" (AI suggested Description)'));
+  ok('A7: a new reading never overwrites a column the person paired; it says it kept their choice', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-kept tr', { hasText: 'Requirement' }).textContent()).includes('Description') && (await ai.locator('#ai-kept').textContent()).includes('Kept your choice'));
+  ok('DEC-104: the AI panel says what happened in one sentence, with Undo and Read again beside it', /AI read the layout\. \d+ pairs? applied/.test(await ai.locator('.ai-sum p').textContent()) && (await ai.locator('.ai-sum .ai-actions').getByRole('button', { name: 'Undo' }).count()) === 1 && (await ai.locator('.ai-sum .ai-actions').getByRole('button', { name: 'Read again' }).count()) === 1);
   ok('A7: the result names the checks it ran', (await ai.locator('#ai-checks').textContent()).includes('"Req ID" is filled and unique'));
   await ai.getByRole('button', { name: 'Undo' }).click();
   ok('Undo puts the earlier choices back', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-result').textContent()).includes('Undone'));
@@ -676,7 +685,7 @@ let openBrowser = null;
   await daiDialog.getByRole('button', { name: 'Save' }).click();
   await dai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
   await fillSetup(dai);
-  await dai.locator('#ai-result', { hasText: 'AI read the layout with fixture-good' }).waitFor({ timeout: 20000 });
+  await dai.locator('#ai-result', { hasText: 'AI read the layout.' }).waitFor({ timeout: 20000 });
   ok('Direct: the layout is read by Open WebUI called from the page, never through the relay', daiCalls.direct.some((u) => u.endsWith('/api/chat/completions')) && daiCalls.relay.length === 0, JSON.stringify(daiCalls));
   dai.errors = dai.errors.filter((e) => !e.includes('404'));
   ok('No console or page errors (AI direct)', dai.errors.length === 0, dai.errors.slice(0, 3).join(' | '));
@@ -734,7 +743,10 @@ let openBrowser = null;
   await fillSetup(h);
   await compare(h);
   await h.waitForTimeout(400);
-  ok('A line under the summary says how the counts add up', (await h.locator('#counts-line').innerText()).startsWith('31 rows: 24 on both sides, 4 only in the customer file (3 Customer only, 1 exception), 3 only in TFS.'));
+  {
+    const acct = (await h.locator('#counts-line').innerText()).replace(/\s+/g, ' ');
+    ok('DEC-104: the counts are explained with their units, and the list adds up', acct.includes('Matched 24 IDs on both sides') && acct.includes('3 Customer only (not in the selected query), 3 TFS only') && acct.includes('In the list 31 rows = 24 + 3 + 3 + 1'), acct);
+  }
   ok('No "Setup saved" toast: the summary says it once', (await h.locator('.fx-toast').allInnerTexts()).every((t) => !t.includes('Setup saved')));
   ok('Each status filter explains itself in a tooltip', (await h.locator('.seg button.differs').evaluate((b) => document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? '')).includes('at least one field different'));
   await h.getByRole('button', { name: 'Help', exact: true }).click();
@@ -948,11 +960,11 @@ let openBrowser = null;
     await sp2.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/falcon-rev-c.xlsx'));
     await chooseVcrmSheet(sp2);
     await sp2.waitForSelector('#header-row');
-    const askQT = sp2.locator('[id="ask-Custom.TestPhase-QT"]');
-    ok('A saved pair ADO no longer accepts is asked again, naming the old value', (await askQT.count()) === 1 && (await sp2.locator('.ask', { has: askQT }).innerText()).includes('was paired with Burn-in phase, which Test Phase no longer accepts in TFS'));
-    ok('Its row in "Choose each one" shows it unpaired, saying why', (await sp2.locator('[id="val-Custom.TestPhase-QT"]').inputValue()) === '' && (await sp2.locator('[id="val-Custom.TestPhase-QT"] option').first().textContent()).includes('Burn-in phase is no longer accepted'));
+    const qtRow = sp2.locator('#code-review tr', { has: sp2.locator('[id="val-Custom.TestPhase-QT"]') });
+    ok('A saved pair ADO no longer accepts is unresolved again, naming the old value', (await qtRow.innerText()).includes('No longer in TFS') && (await qtRow.innerText()).includes('Unresolved'));
+    ok('Its row shows it unpaired, saying why', (await sp2.locator('[id="val-Custom.TestPhase-QT"]').inputValue()) === '' && (await sp2.locator('[id="val-Custom.TestPhase-QT"] option').first().textContent()).includes('Burn-in phase is no longer accepted'));
     await axe(sp2, 'setup with a pair ADO no longer accepts');
-    await sp2.locator('.ask', { has: askQT }).screenshot({ path: `${OUT}/dec098-stale-pair.png` });
+    await qtRow.screenshot({ path: `${OUT}/dec098-stale-pair.png` });
     await sp2.context().close();
     const after = await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json();
     await fetch(DOCS, { method: 'PATCH', headers: STUB_AUTH, body: JSON.stringify({ ...after, valuePairs: savedNow.valuePairs }) });
@@ -1805,6 +1817,32 @@ let openBrowser = null;
     await ic.context().close();
   }
 
+  // DEC-104 (spec #1, #2): the query list and the setup cards at 1,600 and 1,250 px, 1,250 px at 125% zoom (1,000 CSS
+  // px) and the stacked 760 px: the list inside the window with every name and folder whole; one body column; equal cards.
+  for (const [tag, width] of [['1600', 1600], ['1250', 1250], ['1250-at-125', 1000], ['760', 760]]) {
+    const lz = await setUp(browser, { width });
+    await lz.locator('#query-ref').click();
+    await lz.waitForSelector('.qp-list li');
+    await lz.waitForTimeout(250);
+    const list = await lz.evaluate(() => {
+      const l = document.querySelector('.qp-list'); const r = l.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, width: Math.round(r.width), input: Math.round(document.querySelector('#query-ref').getBoundingClientRect().width), cut: [...l.querySelectorAll('.qp-name, .qp-folder')].filter((e) => e.scrollWidth > e.clientWidth + 1).length };
+    });
+    ok(`DEC-104 The query list stays inside the window, every name and folder whole (${tag})`, list.left >= 0 && list.right <= list.vw && list.cut === 0, JSON.stringify(list));
+    await lz.screenshot({ path: `${OUT}/dec104-query-list-${tag}.png` });
+    await lz.keyboard.press('Escape');
+    const cards = await lz.evaluate(() => {
+      const file = document.querySelector('#step-file');
+      const x = (sel) => Math.round(file.querySelector(sel).getBoundingClientRect().left);
+      const steps = [...document.querySelectorAll('.step-list.two-up > .step')].map((st) => st.getBoundingClientRect());
+      return { seg: file.querySelector('.seg') ? x('.seg') : null, drop: x('.drop'), icon: x('.step-title .step-icon'), sideBySide: steps.length === 2 && Math.abs(steps[0].top - steps[1].top) < 2, heights: steps.map((r) => Math.round(r.height)) };
+    });
+    ok(`DEC-104 The file card's body is one column at the heading icon (${tag})`, cards.drop === cards.icon && (cards.seg === null || cards.seg === cards.drop), JSON.stringify(cards));
+    ok(`DEC-104 Side by side, the two setup cards have the same height; stacked below 1,100 px (${tag})`, cards.sideBySide ? cards.heights[0] === cards.heights[1] : width < 1100, JSON.stringify(cards));
+    await lz.screenshot({ path: `${OUT}/dec104-setup-${tag}.png` });
+    await lz.context().close();
+  }
+
   // Mapping integrity (fix spec 2026-12-09, A1-A7) on the synthetic sample (fixtures/vcrm/sample-multi.xlsx,
   // ado/sample.json): a workbook with several sheets, cells holding notes, a misleading Customer ID candidate, and AI
   // drafting the reading of a cell no rule can read. Runs last: it shares the Falcon project's saved setup.
@@ -1830,31 +1868,36 @@ let openBrowser = null;
 
     const chatBefore = await lastChat();
     await sr.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/sample-multi.xlsx'));
-    await sr.waitForSelector('#choose-sheet');
-    const sheets = await sr.locator('#choose-sheet option').allTextContents();
-    ok('A1: the worksheet is chosen first; hidden sheets are marked; nothing is read or sent to AI before', sheets.join('|') === 'Choose a worksheet|Sample cover|Sample requirements|Sample legend (hidden)' && (await sr.locator('#step-read').count()) === 0 && (await lastChat()) === chatBefore, sheets.join('|'));
-    await sr.selectOption('#choose-sheet', 'Sample requirements');
+    await sr.waitForSelector('#sheet-choice');
+    const sheets = (await sr.locator('#sheet-choice .sheet-name').allTextContents()).join('|');
+    const rowsOf = await sr.locator('#sheet-choice .sheet-rows').allTextContents();
+    ok('A1/DEC-104: the worksheets are listed in workbook order with their sizes, the hidden one tagged, none chosen; nothing is read or sent to AI before', sheets === 'Sample cover|Sample requirements|Sample legend' && rowsOf.join('|') === '3 rows|8 rows|3 rows' && (await sr.locator('#sheet-choice label').nth(2).textContent()).includes('Hidden') && (await sr.locator('#sheet-choice input:checked').count()) === 0 && (await sr.locator('#step-read').count()) === 0 && (await lastChat()) === chatBefore, `${sheets} / ${rowsOf.join('|')}`);
+    await sr.locator('#sheet-choice label', { hasText: 'Sample requirements' }).click();
     await sr.locator('#ai-result', { hasText: 'AI read the layout' }).waitFor({ timeout: 20000 });
-    ok('A1: the chosen sheet is the one read, and AI reads it', (await sr.inputValue('#header-row')) === '1' && (await sr.inputValue('#id-column')) === 'Req No.' && (await sr.inputValue('[id="pair-Verification code"]')) === 'Sample.Method');
-    ok('A7: a low-confidence AI pair is listed for review and not applied', (await sr.locator('#ai-review').textContent()).includes('Comments → Title: AI was not sure of this pair.') && (await sr.inputValue('[id="pair-Comments"]')) === '');
+    ok('A1: the chosen sheet is the one read and named beside the file, and AI reads it', (await sr.inputValue('#header-row')) === '1' && (await sr.inputValue('#id-column')) === 'Req No.' && (await sr.inputValue('[id="pair-Verification code"]')) === 'Sample.Method');
+    ok('A7/DEC-104: a low-confidence AI pair is listed under Needs your review, with the check, and not applied', (await sr.locator('#ai-review tr', { hasText: 'Comments' }).textContent()).includes('AI was not sure of this pair.') && (await sr.inputValue('[id="pair-Comments"]')) === '');
+    await sr.locator('#ai-result').screenshot({ path: `${OUT}/dec104-ai-panel.png` });
     await sr.waitForFunction(() => document.querySelector('#id-field')?.value === 'Sample.CustomerRef');
     ok('A4: once the file is read, the field holding its IDs is chosen, and why is said', (await sr.locator('#id-why').textContent()).includes('Customer ref holds 6 IDs of the file; Customer legacy ref holds 0.'));
 
-    const sug = await sr.locator('.suggest').textContent();
-    ok('A2: codes are suggested from code-shaped cells only; notes and sentences are never offered as codes', sug.includes('M-A → METHOD-A') && sug.includes('M-B → METHOD-B') && !/See|Sample review|Example note|design review/.test(sug), sug);
-    await sr.getByRole('button', { name: /^Accept \d+ suggestions?$/ }).click();
-    const cells = sr.locator('#cells-to-read');
-    ok('A2b: the one cell no rule can read is listed once, with the rows it covers', (await cells.textContent()).includes('1 cell to read, covering 1 row') && (await cells.locator('.cell-text').allTextContents()).join('|') === 'M-B\nSample design review');
-    await axe(sr, 'cell reading list');
+    const review = sr.locator('#code-review');
+    const values = (await review.locator('tbody th').allTextContents()).join('|');
+    ok('A2/DEC-104: only code-shaped values and the unread cell are listed; notes and sentences never appear as codes', values === 'M-B\nSample design review|M-A|M-B|METHOD-B' && !/See|Sample review|Example note/.test(values), values);
+    const counts = async () => (await sr.locator('#code-counts').textContent()).replace(/\s+/g, ' ');
+    ok('DEC-104: the counts add up to the rows', (await counts()).includes('4 values in paired choice columns: 1 accepted 2 proposed 1 unresolved'), await counts());
+    await axe(sr, 'code review with a cell to read');
+    await review.screenshot({ path: `${OUT}/dec104-code-review.png` });
+    await sr.locator('#accept-proposed').click();
     await sr.locator('#ask-ai-cells').click();
-    await cells.locator('.note', { hasText: 'AI reads it as' }).waitFor({ timeout: 20000 });
-    const draft = await cells.locator('.note', { hasText: 'AI reads it as' }).textContent();
-    ok('A2b: AI drafts the reading with its reason; nothing is applied until accepted', draft.includes('AI reads it as METHOD-B; note not compared: Sample design review') && draft.includes("AI's reason") && (await cells.count()) === 1, draft);
-    await sr.locator('#accept-ai-cells').click();
-    ok('A2b: once accepted, the cell is read and leaves the list', (await sr.locator('#cells-to-read').count()) === 0);
+    await review.locator('.code-src.ai').waitFor({ timeout: 20000 });
+    const cellRow = review.locator('tr[data-cell]');
+    ok('A2b: AI drafts the reading with its reason, as proposed; nothing is applied until accepted', (await cellRow.textContent()).includes('METHOD-B + note not compared: Sample design review') && (await cellRow.textContent()).includes("AI's reason") && (await counts()).includes('1 proposed'), await cellRow.textContent());
+    await cellRow.getByRole('button', { name: "Accept AI's reading" }).click();
+    ok('A2b: once accepted, the cell is read and leaves the table', (await review.locator('tr[data-cell]').count()) === 0);
 
     await sr.getByRole('button', { name: /^Compare \d+ rows/ }).click();
     await sr.waitForSelector('[data-key]');
+    await sr.locator('#counts-line').screenshot({ path: `${OUT}/dec104-counts.png` });
     const s6 = sr.locator('[data-key="S-6"]');
     ok('A5/A6: a Customer only row shows its requirement text (the Description column) and says it is not in the selected query', (await s6.locator('.ctitle').textContent()).includes('The unit shall limit the output rate.') && (await s6.locator('.tfs').textContent()).includes('Not in the selected query'));
     await sr.locator('[data-key="S-3"]').click();

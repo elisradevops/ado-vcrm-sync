@@ -30,6 +30,8 @@ export interface CustomerWorkbook {
   sheets: string[];
   /** Sheets the workbook hides (or very-hides): still offered, marked, so the person knows (A1). */
   hidden: string[];
+  /** A sheet's size from the workbook's own range (rows from first to last used), without reading its cells (DEC-104). */
+  rowsOf(sheet: string): number;
   grid(sheet: string): SheetGrid;
   /** A text file (CSV) only: the encoding it was read in. A non-UTF-8 one is told to the user. */
   encoding?: TextEncodingName;
@@ -98,6 +100,12 @@ export function readWorkbook(data: ArrayBuffer | Uint8Array): CustomerWorkbook {
     encoding,
     sheets: [...wb.SheetNames],
     hidden: wb.SheetNames.filter((_, i) => !!wb.Workbook?.Sheets?.[i]?.Hidden),
+    rowsOf(sheet: string): number {
+      const ref = wb.Sheets[sheet]?.['!ref'];
+      if (!ref) return 0;
+      const r = XLSX.utils.decode_range(ref);
+      return r.e.r - r.s.r + 1;
+    },
     grid(sheet: string): SheetGrid {
       const ws = wb.Sheets[sheet];
       if (!ws) throw new Error(`The workbook has no sheet named "${sheet}".`);

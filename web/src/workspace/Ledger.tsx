@@ -10,7 +10,7 @@ import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
 import { AlmChip, AlmNote, FieldMark, StatusPill, ValuePair } from './marks';
-import { ALM_WHY, applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { ALM_WHY, applyFilter, countBy, countsAccounting, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
@@ -204,7 +204,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       {trail}
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
-        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
+        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.queryItems ?? view.tfsItems} /></span><span className="s" title={queryPath}>{view.queryItems === undefined ? 'items' : 'work items'} · {queryPath}</span></div>
         <div className="sum-beam"><Beam key={report.comparedAt.getTime()} counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
         <div className="sum-actions">
           {/* Out of date: Compare again is the one primary action (DEC-091, DEC-096); Export stays (owner, 2026-12-08). */}
@@ -230,7 +230,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
           <button type="button" className="btn" onClick={onChangeSetup}><Icon name="edit" />Change setup</button>
         </div>
       </section>
-      <p className="counts-line note" id="counts-line">{countsSentence(view.rows)} <Info topic="counts" text="Why the file, query and All counts differ." /></p>
+      <Accounting view={view} />
       {stale && (
         <p className="callout warn" role="status" id="stale-note">
           <Icon name="warning" filled size={16} />
@@ -857,5 +857,24 @@ function Outcomes({ run, readAgain, onDismiss }: { run: UpdateRun; readAgain?: R
       {readFailed && readAgain && <button type="button" className="btn small primary" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Read TFS again</button>}
       <button type="button" className="btn small" onClick={onDismiss}>Dismiss</button>
     </section>
+  );
+}
+
+/** How the counts add up (DEC-104, 6A): each number with its unit, and the sum of the list written out. */
+function Accounting({ view }: { view: RunView }) {
+  const a = countsAccounting(view);
+  const why: string[] = [];
+  if (a.noIdRows) why.push(`${plural(a.noIdRows, 'row')} without an ID`);
+  if (a.dupIds) why.push(`${plural(a.dupIds, 'ID')} on ${plural(a.dupRows, 'row')}`);
+  const noIdItems = a.queryItems === undefined ? 0 : a.queryItems - a.queryIds;
+  const sum = [a.both, a.customerOnly, a.tfsOnly, ...(a.oneSideExceptions ? [a.oneSideExceptions] : [])].map(fmt).join(' + ');
+  return (
+    <dl className="acct" id="counts-line" aria-label="How the counts add up">
+      <div><dt>Customer file</dt><dd><b>{plural(a.fileRows, 'row')}</b> → <b>{plural(a.fileIds, 'Customer ID')}</b>{why.length > 0 && <span className="muted"> ({why.join(', ')}; each an Exception)</span>}</dd></div>
+      <div><dt>TFS query</dt><dd>{a.queryItems !== undefined ? <><b>{plural(a.queryItems, 'work item')}</b> → </> : null}<b>{plural(a.queryIds, 'Customer ID')}</b>{noIdItems > 0 && <span className="muted"> ({plural(noIdItems, 'item')} without a Customer ID: a run note, not a row)</span>}</dd></div>
+      <div><dt>Matched</dt><dd><b>{plural(a.both, 'ID')}</b> on both sides: {fmt(a.bothBy.matches)} Matches, {fmt(a.bothBy.differs)} Differs, {plural(a.bothBy.exception, 'Exception')}</dd></div>
+      <div><dt>One side</dt><dd><b>{fmt(a.customerOnly)}</b> Customer only (not in the selected query), <b>{fmt(a.tfsOnly)}</b> TFS only</dd></div>
+      <div className="total"><dt>In the list</dt><dd><b>{plural(a.listRows, 'row')}</b> = {sum} <Info topic="counts" text="Why the file, query and All counts differ." /></dd></div>
+    </dl>
   );
 }
