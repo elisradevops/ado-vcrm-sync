@@ -32,6 +32,12 @@ export interface CustomerRow {
   hidden?: boolean;
   /** Fields whose cell is a formula without a saved result; they are not compared (DEC-050). */
   noValue?: string[];
+  /** Per choice field, text read as notes and left out of the comparison (DEC-103, `readCustomerCells`). */
+  notes?: Record<string, string[]>;
+  /** Per choice field, text no rule or confirmed reading placed: the cell is not compared until it is read (DEC-103). */
+  unread?: Record<string, string[]>;
+  /** Per single-value field, the several values its cell holds (DEC-103). */
+  several?: Record<string, string[]>;
 }
 
 export interface TfsItem {
@@ -102,6 +108,8 @@ export type ExceptionKind =
   | 'value-not-in-dictionary'
   | 'value-not-allowed'
   | 'same-id-different-requirement'
+  | 'cell-not-read'
+  | 'several-values'
   | 'items-not-read'
   | 'query-truncated'
   | 'column-not-compared'
@@ -246,6 +254,16 @@ export function compareRun(input: RunInput): RunOutput {
         // DEC-050: the file was saved without recalculating; there is no value to compare, not an empty one.
         exceptions.push({ kind: 'formula-without-value', scope: 'row', ...where, detail: `Row ${row.row}: the cell for ${spec.label ?? spec.field} is a formula with no saved result, so it was not compared. Recalculate and save the file in Excel to compare it.` });
         return { field: spec.field, outcome: 'not-compared' as const, rules: [], customer: c, tfs: t };
+      }
+      const unread = row.unread?.[spec.field];
+      if (unread?.length) {
+        rowExceptions.push({ kind: 'cell-not-read', scope: 'row', ...where, values: unread, detail: `Row ${row.row}: the ${spec.label ?? spec.field} cell holds ${unread.map((u) => `"${u}"`).join(', ')}, not yet read as a value or a note. Confirm how to read it under Customer codes.` });
+        return { field: spec.field, outcome: 'unpaired' as const, rules: [], customer: c, tfs: t };
+      }
+      const several = row.several?.[spec.field];
+      if (several?.length) {
+        rowExceptions.push({ kind: 'several-values', scope: 'row', ...where, values: several, detail: `Row ${row.row}: ${spec.label ?? spec.field} holds ${several.length} values (${several.join(', ')}), but the TFS field takes one.` });
+        return { field: spec.field, outcome: 'unpaired' as const, rules: [], customer: c, tfs: t };
       }
       const f = compareField(spec, c, t, rowAllowed(spec, row, item));
       if (f.unpaired.length) {

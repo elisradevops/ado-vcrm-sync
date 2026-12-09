@@ -87,3 +87,43 @@ describe('checkStudy against the whole sheet and the query', () => {
     ]);
   });
 });
+
+describe('checkStudy quality (A7)', () => {
+  const g = (rows: string[][]) => ({ rows, hiddenRows: [], warnings: [], firstRow: 1, firstColumn: 0 });
+  const sample = g([
+    ['Ref', 'Legacy', 'Requirement', 'Method', 'Remarks'],
+    ['S-1', 'L-1', 'The unit shall log faults.', 'M-A', 'See the sample section for details'],
+    ['S-2', 'L-2', 'The unit shall show status.', 'METHOD-B', 'Reviewed in the sample meeting'],
+    ['S-3', 'L-3', 'The unit shall report health.', 'M-A\n(See sample section)', 'Covered by the sample analysis report'],
+  ]);
+  const f: StudyField[] = [
+    { referenceName: 'Sample.Method', name: 'Method', allowed: ['METHOD-A', 'METHOD-B'], pairs: { 'M-A': 'METHOD-A' } },
+    { referenceName: 'Sample.Notes', name: 'Notes' },
+    { referenceName: 'System.WorkItemType', name: 'Work Item Type' },
+  ];
+  const ans = (over: object) => ({ headerRow: 1, idColumn: 'Ref', pairs: [], ...over });
+
+  it('applies a pair whose cells are the field\'s values or known codes; a value with a note still fits', () => {
+    const c = checkStudy(ans({ idColumn: 'Requirement', pairs: [{ header: 'Method', field: 'Sample.Method', confidence: 'high', reason: 'codes' }] }), sample, f, 'Sample.Id');
+    expect(c.pairs[0].review).toBeUndefined();
+  });
+  it('keeps for review a choice-field pair whose column mostly holds prose', () => {
+    const c = checkStudy(ans({ idColumn: 'Requirement', pairs: [{ header: 'Remarks', field: 'Sample.Method', confidence: 'high', reason: 'x' }] }), sample, f, 'Sample.Id');
+    expect(c.pairs[0].review).toBe('Only 0% of its 3 filled cells are Method values or known codes.');
+  });
+  it('keeps a low-confidence pair for review', () => {
+    const c = checkStudy(ans({ idColumn: 'Requirement', pairs: [{ header: 'Remarks', field: 'Sample.Notes', confidence: 'low', reason: 'x' }] }), sample, f, 'Sample.Id');
+    expect(c.pairs[0].review).toBe('AI was not sure of this pair.');
+  });
+  it('never pairs a column with the work item type', () => {
+    const c = checkStudy(ans({ idColumn: 'Requirement', pairs: [{ header: 'Remarks', field: 'System.WorkItemType', confidence: 'high', reason: 'x' }] }), sample, f, 'Sample.Id');
+    expect(c.pairs).toEqual([]);
+  });
+  it('does not choose an ID column when another is just as ID-like, unless its header names the ID', () => {
+    const c = checkStudy(ans({ idColumn: 'Legacy' }), sample, f, 'Sample.Id');
+    expect(c.idColumn).toBeUndefined();
+    expect(c.problems[0]).toBe('"Legacy" and "Ref" both look like the Customer ID column, so neither was chosen. Choose it below.');
+    const named = g(sample.rows.map((r, i) => (i ? r : ['Req ID', ...r.slice(1)])));
+    expect(checkStudy(ans({ idColumn: 'Req ID' }), named, f, 'Sample.Id').idColumn).toBe('Req ID');
+  });
+});

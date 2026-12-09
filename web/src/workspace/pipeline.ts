@@ -15,6 +15,17 @@ export interface QueryData {
   idFields: string[];
   /** The project's cascade rules (Elisra.CascadeManifest), or null when it has none (DEC-098). */
   manifest: CascadeManifest | null;
+  /** Where the field metadata came from, and what could not be read (A3): said on screen, never swallowed. */
+  meta: QueryMeta;
+}
+
+export interface QueryMeta {
+  /** The work item type whose rules gave the allowed values: the query's most common type. */
+  workItemType?: string;
+  /** Every type in the query with its item count, most common first. */
+  types: [string, number][];
+  /** Each metadata read that failed, in plain words. */
+  problems: string[];
 }
 
 /**
@@ -22,27 +33,38 @@ export interface QueryData {
  * of values (DEC-098). Only inherited processes expose the layout; null when it cannot be read (an XML process, or
  * no permission), and the field kinds then fall back to what the data shows.
  */
-async function readFormControls(ado: AdoRest, workItemType: string): Promise<Map<string, FormControlInfo> | null> {
+async function readFormControls(ado: AdoRest, workItemType: string, problems: string[]): Promise<Map<string, FormControlInfo> | null> {
   try {
     const props = await readProjectProperties(ado, ['System.ProcessTemplateType']);
     const processId = props.find((p) => p.name === 'System.ProcessTemplateType')?.value;
-    if (typeof processId !== 'string' || !processId) return null;
+    // No process ID: not an inherited process (an XML process has no layout to read). Said, not an error.
+    if (typeof processId !== 'string' || !processId) {
+      problems.push(`The form layout of ${workItemType} is not available (not an inherited process), so multi-value fields are recognised from the data.`);
+      return null;
+    }
     const types = await ado.get<{ value: { name: string; referenceName: string }[] }>(`_apis/work/processes/${processId}/workitemtypes?api-version=${API}`);
     const ref = types.value.find((w) => w.name.toLowerCase() === workItemType.toLowerCase())?.referenceName;
-    if (!ref) return null;
+    if (!ref) {
+      problems.push(`The process has no work item type named ${workItemType}, so its form layout was not read.`);
+      return null;
+    }
     return controlsByField(await ado.get<FormLayout>(`_apis/work/processes/${processId}/workItemTypes/${encodeURIComponent(ref)}/layout?api-version=${API}`));
-  } catch {
+  } catch (err) {
+    problems.push(`The form layout of ${workItemType} could not be read, so multi-value fields are recognised from the data. (${short(err)})`);
     return null;
   }
 }
 
-async function readManifest(ado: AdoRest): Promise<CascadeManifest | null> {
+async function readManifest(ado: AdoRest, problems: string[]): Promise<CascadeManifest | null> {
   try {
     return parseManifest((await readProjectProperties(ado, [CASCADE_MANIFEST_PROPERTY]))[0]?.value);
-  } catch {
+  } catch (err) {
+    problems.push(`The project's cascade rules could not be read, so no value is narrowed per item. (${short(err)})`);
     return null;
   }
 }
+
+const short = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 120);
 
 /** The cause and the fix for a failed query read, in plain words; the status and TF code stay for support. */
 export function explainQueryError(err: unknown): string {
@@ -85,34 +107,45 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
       retrieval,
       idFields,
       manifest: previous.manifest,
+      meta: previous.meta,
       columns: previous.columns.map((c) => ({ ...c, sample: columnSample(retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean)) })),
     };
   }
 
+  const problems: string[] = [];
   const defs = await Promise.all(
-    retrieval.columns.map((c) => ado.get<AdoFieldDefinition>(`_apis/wit/fields/${encodeURIComponent(c.referenceName)}?api-version=${API}`).catch(() => null)),
+    retrieval.columns.map((c) => ado.get<AdoFieldDefinition>(`_apis/wit/fields/${encodeURIComponent(c.referenceName)}?api-version=${API}`).catch((err) => {
+      problems.push(`The definition of ${c.name} could not be read, so it compares as free text. (${short(err)})`);
+      return null;
+    })),
   );
   const types = new Map<string, number>();
   for (const i of retrieval.items) {
     const t = fieldText(i.fields['System.WorkItemType']);
     if (t) types.set(t, (types.get(t) ?? 0) + 1);
   }
-  const wit = [...types.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const typeCounts = [...types.entries()].sort((a, b) => b[1] - a[1]);
+  const wit = typeCounts[0]?.[0];
   const allowed = new Map<string, string[]>();
+  const allowedFrom = new Map<string, 'type' | 'picklist'>();
   // Fields the type always requires (DEC-100): never written empty. Rules by state are ADO's dry run's to catch.
   const required = new Set<string>();
   if (wit) {
     try {
       const r = await ado.get<{ value: { referenceName: string; allowedValues?: string[]; alwaysRequired?: boolean }[] }>(`{project}/_apis/wit/workitemtypes/${encodeURIComponent(wit)}/fields?$expand=allowedValues&api-version=${API}`);
       for (const f of r.value) {
-        if (f.allowedValues?.length) allowed.set(f.referenceName, f.allowedValues);
+        if (f.allowedValues?.length) {
+          allowed.set(f.referenceName, f.allowedValues);
+          allowedFrom.set(f.referenceName, 'type');
+        }
         if (f.alwaysRequired) required.add(f.referenceName);
       }
-    } catch {
-      // Without allowed values every choice field compares as free text; the comparison still runs.
+    } catch (err) {
+      // Without allowed values every choice field compares as free text; the comparison still runs, and says so.
+      problems.push(`The allowed values of ${wit} could not be read, so choice fields without their own list compare as free text. (${short(err)})`);
     }
   }
-  const [controls, manifest] = await Promise.all([wit ? readFormControls(ado, wit) : Promise.resolve(null), readManifest(ado)]);
+  const [controls, manifest] = await Promise.all([wit ? readFormControls(ado, wit, problems) : Promise.resolve(null), readManifest(ado, problems)]);
   // Every picklist's items from the list itself (as the probe does): the type's allowed values can be partial for a
   // suggested list. The list wins; without it the type's values stay, and without either the field compares as free
   // text. Once per field, for mapping and validation alike (DEC-098).
@@ -121,9 +154,12 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
     if (!id) return;
     try {
       const list = await ado.get<{ items?: string[] }>(`_apis/work/processes/lists/${id}?api-version=${API}`);
-      if (list.items?.length) allowed.set(c.referenceName, list.items);
-    } catch {
-      /* the type's allowed values, if any, stand */
+      if (list.items?.length) {
+        allowed.set(c.referenceName, list.items);
+        allowedFrom.set(c.referenceName, 'picklist');
+      }
+    } catch (err) {
+      problems.push(`The picklist of ${c.name} could not be read${allowed.has(c.referenceName) ? `, so its values come from the ${wit} rules` : ', so it compares as free text'}. (${short(err)})`);
     }
   }));
   const columns: ColumnInfo[] = retrieval.columns.map((c, n) => ({
@@ -131,10 +167,11 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
     name: c.name,
     def: defs[n],
     allowed: allowed.get(c.referenceName),
+    allowedFrom: allowedFrom.get(c.referenceName),
     // Read but not on the form: an ordinary control. Not readable: null, so the data decides (DEC-098).
     control: controls ? controls.get(c.referenceName) ?? { multiValueControl: false } : null,
     sample: columnSample(retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean)),
     required: required.has(c.referenceName) || undefined,
   }));
-  return { retrieval, columns, idFields, manifest };
+  return { retrieval, columns, idFields, manifest, meta: { workItemType: wit, types: typeCounts, problems } };
 }

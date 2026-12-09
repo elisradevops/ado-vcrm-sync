@@ -42,3 +42,37 @@ export function rankCandidates(scores: CandidateScore[]): CandidateScore[] {
     return fb - fa;
   });
 }
+
+export type IdFieldBy = 'saved' | 'overlap' | 'only' | 'ask';
+export interface IdFieldChoice {
+  /** The chosen field, or '' when the person must choose. */
+  field: string;
+  by: IdFieldBy;
+  /** Each candidate's overlap with the file's IDs, best first. */
+  scores: { referenceName: string; overlap: number }[];
+}
+
+/**
+ * Which query field holds the Customer ID (A4), by evidence: how many of the file's IDs each candidate field holds,
+ * matched exactly (DEC-069). A saved choice stands while it matches any ID; else a clear winner (at least twice the
+ * next, and above 0) is chosen; else the person is asked. Without a file there is no evidence: a saved or only
+ * candidate stands, else the person is asked.
+ */
+export function chooseIdField(candidates: string[], valuesOf: (field: string) => Iterable<string>, fileIds: string[] | null, saved?: string): IdFieldChoice {
+  const ids = new Set((fileIds ?? []).filter(Boolean));
+  const scores = candidates.map((referenceName) => {
+    const have = new Set(valuesOf(referenceName));
+    let overlap = 0;
+    for (const id of ids) if (have.has(id)) overlap++;
+    return { referenceName, overlap };
+  }).sort((a, b) => b.overlap - a.overlap);
+  const savedOk = !!saved && candidates.includes(saved);
+  if (!fileIds || !ids.size) {
+    if (savedOk) return { field: saved!, by: 'saved', scores };
+    return candidates.length === 1 ? { field: candidates[0], by: 'only', scores } : { field: '', by: 'ask', scores };
+  }
+  if (savedOk && scores.find((s) => s.referenceName === saved)!.overlap > 0) return { field: saved!, by: 'saved', scores };
+  const [top, next] = scores;
+  if (top && top.overlap > 0 && (!next || top.overlap >= 2 * next.overlap)) return { field: top.referenceName, by: 'overlap', scores };
+  return { field: '', by: 'ask', scores };
+}

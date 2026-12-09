@@ -11,7 +11,15 @@ describe('suggestValue', () => {
   it('Falcon: single letters and test-phase codes find their one TFS value', () => {
     expect(['A', 'I', 'D', 'T'].map((c) => suggestValue(c, VM))).toEqual(['Analysis', 'Inspection', 'Demonstration', 'Test']);
     expect(suggestValue('QT', TP)).toBe('Qualification');
-    expect(suggestValue('ATP', TP)).toBe('Acceptance');
+    // The first letter alone is no longer evidence (owner's review of 0.1.1): ATP is paired by the person or by a
+    // reviewed AI reading, not guessed.
+    expect(suggestValue('ATP', TP)).toBeNull();
+  });
+  it('prose and bracketed notes never get a suggestion, however their letters line up (owner\'s review of 0.1.1)', () => {
+    expect(suggestValue('Analysis is performed per the sample section', VM)).toBeNull();
+    expect(suggestValue('(See sample section)', VM)).toBeNull();
+    expect(suggestValue('Technical Description of the unit', CMMI)).toBeNull();
+    expect(suggestValue('Intf.', CMMI)).toBe('Interface'); // a code still does
   });
   it('Orion: abbreviations with a dot are read as the start of the value, or its letters in order', () => {
     expect(suggestValue('Func.', CMMI)).toBe('Functional');
@@ -48,7 +56,11 @@ describe('suggestColumnField', () => {
   });
   it('codes point to the one field whose values most of them fit', () => {
     expect(suggestColumnField(['A', 'T', 'I', 'D', 'T', 'Sim'], fields)).toBe('Custom.VerificationMethod');
-    expect(suggestColumnField(['QT', 'QT; ATP', 'ATP'], fields)).toBe('Custom.TestPhase');
+    expect(suggestColumnField(['QT', 'QT; Acceptance', 'Acceptance'], fields)).toBe('Custom.TestPhase');
+  });
+  it('a column of narrative references never points to a choice field (owner\'s review of 0.1.1)', () => {
+    const refs = ['See sample section 3.2 for the analysis', 'Example note only, test later', 'Inspection report attached'];
+    expect(suggestColumnField(refs, fields.filter((f) => f.kind !== 'html'))).toBeNull();
   });
   it('no clear fit, no suggestion', () => {
     expect(suggestColumnField(['Owner A', 'Owner B'], fields)).toBeNull();

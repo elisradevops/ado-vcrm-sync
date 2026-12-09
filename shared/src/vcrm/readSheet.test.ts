@@ -109,3 +109,23 @@ describe('workbookFormatProblem (UX review VCRM-03)', () => {
     expect(workbookFormatProblem('vcrm', text)).toBeNull();
   });
 });
+
+const SHEETS_ROWS = (r: { sheets: string[]; rowsOf(s: string): number }) => r.sheets.map((s) => r.rowsOf(s));
+
+describe('readWorkbook hidden sheets (A1)', () => {
+  it('lists every sheet in order and marks the hidden ones', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Sample cover']]), 'Sample cover');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['ID', 'Requirement']]), 'Sample requirements');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['code', 'meaning']]), 'Sample legend');
+    XLSX.utils.book_set_sheet_visibility(wb, 'Sample legend', XLSX.utils.consts.SHEET_HIDDEN);
+    const read = readWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
+    expect(read.sheets).toEqual(['Sample cover', 'Sample requirements', 'Sample legend']);
+    expect(read.hidden).toEqual(['Sample legend']);
+    expect(SHEETS_ROWS(read)).toEqual([1, 1, 1]);
+  });
+
+  it('marks nothing hidden in a CSV', () => {
+    expect(readWorkbook(new TextEncoder().encode('ID,Requirement\nA-1,x\n')).hidden).toEqual([]);
+  });
+});

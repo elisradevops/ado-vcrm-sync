@@ -107,6 +107,8 @@ const withFlags = (f) => (fieldFlags[f.referenceName]?.readOnly ? { ...f, readOn
 const LAYOUT = { pages: [{ sections: [{ groups: [{ controls: [
   { id: 'System.Title' }, { id: 'System.Description' }, { id: 'Custom.CustomerID' }, { id: 'Custom.VerificationMethod' }, { id: 'Custom.Level' },
   { isContribution: true, contribution: { contributionId: 'ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control', inputs: { FieldName: 'Custom.TestPhase', Values: 'Qualification;Acceptance;Factory acceptance;EMC' } } },
+  // The sample fixture's stage list (ado/sample.json): a multivalue control with no Values of its own, so its picklist applies.
+  { isContribution: true, contribution: { contributionId: 'ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control', inputs: { FieldName: 'Sample.Stage' } } },
 ] }] }] }] };
 const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
   { header: 'Title', field: 'System.Title', confidence: 'high', reason: 'Same name as the field.' },
@@ -115,6 +117,30 @@ const GOOD = { headerRow: 3, idColumn: 'Req ID', pairs: [
   { header: 'Test Phase', field: 'Custom.TestPhase', confidence: 'high', reason: 'Same name as the field.' },
   { header: 'Verification Level', field: 'Custom.Level', confidence: 'high', reason: 'Values System, Subsystem and Unit.' },
 ] };
+// The sample sheet (fixtures/vcrm/sample-multi.xlsx): its own layout; the Comments pair is a guess, kept for review (A7).
+const SAMPLE_GOOD = { headerRow: 1, idColumn: 'Req No.', pairs: [
+  { header: 'Requirement', field: 'System.Description', confidence: 'high', reason: 'Requirement text, like the Description.' },
+  { header: 'Verification code', field: 'Sample.Method', confidence: 'high', reason: 'Method codes.' },
+  { header: 'Verification stage', field: 'Sample.Stage', confidence: 'high', reason: 'Stage values.' },
+  { header: 'Comments', field: 'System.Title', confidence: 'low', reason: 'Short text, perhaps a title.' },
+] };
+/**
+ * The cell study (DEC-103), answered by a fixed rule: a line that is an allowed value (any case) or a known code is a
+ * value, every other line a note to ignore. fixture-bad answers with a value outside the list, which must be rejected.
+ */
+function cellAnswer(chat) {
+  const user = JSON.parse(chat.messages.find((m) => m.role === 'user').content);
+  const lower = new Map(user.allowed.map((v) => [v.toLowerCase(), v]));
+  return { cells: user.cells.map(({ id, text }) => {
+    if (chat.model === 'fixture-bad') return { id, values: ['METHOD-Z'], notes: [], reason: 'Guess.' };
+    const values = []; const notes = [];
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const v = lower.get(line.toLowerCase()) ?? user.pairs[line];
+      if (v) values.push(v); else notes.push({ text: line, treatment: 'ignore' });
+    }
+    return { id, values, notes, reason: values.length ? 'The code line is the value; the rest describes it.' : 'No value in this cell.' };
+  }) };
+}
 const BAD = { headerRow: 3, idColumn: 'Verification Method', pairs: [
   { header: 'Title', field: 'Custom.Invented', confidence: 'high', reason: 'Guess.' },
   { header: 'Requirement', field: 'System.Description', confidence: 'high', reason: 'Long text.' },
@@ -129,7 +155,10 @@ function openWebUi(req, res, auth) {
     if (req.url === '/api/_last') return send(res, 200, lastChat ?? {});
     if (req.url === '/api/chat/completions' && req.method === 'POST') {
       lastChat = JSON.parse(body || '{}');
-      const answer = lastChat.model === 'fixture-bad' ? BAD : GOOD;
+      const system = lastChat.messages?.find((m) => m.role === 'system')?.content ?? '';
+      const userText = lastChat.messages?.find((m) => m.role === 'user')?.content ?? '';
+      const answer = system.startsWith('You read cells of a customer requirements spreadsheet') ? cellAnswer(lastChat)
+        : lastChat.model === 'fixture-bad' ? BAD : userText.includes('Verification code') ? SAMPLE_GOOD : GOOD;
       return send(res, 200, { choices: [{ message: { role: 'assistant', content: '```json\n' + JSON.stringify(answer) + '\n```' } }] });
     }
     return send(res, 404, { detail: 'Not found' });

@@ -10,6 +10,10 @@
 //   vcrm/falcon-rev-c-moved.xlsx  layout B: same content, columns moved and renamed, headers on row 1
 //   ado/falcon.json               the TFS side for the stub ADO: query, field definitions, work items
 //   expected/falcon-rev-c.json    the intended status per Customer ID, and the run notes
+//   vcrm/sample-multi.xlsx        several sheets (a cover, the requirements, a hidden legend); cells holding a value
+//                                 with a note, two values, a sentence, and a short phrase no rule can read (A1, A2b)
+//   ado/sample.json               its TFS side: a method field (one value) and a suggested stage list (several values),
+//                                 and a misleading Customer ID candidate listed first (A4)
 import * as XLSX from 'xlsx';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -178,3 +182,48 @@ const expected = {
 };
 writeFileSync(here('./expected/falcon-rev-c.json'), JSON.stringify(expected, null, 2) + '\n');
 console.log(`fixtures written: ${reqs.length} requirements, ${items.length} work items`);
+
+// ---- The mapping-integrity sample (fix spec, 2026-12-09): all names, codes and texts are invented.
+{
+  const rows = [
+    // [Req No., Requirement, Verification code, Verification stage, Comments, in TFS: [method, stage] or null]
+    ['S-1', 'The unit shall log every fault with a time stamp.', 'M-A', 'STAGE-A', 'See the sample section for details', ['METHOD-A', 'STAGE-A']],
+    ['S-2', 'The unit shall show its status on the panel.', 'M-A\n(See sample section)', 'STAGE-A; STAGE-B', '', ['METHOD-A', 'STAGE-A;STAGE-B']],
+    ['S-3', 'The unit shall report its health every second.', 'M-A\nM-B', 'STAGE-B (Example note only)', '', ['METHOD-A', 'STAGE-B']],
+    ['S-4', 'The unit shall keep the last 50 events.', 'Sample review by the design team', 'STAGE-A', 'Reviewed in the sample meeting', ['METHOD-B', 'STAGE-A']],
+    ['S-5', 'The unit shall restart after a power loss.', 'M-B\nSample design review', 'STAGE-A', '', ['METHOD-B', 'STAGE-A']],
+    ['S-6', 'The unit shall limit the output rate.', 'M-B', 'STAGE-B', 'Not yet in the query', null],
+    ['S-7', 'The unit shall reject a bad checksum.', 'METHOD-B', 'STAGE-B', '', ['METHOD-B', 'STAGE-B']],
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Sample cover'], ['An invented verification matrix for tests.'], ['Revision', 'A']]), 'Sample cover');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Req No.', 'Requirement', 'Verification code', 'Verification stage', 'Comments'], ...rows.map((r) => r.slice(0, 5))]), 'Sample requirements');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Code', 'Meaning'], ['M-A', 'Method A'], ['M-B', 'Method B']]), 'Sample legend');
+  XLSX.utils.book_set_sheet_visibility(wb, 'Sample legend', XLSX.utils.consts.SHEET_HIDDEN);
+  writeFileSync(here('./vcrm/sample-multi.xlsx'), XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+
+  const F = {
+    'Sample.LegacyRef': { referenceName: 'Sample.LegacyRef', name: 'Customer legacy ref', type: 'string' },
+    'Sample.CustomerRef': { referenceName: 'Sample.CustomerRef', name: 'Customer ref', type: 'string' },
+    'Sample.Method': { referenceName: 'Sample.Method', name: 'Sample method', type: 'string', isPicklist: true, isPicklistSuggested: false, picklistId: 'pl-sample-method' },
+    'Sample.Stage': { referenceName: 'Sample.Stage', name: 'Sample stage', type: 'string', isPicklist: true, isPicklistSuggested: true, picklistId: 'pl-sample-stage' },
+  };
+  let id = 61001;
+  const sampleItems = rows.filter((r) => r[5]).map((r, n) => ({ id: id++, fields: {
+    'System.Id': id - 1, 'System.Rev': 3, 'System.ChangedDate': '2026-12-01T09:00:00Z', 'System.WorkItemType': 'Requirement',
+    'System.Title': `Sample requirement ${n + 1}`, 'System.Description': `<p>${r[1]}</p>`,
+    // The legacy reference is listed first and shares no ID with the file: the Customer ID is chosen by overlap (A4).
+    'Sample.LegacyRef': `L-${n + 1}`, 'Sample.CustomerRef': r[0], 'Sample.Method': r[5][0], 'Sample.Stage': r[5][1],
+  } }));
+  const sampleColumns = ['System.Id', 'System.Title', 'Sample.LegacyRef', 'Sample.CustomerRef', 'System.Description', 'Sample.Method', 'Sample.Stage']
+    .map((ref) => ({ referenceName: ref, name: (F[ref] ?? FIELDS[ref]).name }));
+  writeFileSync(here('./ado/sample.json'), JSON.stringify({
+    project: 'Falcon',
+    workItemType: 'Requirement',
+    query: { id: '5a3c7e21-0b4d-4e8f-9a1b-2c3d4e5f6a7b', name: 'VCRM Sample', path: 'Shared Queries/VCRM Sample', queryType: 'flat', columns: sampleColumns },
+    fields: F,
+    allowedValues: { 'Sample.Method': ['METHOD-A', 'METHOD-B'], 'Sample.Stage': ['STAGE-A', 'STAGE-B'] },
+    items: sampleItems,
+  }, null, 2) + '\n');
+  console.log(`sample fixtures written: ${rows.length} rows, ${sampleItems.length} work items`);
+}

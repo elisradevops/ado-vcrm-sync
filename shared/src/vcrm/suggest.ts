@@ -15,12 +15,25 @@ function isSubsequence(needle: string, hay: string): boolean {
 }
 
 /**
+ * A piece of cell text shaped like a code, not prose: at most two words and 24 characters, with no brackets, quotes or
+ * sentence punctuation ("QT", "Func.", "M-A", "Factory accept."). Only such pieces get a rule-based suggestion; a
+ * sentence or a bracketed note never does (owner's review of 0.1.1).
+ */
+export function isCodeShaped(piece: string): boolean {
+  const p = piece.trim();
+  if (!p || p.length > 24) return false;
+  if (/[()[\]{}"“”'‘’,;:!?]/.test(p)) return false;
+  return p.split(/\s+/).length <= 2;
+}
+
+/**
  * A TFS value a customer code most likely means, from the field's allowed values. Rules, in order, each needing exactly
  * one fit: the code is the start of the value ("Func." → Functional); the code's letters appear in order in the value,
- * starting with its first letter ("Intf" → Interface, "QT" → Qualification); only one value starts with the code's first
- * letter ("A" → Analysis, "ATP" → Acceptance). A code that already is an allowed value needs none.
+ * starting with its first letter ("Intf" → Interface, "QT" → Qualification, "A" → Analysis). Only for code-shaped
+ * text: prose never gets a suggestion. A code that already is an allowed value needs none.
  */
 export function suggestValue(code: string, allowedValues: string[]): string | null {
+  if (!isCodeShaped(code)) return null;
   const c = letters(code);
   if (!c || !allowedValues.length) return null;
   if (allowedValues.some((v) => lower(v) === lower(code))) return null;
@@ -30,9 +43,8 @@ export function suggestValue(code: string, allowedValues: string[]): string | nu
     const prefix = vals.filter((x) => x.l.startsWith(c));
     if (prefix.length) return one(prefix);
   }
-  const ordered = vals.filter((x) => x.l[0] === c[0] && isSubsequence(c, x.l));
-  if (ordered.length) return one(ordered);
-  return one(vals.filter((x) => x.l[0] === c[0]));
+  // The first letter alone ("only one value starts with A") is not evidence: it matched prose (owner's review).
+  return one(vals.filter((x) => x.l[0] === c[0] && isSubsequence(c, x.l)));
 }
 
 export interface FieldCandidate {
@@ -55,6 +67,7 @@ export function suggestColumnField(cells: string[], fields: FieldCandidate[]): s
     const rich = fields.filter((f) => f.kind === 'html');
     return rich.length === 1 ? rich[0].referenceName : null;
   }
+  // A cell fits a choice field only through its listed values or a code-shaped match; prose never fits.
   const fits = (value: string, allowed: string[]) => allowed.some((a) => lower(a) === lower(value)) || suggestValue(value, allowed) !== null;
   const coded = fields.filter((f) => (f.kind === 'single' || f.kind === 'multi') && f.allowedValues?.length).filter((f) => {
     const ok = filled.filter((cell) => {

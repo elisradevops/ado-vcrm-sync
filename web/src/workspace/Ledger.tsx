@@ -10,7 +10,7 @@ import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
 import { AlmChip, AlmNote, FieldMark, StatusPill, ValuePair } from './marks';
-import { ALM_WHY, applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { ALM_WHY, applyFilter, countBy, countsAccounting, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
@@ -204,7 +204,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       {trail}
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
-        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
+        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.queryItems ?? view.tfsItems} /></span><span className="s" title={queryPath}>{view.queryItems === undefined ? 'items' : 'work items'} · {queryPath}</span></div>
         <div className="sum-beam"><Beam key={report.comparedAt.getTime()} counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
         <div className="sum-actions">
           {/* Out of date: Compare again is the one primary action (DEC-091, DEC-096); Export stays (owner, 2026-12-08). */}
@@ -230,7 +230,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
           <button type="button" className="btn" onClick={onChangeSetup}><Icon name="edit" />Change setup</button>
         </div>
       </section>
-      <p className="counts-line note" id="counts-line">{countsSentence(view.rows)} <Info topic="counts" text="Why the file, query and All counts differ." /></p>
+      <Accounting view={view} />
       {stale && (
         <p className="callout warn" role="status" id="stale-note">
           <Icon name="warning" filled size={16} />
@@ -255,8 +255,10 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       {!view.complete && (
         <p className="callout warn" role="alert">
           <Icon name="warning" filled size={16} />
-          <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.{workItemList(view.runNotes.find((n) => n.kind === 'items-not-read')?.tfsIds)}{readAgain?.error && !readAgain.busy && <> Reading again failed: {readAgain.error}</>}</span>
-          {readAgain && <button type="button" className="btn small" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Retry TFS read</button>}
+          <span>{view.unread > 0
+            ? <><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.</>
+            : <><b>The query returned the server's limit of results.</b> Some work items may be missing, so Customer only results are provisional. Narrow the query so it returns every requirement.</>}{workItemList(view.runNotes.find((n) => n.kind === 'items-not-read')?.tfsIds)}{readAgain?.error && !readAgain.busy && <> Reading again failed: {readAgain.error}</>}</span>
+          {readAgain && view.unread > 0 && <button type="button" className="btn small" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Retry TFS read</button>}
         </p>
       )}
       {/* The unread items are named in the incomplete-run warning above, so their note is not repeated. */}
@@ -431,11 +433,12 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
 }
 
 
-const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
+// An empty customer title means the file gives none (no Title column): not a difference, as the update flow agrees (A5).
+const titleDiffers = (r: ViewRow) => !!r.customerTitle?.trim() && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
 
 function shortReason(row: ViewRow): string {
   const k = row.exceptions[0]?.kind;
-  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : 'Needs a look';
+  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : k === 'cell-not-read' ? 'Cell not read yet' : k === 'several-values' ? 'Several values' : 'Needs a look';
 }
 
 /** The fields that differ, as chips; for an exception with nothing to list, its reason. */
@@ -459,7 +462,7 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
     <>
       <div role="gridcell" className="c id"><bdi className="mono" title={r.customerId}>{r.customerId}</bdi></div>
       <div role="gridcell" className="c ctitle">
-        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : <span dir="auto" title={r.customerTitle}>{r.customerTitle}</span>}
+        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : (r.requirementText ?? r.customerTitle) ? <span dir="auto" title={r.requirementText ?? r.customerTitle}>{r.requirementText ?? r.customerTitle}</span> : <span className="missing">No requirement text</span>}
         {r.hidden && <span className="tag is-hidden" title="This row is hidden in Excel">hidden</span>}
       </div>
       <div role="gridcell" className="c seam">
@@ -471,7 +474,7 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
       </div>
       <div role="gridcell" className="c tfs">
         {/* Provisional (VCRM-E04): some items were not read, so "not in TFS" is not known. */}
-        {r.workItem === undefined ? <span className="missing">{r.provisional ? 'Not verified in TFS' : 'Not in TFS'}</span> : <span className="mono wi">{r.workItem}</span>}
+        {r.workItem === undefined ? <span className="missing">{r.provisional ? 'Not verified in the selected query' : 'Not in the selected query'}</span> : <span className="mono wi">{r.workItem}</span>}
         {r.tfsTitle !== null && (r.customerTitle === null || titleDiffers(r)) && <span dir="auto" className="alt" title={r.tfsTitle}>{r.tfsTitle}</span>}
       </div>
     </>
@@ -576,6 +579,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         <h3>{f.mark !== 'none' && <FieldMark mark={f.mark} label={f.label} />}{f.label}</h3>
         <ValuePair customer={f.customer} tfs={f.tfs} html={f.html} differs={differs} parts={f.parts} />
         {f.note && <p className="note">{f.note}</p>}
+        {f.notes && <p className="note">Not compared, read as {f.notes.length === 1 ? 'a note' : 'notes'}: {f.notes.map((n, i) => <bdi key={i} dir="auto">{i ? '; ' : ''}{n}</bdi>)}</p>}
       </>
     );
     return <section className="fieldcmp" key={f.field} aria-label={f.label}>{body}</section>;
@@ -605,7 +609,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         </div>
         <span className="sr" aria-live="polite">{copied === 'done' ? `Copied ${row.customerId}` : ''}</span>
         {copied === 'failed' && <p className="callout warn copy-failed" role="alert"><Icon name="warning" filled size={16} /><span>Could not copy: the browser did not allow it. Select the Customer ID below and copy it.</span></p>}
-        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.customerTitle ?? row.tfsTitle}</span></h2>
+        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.requirementText ?? row.customerTitle ?? row.tfsTitle}</span></h2>
         <div className="meta">
           <span><bdi className="mono">{row.customerId}</bdi></span>
           {row.row !== undefined && <span>Row {row.row} in the customer file{row.hidden ? ', hidden in Excel' : ''}</span>}
@@ -853,5 +857,24 @@ function Outcomes({ run, readAgain, onDismiss }: { run: UpdateRun; readAgain?: R
       {readFailed && readAgain && <button type="button" className="btn small primary" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Read TFS again</button>}
       <button type="button" className="btn small" onClick={onDismiss}>Dismiss</button>
     </section>
+  );
+}
+
+/** How the counts add up (DEC-104, 6A): each number with its unit, and the sum of the list written out. */
+function Accounting({ view }: { view: RunView }) {
+  const a = countsAccounting(view);
+  const why: string[] = [];
+  if (a.noIdRows) why.push(`${plural(a.noIdRows, 'row')} without an ID`);
+  if (a.dupIds) why.push(`${plural(a.dupIds, 'ID')} on ${plural(a.dupRows, 'row')}`);
+  const noIdItems = a.queryItems === undefined ? 0 : a.queryItems - a.queryIds;
+  const sum = [a.both, a.customerOnly, a.tfsOnly, ...(a.oneSideExceptions ? [a.oneSideExceptions] : [])].map(fmt).join(' + ');
+  return (
+    <dl className="acct" id="counts-line" aria-label="How the counts add up">
+      <div><dt>Customer file</dt><dd><b>{plural(a.fileRows, 'row')}</b> → <b>{plural(a.fileIds, 'Customer ID')}</b>{why.length > 0 && <span className="muted"> ({why.join(', ')}; each an Exception)</span>}</dd></div>
+      <div><dt>TFS query</dt><dd>{a.queryItems !== undefined ? <><b>{plural(a.queryItems, 'work item')}</b> → </> : null}<b>{plural(a.queryIds, 'Customer ID')}</b>{noIdItems > 0 && <span className="muted"> ({plural(noIdItems, 'item')} without a Customer ID: a run note, not a row)</span>}</dd></div>
+      <div><dt>Matched</dt><dd><b>{plural(a.both, 'ID')}</b> on both sides: {fmt(a.bothBy.matches)} Matches, {fmt(a.bothBy.differs)} Differs, {plural(a.bothBy.exception, 'Exception')}</dd></div>
+      <div><dt>One side</dt><dd><b>{fmt(a.customerOnly)}</b> Customer only (not in the selected query), <b>{fmt(a.tfsOnly)}</b> TFS only</dd></div>
+      <div className="total"><dt>In the list</dt><dd><b>{plural(a.listRows, 'row')}</b> = {sum} <Info topic="counts" text="Why the file, query and All counts differ." /></dd></div>
+    </dl>
   );
 }

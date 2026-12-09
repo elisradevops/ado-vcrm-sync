@@ -1,0 +1,20 @@
+PASS A4: with two candidate fields and no file yet, the Customer ID field is asked, not taken from the first listed
+PASS A3: each choice field says where its values come from and how many: TFS queryThe work items it returns are compared; its columns are the fields compared.Fields in Falcon that can hold the Customer ID: Customer ID (Custom.CustomerID), Customer legacy ref (Sample.LegacyRef), Customer ref (Sample.CustomerRef). Pick the one your query uses after reading it.Saved queryRead againVCRM Sample: 6 work items, 7 columns.TitleCustomer legacy refCustomer refDescriptionSample m
+PASS A1/DEC-104: the worksheets are listed in workbook order with their sizes, the hidden one tagged, none chosen; nothing is read or sent to AI before: Sample cover|Sample requirements|Sample legend / 3 rows|8 rows|3 rows
+PASS A1: the chosen sheet is the one read and named beside the file, and AI reads it
+PASS A7/DEC-104: a low-confidence AI pair is listed under Needs your review, with the check, and not applied
+PASS A4: once the file is read, the field holding its IDs is chosen, and why is said
+PASS A2/DEC-104: only code-shaped values and the unread cell are listed; notes and sentences never appear as codes: M-B
+Sample design review|M-A|M-B|METHOD-B
+PASS DEC-104: the counts add up to the rows: 4 values in paired choice columns: 1 accepted 2 proposed 1 unresolved
+PASS R-39/R-25 axe code review with a cell to read: 0 violations
+PASS A2b: AI drafts the reading with its reason, as proposed; nothing is applied until accepted: M-B
+Sample design review1METHOD-B + note not compared: Sample design reviewAI draftAI's reasonThe code line is the value; the rest describes it.Accept AI's readingReject AI's reading
+PASS A2b: once accepted, the cell is read and leaves the table
+PASS A5/A6: a Customer only row shows its requirement text (the Description column) and says it is not in the selected query
+PASS A2b: two values in a one-value field are an Exception that says so: ExceptionCopy the Customer IDOpen work item 61003 in TFSClose the detailsThe unit shall report its health every second.S-3Row 4 in the customer fileWork item 61003Revision 3, 2026-12-01 11:00 Row 4: Sample method holds 2 values (M-A, M-B), but the TFS field takes one.CustomerTFSSample method: value not in the dictionarySample methodCustomerM-A; M-BTFSMETHOD-AOther fieldsDescription: equalDescriptionCustomerThe unit shall report its health every second.TFSThe unit shall report its health every second.Equal as text; formatting ignored (N-4).Sample stage: equalSample stageCustomerSTAGE-BTFSSTAGE-BNot compared, read as a note: (Example note only)
+PASS A5: with no Title column, the empty customer title is not reported as a Title difference: S-5The unit shall restart after a power loss.Matches61005
+PASS A2b: a value with a note, and a read cell, compare as their values: S-5The unit shall restart after a power loss.Matches61005
+PASS A2b: the details show the note that was not compared
+PASS A2b: the confirmed reading is saved with the setup, per field and cell text: {"Sample.Method":{"M-B\nSample design review":{"values":["METHOD-B"],"notes":[{"text":"Sample design review","treatment":"ignore"}],"by":"ai","reason":"The code line is the value; the rest describes it."}}}
+PASS No console or page errors (mapping integrity)

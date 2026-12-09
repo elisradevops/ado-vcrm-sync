@@ -1,0 +1,69 @@
+PASS No sideways page overflow, no button label spilling (a-light-1600): {"overflow":0,"spill":[]}
+PASS No sideways page overflow, no button label spilling (a-light-1250): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-light-1250): 0 violations
+PASS No sideways page overflow, no button label spilling (a-light-1250at125): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-light-1250at125): 0 violations
+PASS No sideways page overflow, no button label spilling (a-light-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-light-512): 0 violations
+PASS No sideways page overflow, no button label spilling (a-dark-1600): {"overflow":0,"spill":[]}
+PASS No sideways page overflow, no button label spilling (a-dark-1250): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-dark-1250): 0 violations
+PASS No sideways page overflow, no button label spilling (a-dark-1250at125): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-dark-1250at125): 0 violations
+PASS No sideways page overflow, no button label spilling (a-dark-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-dark-512): 0 violations
+PASS No sideways page overflow, no button label spilling (b-light-1600): {"overflow":0,"spill":[]}
+PASS No sideways page overflow, no button label spilling (b-light-1250): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-light-1250): 0 violations
+PASS No sideways page overflow, no button label spilling (b-light-1250at125): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-light-1250at125): 0 violations
+PASS No sideways page overflow, no button label spilling (b-light-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-light-512): 0 violations
+PASS No sideways page overflow, no button label spilling (b-dark-1600): {"overflow":0,"spill":[]}
+PASS No sideways page overflow, no button label spilling (b-dark-1250): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-dark-1250): 0 violations
+PASS No sideways page overflow, no button label spilling (b-dark-1250at125): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-dark-1250at125): 0 violations
+PASS No sideways page overflow, no button label spilling (b-dark-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-dark-512): 0 violations
+INFO 1 Now (1600): list 233 px, 9 names or folders cut
+PASS 1 The list stays inside the window and shows every name and folder whole (1600): {"width":640,"left":403,"right":1043,"vw":1600,"cut":0,"placeholder":"Search or paste a link","phCut":false}
+PASS 1 The placeholder shows whole (1600): Search or paste a link
+INFO 1 Now (1250): list 233 px, 9 names or folders cut
+PASS 1 The list stays inside the window and shows every name and folder whole (1250): {"width":640,"left":228,"right":868,"vw":1250,"cut":0,"placeholder":"Search or paste a link","phCut":false}
+PASS 1 The placeholder shows whole (1250): Search or paste a link
+PASS 1 Arrows and Enter still choose a query (the real picker)
+INFO 1 Now (1250at125): list 649 px, 0 names or folders cut
+PASS 1 The list stays inside the window and shows every name and folder whole (1250at125): {"width":649,"left":143,"right":792,"vw":1000,"cut":0,"placeholder":"Search or paste a link","phCut":false}
+PASS 1 The placeholder shows whole (1250at125): Search or paste a link
+INFO 1 Now (512): list 202 px, 9 names or folders cut
+PASS 1 The list stays inside the window and shows every name and folder whole (512): {"width":353,"left":143,"right":496,"vw":512,"cut":0,"placeholder":"Search or paste a link","phCut":false}
+PASS 1 The placeholder shows whole (512): Search or paste a link
+PASS 2A The tabs, the drop zone and the note share one left edge: {"heights":[316,316],"seg":696,"drop":696,"note":696,"title":724,"icon":696}
+PASS 2A The column is at the heading icon: {"heights":[316,316],"seg":696,"drop":696,"note":696,"title":724,"icon":696}
+PASS 2A The two cards have the same height: [316,316]
+PASS 2B The tabs, the drop zone and the note share one left edge: {"heights":[316,316],"seg":724,"drop":724,"note":724,"title":724,"icon":696}
+PASS 2B The column is at the heading text: {"heights":[316,316],"seg":724,"drop":724,"note":724,"title":724,"icon":696}
+PASS 2B The two cards have the same height: [316,316]
+PASS 2 The source tabs still switch the body
+PASS 3A No worksheet is chosen at first
+PASS 3A The chosen sheet is named beside the file, with Change sheet
+PASS 3B No sheet is checked at first; hidden is a tag; sizes shown
+PASS 3B The chosen sheet is named beside the file, with Change sheet
+PASS 4A The summary's counts are the table's: {"sum":"AI read the layout. 3 pairs applied, 2 need your review, 2 columns not compared.","applied":3,"review":2,"warnRows":["Needs your review","Needs your review"],"first":"Needs your review","foldedReasons":true,"checksShown":3}
+PASS 4A Warning styling only on rows that need review; they come first
+PASS 4A AI's reasons are folded, the app's checks are visible
+PASS 4B The summary's counts are the table's: {"sum":"AI read the layout. 3 pairs applied, 2 need your review, 2 columns not compared.","applied":3,"review":2,"warnRows":["Needs your review","Needs your review"],"first":"Needs your review","foldedReasons":true,"checksShown":3}
+PASS 4B Warning styling only on rows that need review; they come first
+PASS 4B AI's reasons are folded, the app's checks are visible
+PASS 4B "Needs your review" is never folded: a plain section, not a details
+PASS 5A The counts add up to the values listed: 7 values in paired choice columns: 2 accepted 3 proposed 2 unresolved
+PASS 5A Reject leaves the code Unresolved with a value to choose: 7 values in paired choice columns: 2 accepted 2 proposed 3 unresolved
+PASS 5A Accept all takes only the proposed rows: 7 values in paired choice columns: 4 accepted 0 proposed 3 unresolved
+PASS 5A Choosing a value resolves the code: 7 values in paired choice columns: 5 accepted 0 proposed 2 unresolved
+PASS 5B The counts add up to the values listed: 7 values in paired choice columns: 2 accepted 3 proposed 2 unresolved
+PASS 5B The cells tab shows the whole cell and its note
+PASS 6A Each count names its unit and the sum is written out
+PASS 6B Each count names its unit and the sum is written out
+PASS R-32 Controls are reachable by Tab with a visible focus ring
+PASS No console or page errors

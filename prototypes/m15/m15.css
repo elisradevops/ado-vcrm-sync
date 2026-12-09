@@ -1,0 +1,108 @@
+/* M15 only: the proposals for the visual part of the fix spec, on the product's tokens. Phase C moves the picked ones
+   into workspace.css; nothing here adds a colour, a font or a motion of its own. */
+.m15 .m15-views button { padding: 4px 10px; font-size: 12.5px; }
+
+/* 1 · The query list: as wide as it needs, never wider than the window; names and folders wrap; the type is small text
+   on the folder line. The 640 px cap keeps a long list readable; 32 px is the window margin. */
+.m15 .m15-qp-stage { align-items: start; }
+.m15 .m15-qp .qp-list { right: auto; width: max(100%, min(640px, var(--qp-room, calc(100vw - 32px)))); max-height: min(420px, 60vh); }
+.m15 .m15-qp .qp-list li { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 1px; padding: 7px 10px; }
+.m15 .m15-qp .qp-folder, .m15 .m15-qp .qp-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.m15 .m15-qp .qp-folder { grid-row: 1; display: flex; flex-wrap: wrap; gap: 0 8px; }
+.m15 .m15-qp .qp-name { grid-row: 2; }
+.m15 .m15-qp .qp-list .tag { grid-column: 1; grid-row: 1; justify-self: end; align-self: start; margin: 0; border: 0; padding: 0; font-size: 11.5px; color: var(--ink-2); }
+
+/* 2 · The setup cards: one body column; the tabs are its first row; equal heights. A: the column starts at the heading
+   icon's edge. B: at the heading text (the icon hangs). Both keep the 18 px card padding on both sides. */
+.m15 .m15-cards.step-list.two-up { align-items: stretch; }
+.m15 .m15-cards .step-body > :not(.step-head):not(.step-title) { margin-left: 0; }
+.m15 .m15-cards-b .step-body > :not(.step-head):not(.step-title) { margin-left: 28px; }
+.m15 .m15-cards .step-body > .seg { justify-self: start; }
+.m15 .m15-single { max-width: 640px; }
+
+/* 3 · The worksheet choice. */
+.m15 .m15-fileline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.m15 .m15-sheet-a { max-width: 360px; display: grid; gap: 4px; }
+.m15 .m15-sheets { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; max-width: 480px; }
+.m15 .m15-sheets legend { padding: 0 0 6px; font-weight: 700; display: grid; gap: 2px; }
+.m15 .m15-sheets legend .muted { font-weight: 400; font-size: 12.5px; }
+.m15 .m15-sheet { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); }
+.m15 .m15-sheet:hover { border-color: var(--edge); }
+.m15 .m15-sheet:has(input:checked) { border-color: var(--brand); background: var(--select); }
+.m15 .m15-sheet:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.m15 .m15-sheet-name { font-weight: 700; overflow-wrap: anywhere; }
+.m15 .m15-sheet .tag { margin: 0; }
+.m15 .m15-sheet-rows { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* 4 · The AI panel: summary, a secondary meta line, the instruction, then the table. */
+.m15 .m15-ai { gap: 12px; }
+.m15 .m15-ai-sum { display: grid; gap: 6px; }
+.m15 .m15-ai-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.m15 .m15-ai-line p { margin: 0; font-size: 14px; }
+.m15 .m15-ai-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.m15 .m15-meta { margin: 0; font-size: 12px; color: var(--ink-2); }
+.m15 .m15-instr { margin: 0; font-size: 13.5px; font-weight: 600; }
+.m15 .m15-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.m15 .m15-state.review { color: var(--warn); }
+.m15 .m15-state.applied .ic { color: var(--add-ink); }
+.m15 .m15-state.proposed { color: var(--accent-ink); }
+.m15 .m15-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.m15 .m15-table caption { text-align: left; padding: 4px 0 6px; font-weight: 700; }
+.m15 .m15-table th, .m15 .m15-table td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--rule); }
+.m15 .m15-table thead th { border-top: 0; font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.m15 .m15-table tbody th { font-weight: 700; overflow-wrap: anywhere; }
+.m15 .m15-table .num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 16px; }
+.m15 .m15-table tr.m15-attn > * { background: var(--warn-bg); }
+.m15 .m15-table tr.m15-attn > :first-child { box-shadow: inset 3px 0 0 var(--warn); padding-left: 8px; }
+.m15 .m15-why { min-width: 180px; max-width: 340px; }
+.m15 .m15-why p { margin: 0; }
+.m15 .m15-why details summary { font-size: 12px; color: var(--ink-2); }
+.m15 .m15-why details p { color: var(--ink-2); font-size: 12.5px; padding-top: 2px; }
+.m15 .m15-check { font-size: 12.5px; }
+.m15 .m15-groups { display: grid; gap: 10px; }
+.m15 .m15-group-head, .m15 .m15-group > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.m15 .m15-group-head h3, .m15 .m15-group > summary h3 { margin: 0; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.m15 .m15-group-head .muted, .m15 .m15-group > summary .muted { font-size: 12.5px; }
+.m15 .m15-count { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--ink); }
+
+/* 5 · The code and cell review. */
+.m15 .m15-codes-box { display: grid; gap: 12px; }
+.m15 .m15-codes-sum { display: grid; gap: 6px; justify-items: start; }
+.m15 .m15-codes-sum p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.m15 .m15-codes .gfield { font-weight: 800; }
+.m15 .m15-codes caption .muted { font-weight: 400; font-size: 12.5px; }
+.m15 .m15-cell { margin: 0; font: inherit; font-weight: 700; white-space: pre-wrap; }
+.m15 .m15-src { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.m15 .m15-src.ai { background: var(--tfs-side); color: var(--accent-ink); }
+.m15 .m15-reason { display: block; font-size: 12px; margin-top: 2px; }
+.m15 .m15-act { white-space: nowrap; }
+.m15 .m15-act .btn + .btn { margin-left: 6px; }
+.m15 .m15-note-chip { font-size: 12px; }
+.m15 .m15-codes select { max-width: 220px; }
+
+/* 6 · The counts. */
+.m15 .m15-results { display: grid; gap: 10px; height: auto; }
+.m15 .m15-acct { display: grid; gap: 2px; margin: 0; font-size: 13px; max-width: 760px; }
+.m15 .m15-acct > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; padding: 3px 0; }
+.m15 .m15-acct dt { color: var(--ink-2); font-weight: 700; }
+.m15 .m15-acct dd { margin: 0; }
+.m15 .m15-acct .total { border-top: 1px solid var(--rule); padding-top: 6px; }
+.m15 .m15-flow { display: grid; gap: 4px; font-size: 13px; }
+.m15 .m15-flow p { margin: 0; }
+.m15 .m15-flow ul { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); }
+.m15 .m15-ledger { display: grid; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); font-size: 13px; }
+.m15 .m15-lrow { display: grid; grid-template-columns: 90px minmax(0, 1fr) 140px 170px; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--rule); }
+.m15 .m15-lrow.head { border-top: 0; font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.m15 .m15-lrow .missing { color: var(--ink-2); font-style: italic; }
+
+/* The narrow stacked width: tables scroll inside their own box, never the page (DEC-022). */
+@media (max-width: 760px) {
+  .m15 .m15-ai, .m15 .m15-codes-box { overflow-x: auto; }
+  .m15 .m15-lrow { grid-template-columns: 70px minmax(0, 1fr) 110px; }
+  .m15 .m15-lrow > :nth-child(4) { grid-column: 2 / -1; }
+  .m15 .m15-acct > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+/* 5B's tabs: the segmented look, selection from aria-selected (tabs take no aria-pressed). */
+.m15 .seg button[role="tab"][aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.m15 .m15-results .summary { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.m15 .m15-results .summary .src { flex: 1 1 280px; }
