@@ -14,6 +14,13 @@ export class AdoHttpError extends Error {
   }
 }
 
+/** The request never got an answer (the browser's fetch failed): network, DNS, CORS, a blocked mixed-content call. */
+export class AdoNetworkError extends TypeError {
+  constructor(readonly url: string, cause: unknown) {
+    super(`No answer from ${url.replace(/\?.*$/, '')}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
 export interface AdoRest {
   collectionUri: string;
   project: string;
@@ -41,7 +48,7 @@ export function createAdoRest(opts: AdoRestOptions): AdoRest {
 
   async function call<T>(method: string, path: string, body?: unknown, contentType = 'application/json'): Promise<T> {
     const target = url(path);
-    const res = await fetchFn(target, {
+    const init = {
       method,
       headers: {
         ...(await opts.headers()),
@@ -49,7 +56,13 @@ export function createAdoRest(opts: AdoRestOptions): AdoRest {
         ...(body === undefined ? {} : { 'Content-Type': contentType }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    };
+    let res: Response;
+    try {
+      res = await fetchFn(target, init);
+    } catch (err) {
+      throw new AdoNetworkError(target, err);
+    }
     const text = await res.text();
     if (!res.ok) throw new AdoHttpError(res.status, target, text.slice(0, 2000));
     return (text ? JSON.parse(text) : undefined) as T;

@@ -6,9 +6,13 @@
 // Guard rails: the collection URL must be on ADO_ALLOWED_ORG_URLS (no open
 // proxy), the target must stay under that collection, only GET/POST/PATCH,
 // the PAT is never logged or stored, and cookies are never forwarded.
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import express, { type Request, type Response, type Router } from 'express';
 import type { RelayConfig } from '../config.js';
 import { logger } from '../logger.js';
+
+const gzipAsync = promisify(gzip);
 
 type FetchFn = typeof fetch;
 const METHODS = new Set(['GET', 'POST', 'PATCH']);
@@ -106,6 +110,13 @@ export function createAdoRouter(deps: { config: RelayConfig; fetchFn?: FetchFn }
       const body = Buffer.from(await upstream.arrayBuffer());
       res.status(upstream.status);
       if (type) res.setHeader('Content-Type', type);
+      res.setHeader('Vary', 'Accept-Encoding');
+      // ADO's JSON compresses several times over; the browser gets it gzipped when it asks (performance review #6).
+      if (body.length > 1024 && /json|text/.test(type) && /\bgzip\b/.test(req.header('accept-encoding') ?? '')) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.send(await gzipAsync(body));
+        return;
+      }
       res.send(body);
     } catch (err) {
       const e = err as Error & { cause?: { code?: string } };

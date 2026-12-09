@@ -1,0 +1,54 @@
+/* M13 only (VCD-07): the sign-in in the workspace's look. Colours, type, controls, buttons and focus come from the
+   product's palette.css and workspace.css; this file only lays the sign-in out. */
+.vcrm.m13 { height: auto; min-height: 100vh; }
+.m13 .m13-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px; align-items: start; }
+.m13 .m13-col { min-width: 0; display: grid; gap: 8px; border: 1px dashed var(--edge); border-radius: var(--r); padding: 0 0 8px; overflow: hidden; }
+.m13 .m13-label { margin: 0; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--surface-2); }
+.m13 .m13-page { display: grid; justify-items: center; align-content: start; gap: 14px; padding: 48px 16px 24px; min-width: 0; }
+.m13 .m13-col .m13-page { padding-top: 16px; }
+.m13 .m13-b { padding-top: 0; }
+.m13 .m13-bar { justify-self: stretch; }
+.m13 .m13-bar-note { font-size: 13px; opacity: .9; }
+.m13 .m13-card { width: 100%; max-width: 520px; display: grid; gap: 14px; padding: 24px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); }
+.m13 .m13-b .m13-card { margin-top: 32px; }
+.m13 .m13-col .m13-b .m13-card { margin-top: 8px; }
+.m13 .m13-word { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.m13 .m13-word b { color: var(--accent-ink); font-weight: 800; }
+.m13 .m13-h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.m13 .m13-sub { margin: -8px 0 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.m13 .m13-field { font-size: 13px; color: var(--ink); }
+.m13 .m13-field input { width: 100%; height: 38px; font-size: 14px; }
+.m13 .m13-field input[aria-invalid="true"] { border-color: var(--warn); }
+.m13 .m13-hint { font-size: 12.5px; font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.m13 .m13-remember { display: grid; gap: 2px; }
+.m13 .m13-remember label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.m13 .m13-remember input { width: 16px; height: 16px; accent-color: var(--brand); margin: 0; }
+.m13 .m13-remember .m13-hint { padding-left: 24px; }
+.m13 .m13-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.m13 .m13-actions .btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; height: 38px; }
+.m13 .m13-error { align-items: flex-start; }
+.m13 .m13-error .ic { color: var(--warn); flex: none; margin-top: 2px; }
+.m13 .m13-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: m13-spin 800ms linear infinite; }
+@keyframes m13-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .m13 .m13-spin { animation: none; border-right-color: currentColor; opacity: .6; } }
+.m13 .m13-foot { font-size: 12px; color: var(--ink-2); }
+/* B: the two steps as a trail, like Setup › Results. */
+.m13 .m13-trail { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.m13 .m13-trail .on { color: var(--accent-ink); }
+.m13 .m13-trail .done { display: inline-flex; align-items: center; gap: 4px; color: var(--add-ink); }
+/* C: the form beside the checklist; the checklist goes under the form when there is no room. */
+.m13 .m13-c .m13-card { max-width: 880px; }
+.m13 .m13-split { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 24px; }
+.m13 .m13-form { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.m13 .m13-need { padding: 16px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13.5px; min-width: 0; }
+.m13 .m13-need h2 { margin: 0 0 8px; font-size: 14px; font-weight: 800; }
+.m13 .m13-need ol { margin: 0; padding-left: 18px; display: grid; gap: 10px; }
+.m13 .m13-need .mono { overflow-wrap: anywhere; }
+.m13 .m13-scopes { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.m13 .m13-scopes li { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.m13 .m13-scopes .ic { color: var(--add-ink); }
+.m13 .m13-scopes .bad .ic { color: var(--warn); }
+.m13 .m13-need-note { margin: 10px 0 0; color: var(--warn); font-weight: 600; }
+@media (max-width: 760px) { .m13 .m13-split { grid-template-columns: 1fr; } }
+.m13 .m13-col .m13-split { grid-template-columns: 1fr; }
+@media (max-width: 1100px) { .m13 .m13-row { grid-template-columns: 1fr; } }

@@ -20,11 +20,45 @@ export function HelpButton({ onBar }: { onBar?: boolean }) {
 export function Tip({ text, children }: { text: string; children: ReactElement<{ 'aria-describedby'?: string }> }) {
   const id = useId();
   const [hidden, setHidden] = useState(false);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  // VCD-03: measured while still invisible, then shifted or flipped to fit the window.
+  const place = () => {
+    const tip = tipRef.current;
+    const wrap = tip?.parentElement;
+    if (!tip || !wrap) return;
+    const m = 8;
+    tip.style.setProperty('--tip-dx', '0px');
+    tip.classList.remove('tip-above');
+    const r = tip.getBoundingClientRect();
+    const dx = r.left < m ? m - r.left : r.right > innerWidth - m ? innerWidth - m - r.right : 0;
+    tip.style.setProperty('--tip-dx', `${Math.round(dx)}px`);
+    if (r.bottom > innerHeight - m && wrap.getBoundingClientRect().top - r.height - 6 >= m) tip.classList.add('tip-above');
+  };
+  // Escape hides a hovered tooltip wherever the focus is (WCAG 1.4.13), before Help or a dialog takes the key.
+  const offEscape = useRef<(() => void) | null>(null);
+  const hoverOn = () => {
+    place();
+    offEscape.current?.();
+    const onKey = (e: KeyboardEvent) => {
+      const tip = tipRef.current;
+      if (e.key !== 'Escape' || !tip || getComputedStyle(tip).visibility !== 'visible') return;
+      e.stopPropagation();
+      setHidden(true);
+    };
+    window.addEventListener('keydown', onKey, true);
+    offEscape.current = () => window.removeEventListener('keydown', onKey, true);
+  };
+  const hoverOff = () => {
+    offEscape.current?.();
+    offEscape.current = null;
+    setHidden(false);
+  };
+  useEffect(() => () => offEscape.current?.(), []);
   return (
-    <span className={`tip-wrap${hidden ? ' tip-hidden' : ''}`} onMouseLeave={() => setHidden(false)} onBlur={() => setHidden(false)} onKeyDown={(e) => { if (e.key === 'Escape') setHidden(true); }}>
+    <span className={`tip-wrap${hidden ? ' tip-hidden' : ''}`} onMouseEnter={hoverOn} onFocus={place} onMouseLeave={hoverOff} onBlur={() => setHidden(false)} onKeyDown={(e) => { if (e.key === 'Escape') setHidden(true); }}>
       {cloneElement(children, { 'aria-describedby': id })}
       {/* Read through aria-describedby; hidden from the page text so it is not repeated in headings and table headers. */}
-      <span role="tooltip" id={id} className="tip" aria-hidden="true">{text}</span>
+      <span role="tooltip" id={id} className="tip" aria-hidden="true" ref={tipRef}>{text}</span>
     </span>
   );
 }
@@ -87,12 +121,14 @@ const STEPS = [
 ];
 
 export function Tour({ onEnd }: { onEnd: () => void }) {
-  // Only the steps whose part is on the page (no AI chip where the server has no AI).
-  const [steps] = useState(() => STEPS.filter((s) => document.querySelector(s.target)));
+  // Only the steps whose part is on the page (no AI chip where the server has no AI). Read once the page around the tour
+  // is on screen: started from Results, the setup appears in the same update, so reading during render would miss it.
+  const [steps, setSteps] = useState<typeof STEPS | null>(null);
+  useLayoutEffect(() => setSteps(STEPS.filter((s) => document.querySelector(s.target))), []);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const step = steps[i];
+  const step = steps?.[i];
   const end = () => {
     markTourSeen();
     onEnd();
@@ -124,13 +160,13 @@ export function Tour({ onEnd }: { onEnd: () => void }) {
     <div className="tour">
       {rect && <div className="tour-ring" style={{ top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 }} aria-hidden="true" />}
       <div ref={card} className="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1} style={{ top, left }}>
-        <h2 id="tour-title">{i + 1} of {steps.length} · {step.title}</h2>
+        <h2 id="tour-title">{i + 1} of {steps!.length} · {step.title}</h2>
         <p id="tour-text">{step.text}</p>
         <div className="inline">
           <button type="button" className="btn small" onClick={end}>Skip the tour</button>
           <span className="spacer" />
           {i > 0 && <button type="button" className="btn small" onClick={() => setI(i - 1)}>Back</button>}
-          <button type="button" className="btn small primary" onClick={() => (i + 1 < steps.length ? setI(i + 1) : end())}>{i + 1 < steps.length ? 'Next' : 'Done'}</button>
+          <button type="button" className="btn small primary" onClick={() => (i + 1 < steps!.length ? setI(i + 1) : end())}>{i + 1 < steps!.length ? 'Next' : 'Done'}</button>
         </div>
       </div>
     </div>

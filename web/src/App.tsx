@@ -1,7 +1,7 @@
 // Chooses the mode: inside Azure DevOps (SDK token, direct calls) or
 // standalone (sign-in screen, calls forwarded by the relay). The workspace is
 // the default view; the platform probe stays reachable at #probe.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandMark } from './brand/BrandMark';
 import { useAiControls } from './study/aiContext';
 import { AiChip } from './study/AiChip';
@@ -9,7 +9,8 @@ import { HelpButton } from './help/Help';
 import { ShellSkeleton } from './fx/busy';
 import { adoRestInAdo, adoRestStandalone, detectHost, type HostInfo, type StandaloneSession } from './hostServices';
 import { StandaloneSignIn } from './StandaloneSignIn';
-import { ProbePage } from './ProbePage';
+// The probe page (MUI) loads only when it is opened.
+const ProbePage = lazy(() => import('./ProbePage'));
 import { runtimeConfig } from './runtimeConfig';
 import { WorkspaceApp } from './workspace/WorkspaceApp';
 import { connectStandalone, type ProjectRef } from './standaloneConnect';
@@ -112,7 +113,7 @@ export default function App() {
     return <ShellSkeleton label="Loading VCRM Sync" />;
   }
   if (host.isAdo && ado) {
-    return probe ? <ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /> : <WorkspaceApp ado={ado} project={host.project} relayUrl={runtimeConfig.relayUrl} />;
+    return probe ? <Suspense fallback={<ShellSkeleton label="Loading the probe" />}><ProbePage host={host} ado={ado} initialRelayUrl={runtimeConfig.relayUrl} /></Suspense> : <WorkspaceApp ado={ado} project={host.project} relayUrl={runtimeConfig.relayUrl} />;
   }
   if (resuming && !session) {
     return <ShellSkeleton label="Signing you in" />;
@@ -122,13 +123,15 @@ export default function App() {
   }
   if (probe) {
     return (
-      <ProbePage
-        host={{ isAdo: false, collectionUri: session.s.collectionUri, project: session.s.project }}
-        ado={ado}
-        initialRelayUrl={session.s.relayUrl}
-        connectedAs={session.userName}
-        onSignOut={() => signOut()}
-      />
+      <Suspense fallback={<ShellSkeleton label="Loading the probe" />}>
+        <ProbePage
+          host={{ isAdo: false, collectionUri: session.s.collectionUri, project: session.s.project }}
+          ado={ado}
+          initialRelayUrl={session.s.relayUrl}
+          connectedAs={session.userName}
+          onSignOut={() => signOut()}
+        />
+      </Suspense>
     );
   }
   const current = session;

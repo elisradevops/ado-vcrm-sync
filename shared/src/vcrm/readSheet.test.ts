@@ -2,7 +2,7 @@
 // keep their form. Workbooks are written and read back to behave like real files.
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { readWorkbook } from './readSheet';
+import { readWorkbook, workbookFormatProblem } from './readSheet';
 
 function workbook(cells: Record<string, XLSX.CellObject>, ref = 'A1:C3', name = 'Requirements'): ArrayBuffer {
   const ws: XLSX.WorkSheet = { '!ref': ref, ...cells };
@@ -86,5 +86,26 @@ describe('readWorkbook with a CSV file', () => {
   });
   it('a workbook has no text encoding', () => {
     expect(readWorkbook(workbook({ A1: { t: 's', v: 'Req ID' } }, 'A1:A1')).encoding).toBeUndefined();
+  });
+});
+
+describe('workbookFormatProblem (UX review VCRM-03)', () => {
+  const text = new TextEncoder().encode('This is not a spreadsheet');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['a']]), 'S');
+  const xlsx = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  it('refuses text named .xlsx or .xlsm, and binary bytes named .xls', () => {
+    expect(workbookFormatProblem('broken.xlsx', text)).toBe('broken.xlsx is not an Excel workbook, though its name ends in .xlsx.');
+    expect(workbookFormatProblem('broken.XLSM', text)).toMatch(/not an Excel workbook/);
+    expect(workbookFormatProblem('image.xls', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0x0d]))).toMatch(/not an Excel workbook/);
+  });
+  it('accepts a real workbook, an encrypted one (OLE), and the text tools save as .xls: HTML, UTF-16 HTML, tab-separated', () => {
+    expect(workbookFormatProblem('vcrm.xlsx', xlsx)).toBeNull();
+    expect(workbookFormatProblem('locked.xlsx', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).toBeNull();
+    expect(workbookFormatProblem('legacy.xls', new TextEncoder().encode('\uFEFF  <html><table><tr><td>a</td></tr></table></html>'))).toBeNull();
+    expect(workbookFormatProblem('utf16.xls', new Uint8Array([0xff, 0xfe, 0x3c, 0x00, 0x68, 0x00]))).toBeNull();
+    expect(workbookFormatProblem('export.xls', new TextEncoder().encode('Req ID\tTitle\nFAL-1\tA requirement\n'))).toBeNull();
+    expect(workbookFormatProblem('vcrm.csv', text)).toBeNull();
+    expect(workbookFormatProblem('vcrm', text)).toBeNull();
   });
 });

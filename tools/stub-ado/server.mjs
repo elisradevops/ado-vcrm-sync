@@ -81,6 +81,16 @@ let rules = [];
 let fieldFlags = {};
 // Every work item PATCH as it arrives, dry runs included (GET /_stub/patches), so a test can prove what was sent.
 let patchLog = [];
+// An outage (POST /_stub/outage {"on":true}): every ADO route answers 502, as a gateway does when ADO is down.
+let outage = false;
+// Faults after a request reached ADO, for the error-handling tests (POST /_stub/faults, cleared by reset):
+// - ackLost [ids]: the real write (not the dry run) is saved, then the answer is lost: 504, once per item;
+// - queryFail n: the next n reads of a fixture query answer 502;
+// - docSaveFail n: the next n saves of an extension data document answer 502;
+// - unread [ids]: the items come back null from the batch read and 404 alone, until the fault is cleared;
+// - checkDelay ms: each dry run (validateOnly) answers after this delay, so a test can see the confirmation checking.
+const noFaults = () => ({ ackLost: [], queryFail: 0, docSaveFail: 0, unread: [], checkDelay: 0 });
+let faults = noFaults();
 const ruleError = (field, name, flags) => ({
   $id: '1',
   innerException: null,
@@ -148,6 +158,11 @@ http
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
+      if (p === '/_stub/outage' && req.method === 'POST') {
+        outage = !!JSON.parse(body || '{}').on;
+        return send(res, 204, '');
+      }
+      if (outage && !p.startsWith('/_stub/')) return send(res, 502, 'Bad Gateway', 'text/plain');
       if (p === `${C}/_apis/connectionData`) return send(res, 200, { authenticatedUser: { providerDisplayName: 'Stub User' } });
       // Test hooks: put the fixture items back; make one item change "behind the user's back"; read the history notes.
       if (p === '/_stub/reset' && req.method === 'POST') {
@@ -158,6 +173,12 @@ http
         rules = [];
         fieldFlags = {};
         patchLog = [];
+        outage = false;
+        faults = noFaults();
+        return send(res, 204, '');
+      }
+      if (p === '/_stub/faults' && req.method === 'POST') {
+        faults = { ...noFaults(), ...JSON.parse(body || '{}') };
         return send(res, 204, '');
       }
       if (p === '/_stub/owui-key' && req.method === 'POST') {
@@ -180,6 +201,10 @@ http
         return d ? send(res, 200, d) : send(res, 404, { message: 'DocumentDoesNotExistException' });
       }
       if (p === DOCS && (req.method === 'POST' || req.method === 'PATCH')) {
+        if (faults.docSaveFail > 0) {
+          faults.docSaveFail--;
+          return send(res, 502, 'Bad Gateway', 'text/plain');
+        }
         const doc = JSON.parse(body || '{}');
         const cur = docs.get(doc.id);
         if (req.method === 'POST' && cur) return send(res, 409, { message: 'DocumentExistsException' });
@@ -266,6 +291,10 @@ http
         });
       const fxRun = fixtures.find((f) => p === `${C}/${f.project}/_apis/wit/wiql/${f.query.id}`);
       if (fxRun) {
+        if (faults.queryFail > 0) {
+          faults.queryFail--;
+          return send(res, 502, 'Bad Gateway', 'text/plain');
+        }
         const top = Number(url.searchParams.get('$top') ?? 20000);
         return send(res, 200, { queryType: 'flat', workItems: fxRun.items.slice(0, top).map((i) => ({ id: i.id })) });
       }
@@ -281,11 +310,11 @@ http
           return send(res, 500, { message: 'stub-ado: transient batch failure' });
         }
         // errorPolicy Omit: unreadable items come back as null.
-        return send(res, 200, { value: ids.map((id) => readable.find((i) => i.id === id) ?? null) });
+        return send(res, 200, { value: ids.map((id) => (faults.unread.includes(id) ? null : readable.find((i) => i.id === id) ?? null)) });
       }
       if (p.startsWith(`${C}/_apis/wit/workitems/`) && req.method === 'GET') {
         const id = Number(p.slice(`${C}/_apis/wit/workitems/`.length));
-        const hit = readable.find((i) => i.id === id);
+        const hit = faults.unread.includes(id) ? undefined : readable.find((i) => i.id === id);
         return hit ? send(res, 200, withRev(hit)) : send(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
       }
       // A JSON Patch update, as ADO applies it: "test /rev" first; a mismatch writes nothing.
@@ -309,7 +338,10 @@ http
           if (r.workItems && !r.workItems.includes(id)) continue;
           if (String(after[r.field] ?? '').trim() === '') return send(res, 400, ruleError(r.field, r.name ?? fields[r.field]?.name ?? r.field, 'Required, InvalidEmpty'));
         }
-        if (url.searchParams.get('validateOnly') === 'true') return send(res, 200, withRev({ ...hit, fields: after }));
+        if (url.searchParams.get('validateOnly') === 'true') {
+          const answer = () => send(res, 200, withRev({ ...hit, fields: after }));
+          return faults.checkDelay ? void setTimeout(answer, faults.checkDelay) : answer();
+        }
         for (const o of ops) {
           if (o.op !== 'add' && o.op !== 'replace') continue;
           const f = o.path.replace('/fields/', '');
@@ -318,6 +350,10 @@ http
         }
         hit.fields['System.Rev'] = (hit.fields['System.Rev'] ?? 1) + 1;
         hit.fields['System.ChangedDate'] = new Date().toISOString();
+        if (faults.ackLost.includes(id)) {
+          faults.ackLost = faults.ackLost.filter((x) => x !== id);
+          return send(res, 504, 'Gateway Timeout', 'text/plain');
+        }
         return send(res, 200, withRev(hit));
       }
       if (p.startsWith(`${C}/_apis/wit/fields/`)) {

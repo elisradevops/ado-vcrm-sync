@@ -1,0 +1,25 @@
+PASS Sign-in: Connect with a wrong token -> error beside the fields, token field marked
+PASS Sign-in: Remember me -> the hint says "Signed in for this tab only"
+PASS Sign-in: Connect -> project step, trail marks Connect done
+PASS Sign-in: Use another URL or token -> back to the first step
+PASS Sign-in: project list toggle -> lists the projects
+PASS Sign-in: Open project -> the workspace opens
+PASS Customer file: choose the file -> its state beside its name: Needs review
+PASS Compare -> results, the beam settles, focus on the results heading
+PASS Incomplete run -> provisional row says Not verified in TFS
+PASS Retry TFS read -> reads TFS again, the comparison is complete
+PASS Filter: Differs -> count "5 of 31 shown", emphasis, focus kept
+PASS Filter tooltip (hover) -> shows inside the window
+PASS Search "ID or title" -> count "1 of 31 shown"
+PASS Copy the Customer ID -> a check named "Copied" for 1.5 s
+PASS Export 1 shown to Excel -> toast names "1 shown requirement"
+PASS Update all 5 Differs in TFS -> the confirmation checks, heading and buttons hold still, groups reveal
+PASS Update 5 work items -> result after TFS answered: the mark pops, counts run up
+PASS Dismiss (update results) -> the banner goes
+PASS Dictionary: change a TFS value -> the cell is marked, Unsaved shows
+PASS Dictionary: Remove -> becomes Undo in place
+PASS Dictionary: Save (TFS fails) -> "1 change not saved", reason in words, Details for the rest
+PASS Dictionary: Details -> ADO's own message
+PASS Dictionary: Save again -> saved, the mark pops
+PASS Help: What each status means -> each status with its shape
+PASS No page errors -> none

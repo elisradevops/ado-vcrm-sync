@@ -3,12 +3,15 @@
 // from the ones the token can see. The sign-in is remembered for 30 days, the
 // token encrypted (DEC-086, session/sessionStore.ts); Sign out removes it.
 import { useState } from 'react';
-import { APP_INFO, appInfoLine } from './appInfo';
 import { m } from 'motion/react';
 import { EASE, T } from './fx/motion';
 import { useShownBusy } from './fx/useShownBusy';
 import { BrandMark } from './brand/BrandMark';
-import { Alert, Autocomplete, Box, Button, Card, CardContent, Checkbox, CircularProgress, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
+import { Icon } from './icons/Icon';
+import { Spinner } from './fx/busy';
+import { AppFooter } from './workspace/AppFooter';
+import './workspace/palette.css';
+import './workspace/workspace.css';
 import { runtimeConfig } from './runtimeConfig';
 import { connectStandalone, type ProjectRef } from './standaloneConnect';
 import type { StandaloneSession } from './hostServices';
@@ -45,6 +48,7 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
   const [remember, setRemember] = useState(true);
   const connecting = useShownBusy(busy);
   const [error, setError] = useState('');
+  const [reason, setReason] = useState<string | undefined>();
   const [found, setFound] = useState<{ projects: ProjectRef[]; userName?: string } | null>(resume ? { projects: resume.projects, userName: resume.userName } : null);
   const [project, setProject] = useState<ProjectRef | null>(null);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -56,8 +60,10 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
     if (!ready) return;
     setBusy(true);
     setError('');
+    setReason(undefined);
     const r = await connectStandalone(base());
     setBusy(false);
+    setReason(r.reason);
     if (!r.ok || !r.projects) return setError(r.message ?? 'Could not connect.');
     setFound({ projects: r.projects, userName: r.userName });
     rememberOrg(base().collectionUri);
@@ -69,120 +75,129 @@ export function StandaloneSignIn({ onConnected, resume, notice, remembers }: {
     if (project && found) onConnected({ ...base(), project: project.name }, found.userName, found.projects, remember);
   }
 
+  const project_ = found !== null;
+  const authFailed = !!error && reason === 'auth';
   return (
-    <Box component="main" sx={{ p: 2, maxWidth: 560, mx: 'auto', mt: { xs: 2, sm: 8 } }}>
-      {/* The card rises in; the URL-and-token step and the project step slide. */}
-      <FxRise>
-      <Card variant="outlined">
-        <CardContent>
-          <Stack spacing={2}>
-            <Stack spacing={0.5}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 1 }}>
-                <BrandMark size={30} />
-                <Typography component="span" sx={{ fontSize: 20, fontWeight: 800, letterSpacing: '-.01em' }}>
-                  VCRM <Box component="span" sx={{ color: 'primary.main' }}>Sync</Box>
-                </Typography>
-              </Box>
-              <Typography variant="h5" component="h1">
-                {found ? 'Choose the project' : 'Connect to Azure DevOps'}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {found
+    // DEC-101 (mockup M13 B): the workspace's look and controls; steps, words and messages as before.
+    <div className="vcrm fx signin">
+      <header className="brandbar" aria-label="VCRM Sync">
+        <span className="brand"><BrandMark size={28} /><span className="word">VCRM <b>Sync</b></span></span>
+        <span className="spacer" />
+        <span className="signin-state">{project_ ? `Signed in${found.userName ? ` as ${found.userName}` : ''}` : 'Not signed in'}</span>
+      </header>
+      <div className="scroll signin-scroll">
+        <main className="signin-main">
+          {/* The card rises in; the URL-and-token step and the project step slide. */}
+          <FxRise>
+            <section className="signin-card" aria-labelledby="signin-title">
+              <ol className="signin-trail" aria-label="Sign-in steps">
+                <li className={project_ ? 'done' : 'on'} aria-current={project_ ? undefined : 'step'}>{project_ && <Icon name="checkmark_circle" filled size={16} />}Connect</li>
+                <li className="sep" aria-hidden="true">›</li>
+                <li className={project_ ? 'on' : ''} aria-current={project_ ? 'step' : undefined}>Project</li>
+              </ol>
+              <h1 id="signin-title">{project_ ? 'Choose the project' : 'Connect to Azure DevOps'}</h1>
+              <p className="signin-sub">
+                {project_
                   ? `Signed in${found.userName ? ` as ${found.userName}` : ''} to ${form.collectionUri.trim()}. ${found.projects.length} ${found.projects.length === 1 ? 'project' : 'projects'} available.`
                   : `Sign in with the address you open Azure DevOps at and a personal access token.${remembers ? '' : ' This page is not on https, so the sign-in is kept only in this tab.'}`}
-              </Typography>
-            </Stack>
-            {notice && !error && (
-              <Alert severity="info" role="status">
-                {notice}
-              </Alert>
-            )}
-            {error && (
-              <Alert severity="error" role="alert">
-                {error}
-              </Alert>
-            )}
-            <FxSwap k={found ? 'project' : 'connect'}>
-            {!found ? (
-              <Stack component="form" spacing={2} onSubmit={connect} noValidate>
-                <TextField
-                  id="collectionUri"
-                  label="Collection or organization URL"
-                  placeholder="https://dev.azure.com/your-org"
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  helperText="Azure DevOps Services: https://dev.azure.com/your-org. ADO Server: https://tfs.your-company.com/DefaultCollection"
-                  type="url"
-                  inputMode="url"
-                  autoComplete="url"
-                  value={form.collectionUri}
-                  onChange={set('collectionUri')}
-                  required
-                  fullWidth
-                />
-                <TextField
-                  id="pat"
-                  label="Personal access token"
-                  type="password"
-                  placeholder="Paste the token you created in Azure DevOps"
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  helperText="Create it under User settings › Personal access tokens, with Work Items (Read & write) and Project and Team (Read)."
-                  value={form.pat}
-                  onChange={set('pat')}
-                  autoComplete="off"
-                  required
-                  fullWidth
-                />
-                {!runtimeConfig.relayUrl && (
-                  <TextField id="relayUrl" label="Relay URL" placeholder="https://vcrm-relay.your-company.com" slotProps={{ inputLabel: { shrink: true } }} helperText="The VCRM Sync relay's address, from your administrator." type="url" inputMode="url" value={form.relayUrl} onChange={set('relayUrl')} required fullWidth />
+              </p>
+              {notice && !error && <p className="callout info signin-note" role="status"><Icon name="info" size={16} /><span>{notice}</span></p>}
+              {error && <p className="callout warn signin-error" role="alert" id="signin-error"><Icon name="warning" filled size={16} /><span>{error}</span></p>}
+              <FxSwap k={project_ ? 'project' : 'connect'}>
+                {!project_ ? (
+                  <form className="signin-form" onSubmit={connect} noValidate>
+                    <Field id="collectionUri" label="Collection or organization URL" hint="Azure DevOps Services: https://dev.azure.com/your-org. ADO Server: https://tfs.your-company.com/DefaultCollection">
+                      <input id="collectionUri" type="url" inputMode="url" autoComplete="url" placeholder="https://dev.azure.com/your-org" value={form.collectionUri} onChange={set('collectionUri')} required aria-describedby="collectionUri-hint" />
+                    </Field>
+                    <Field id="pat" label="Personal access token" hint="Create it under User settings › Personal access tokens, with Work Items (Read & write) and Project and Team (Read).">
+                      <input id="pat" type="password" autoComplete="off" placeholder="Paste the token you created in Azure DevOps" value={form.pat} onChange={set('pat')} required aria-invalid={authFailed || undefined} aria-describedby={`pat-hint${authFailed ? ' signin-error' : ''}`} />
+                    </Field>
+                    {!runtimeConfig.relayUrl && (
+                      <Field id="relayUrl" label="Relay URL" hint="The VCRM Sync relay's address, from your administrator.">
+                        <input id="relayUrl" type="url" inputMode="url" placeholder="https://vcrm-relay.your-company.com" value={form.relayUrl} onChange={set('relayUrl')} required aria-describedby="relayUrl-hint" />
+                      </Field>
+                    )}
+                    {remembers && (
+                      <div className="signin-remember">
+                        <label htmlFor="remember"><input id="remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} aria-describedby="remember-help" />Remember me on this browser</label>
+                        <span className="signin-hint" id="remember-help">{remember ? 'Stays signed in for 30 days, encrypted, until you sign out. Turn off on a shared computer.' : 'Signed in for this tab only: closing it signs you out.'}</span>
+                      </div>
+                    )}
+                    <div className="signin-actions">
+                      <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined}>
+                        {connecting ? <Spinner /> : <Icon name="arrow_right" />}{busy ? 'Connecting…' : 'Connect'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form className="signin-form" onSubmit={open} noValidate>
+                    <ProjectPicker projects={found.projects} value={project} onChange={setProject} />
+                    <div className="signin-actions">
+                      <button type="submit" className="btn primary" disabled={!project}>Open project</button>
+                      <button type="button" className="btn" onClick={() => { setFound(null); setProject(null); }}>Use another URL or token</button>
+                    </div>
+                  </form>
                 )}
-                {remembers && (
-                  <Box>
-                    <FormControlLabel control={<Checkbox id="remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />} label="Remember me on this browser" />
-                    <Typography variant="body2" color="text.secondary" id="remember-help" sx={{ mt: -0.5, ml: 4 }}>
-                      {remember ? 'Stays signed in for 30 days, encrypted, until you sign out. Turn off on a shared computer.' : 'Signed in for this tab only: closing it signs you out.'}
-                    </Typography>
-                  </Box>
-                )}
-                <Box>
-                  <Button type="submit" variant="contained" disabled={!ready || busy} startIcon={connecting ? <CircularProgress size={14} color="inherit" aria-hidden="true" /> : undefined}>
-                    {busy ? 'Connecting…' : 'Connect'}
-                  </Button>
-                </Box>
-              </Stack>
-            ) : (
-              <Stack component="form" spacing={2} onSubmit={open} noValidate>
-                <Autocomplete
-                  id="project"
-                  options={found.projects}
-                  value={project}
-                  onChange={(_, v) => setProject(v)}
-                  getOptionLabel={(p) => p.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  autoHighlight
-                  disablePortal
-                  slotProps={{ popper: { placement: 'bottom-start', modifiers: [{ name: 'flip', enabled: false }] } }}
-                  renderInput={(params) => <TextField {...params} label="Project" placeholder={`Type to filter ${found.projects.length} ${found.projects.length === 1 ? 'project' : 'projects'}`} autoFocus required InputLabelProps={{ ...params.InputLabelProps, shrink: true }} />}
-                />
-                <Stack direction="row" spacing={1}>
-                  <Button type="submit" variant="contained" disabled={!project}>
-                    Open project
-                  </Button>
-                  <Button type="button" onClick={() => { setFound(null); setProject(null); }}>
-                    Use another URL or token
-                  </Button>
-                </Stack>
-              </Stack>
-            )}
-            </FxSwap>
-          </Stack>
-        </CardContent>
-      </Card>
-      </FxRise>
-      {/* The build in use (G-046), as the workspace footer shows it. */}
-      <Typography component="footer" aria-label="Version" variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2 }}>
-        {appInfoLine(APP_INFO)}
-      </Typography>
-    </Box>
+              </FxSwap>
+            </section>
+          </FxRise>
+        </main>
+      </div>
+      {/* The build in use (G-046), as on every page. */}
+      <AppFooter />
+    </div>
+  );
+}
+
+/** A labelled field with its hint under it, read with the field (aria-describedby on the input). */
+function Field({ id, label, hint, children }: { id: string; label: string; hint: string; children: React.ReactNode }) {
+  return (
+    <div className="signin-field">
+      <label htmlFor={id}>{label}</label>
+      {children}
+      <span className="signin-hint" id={`${id}-hint`}>{hint}</span>
+    </div>
+  );
+}
+
+/** The project, typed to filter the ones the token can see (as the saved-query picker works). */
+function ProjectPicker({ projects, value, onChange }: { projects: ProjectRef[]; value: ProjectRef | null; onChange: (p: ProjectRef | null) => void }) {
+  const [text, setText] = useState(value?.name ?? '');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const shown = projects.filter((p) => p.name.toLowerCase().includes(text.trim().toLowerCase()) || (value && text === value.name));
+  const pick = (p: ProjectRef) => { onChange(p); setText(p.name); setOpen(false); };
+  return (
+    <div className="signin-field qp">
+      <label htmlFor="project">Project</label>
+      <div className="qp-box">
+        <input
+          id="project" type="text" role="combobox" aria-expanded={open} aria-controls="project-list" aria-autocomplete="list" autoComplete="off" autoFocus required
+          aria-activedescendant={open && shown[active] ? `project-opt-${active}` : undefined}
+          placeholder={`Type to filter ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}`}
+          value={text}
+          onChange={(e) => { setText(e.target.value); onChange(null); setOpen(true); setActive(0); }}
+          onClick={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); setActive((a) => Math.max(0, Math.min(shown.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1)))); }
+            else if (e.key === 'Enter' && open && shown[active]) { e.preventDefault(); pick(shown[active]); }
+            else if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
+          }}
+        />
+        <button type="button" className="qp-toggle" tabIndex={-1} aria-label={open ? 'Hide the projects' : 'Show the projects'} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen((o) => !o)}><Icon name="chevron_down" size={16} /></button>
+        {open && (
+          <ul className="qp-list" role="listbox" id="project-list" aria-label="Projects">
+            {shown.map((p, i) => (
+              <li key={p.id} id={`project-opt-${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : undefined} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => pick(p)}>
+                <span className="qp-name">{p.name}</span>
+              </li>
+            ))}
+            {!shown.length && <li className="qp-note" role="option" aria-disabled="true" aria-selected="false">No project matches.</li>}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

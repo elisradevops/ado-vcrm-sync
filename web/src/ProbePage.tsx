@@ -4,6 +4,9 @@
 // component state and are never stored or included in the report.
 import { useState, type ReactNode } from 'react';
 import {
+  CssBaseline,
+  ThemeProvider,
+  createTheme,
   Alert,
   Box,
   Button,
@@ -57,6 +60,18 @@ interface ProbePageProps {
   initialRelayUrl: string;
   connectedAs?: string;
   onSignOut?: () => void;
+}
+
+// The probe page is the only MUI screen: its theme and baseline load with it, never with the workspace or sign-in.
+const probeTheme = createTheme({ palette: { primary: { main: '#1B458F' }, secondary: { main: '#FDE134', contrastText: '#1c2024' } }, typography: { fontSize: 13 } });
+
+export default function ProbePageThemed(props: ProbePageProps) {
+  return (
+    <ThemeProvider theme={probeTheme}>
+      <CssBaseline />
+      <ProbePage {...props} />
+    </ThemeProvider>
+  );
 }
 
 export function ProbePage({ host, ado, initialRelayUrl, connectedAs, onSignOut }: ProbePageProps) {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyMapping, compareRun, headersOf, readWorkbook, suggestHeaderRow, suggestIdColumn, suggestPairs, type TfsItem } from '@vcrm-sync/shared';
-import { applyFilter, buildFieldSpecs, countDictChanges, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
+import { applyFilter, buildFieldSpecs, countDictChanges, dictUnsaved, finalizeDictionary, rebaseDraft, valueUsage, fieldsToAddToQuery, textToHtml, updateWrites, writeProblem, STRING_FIELD_MAX, isStalePair, columnsNotCompared, countBy, fieldFilterOptions, TITLE_FIELD, notComparedNote, revisionText, toView, valuesNeedingPairs, type ColumnInfo } from './model';
 
 const fx = (p: string) => readFileSync(fileURLToPath(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const ado = JSON.parse(fx('ado/falcon.json').toString());
@@ -266,5 +266,23 @@ describe('isStalePair (DEC-098)', () => {
   it('no pair, or no known list, is never stale', () => {
     expect(isStalePair(undefined, list)).toBe(false);
     expect(isStalePair('Anything', [])).toBe(false);
+  });
+});
+
+describe('unsaved dictionary changes (VCRM-E03)', () => {
+  const saved = { 'Custom.TestPhase': { QT: 'Qualification' } };
+  const session = { 'Custom.TestPhase': { QT: 'Acceptance' } };
+  const draft = (d: typeof saved) => ({ draft: d, removed: {} });
+  it('normally: measured against the session, so an applied edit is not "unsaved"', () => {
+    expect(dictUnsaved(session, saved, false, draft(session))).toEqual({ changes: 0, failed: false });
+  });
+  it('after a failed save: measured against the project, so the edit stays unsaved, also when reopened', () => {
+    expect(dictUnsaved(session, saved, true, draft(session))).toEqual({ changes: 1, failed: true });
+  });
+  it('after a failed save, editing back to the saved pairs leaves nothing unsaved', () => {
+    expect(dictUnsaved(session, saved, true, draft(saved))).toEqual({ changes: 0, failed: false });
+  });
+  it('with the store off (nothing saved here) the session is the reference', () => {
+    expect(dictUnsaved(session, null, true, draft(session))).toEqual({ changes: 0, failed: false });
   });
 });

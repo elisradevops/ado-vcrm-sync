@@ -35,7 +35,29 @@ describe('retrieveQuery', () => {
     const ado = fakeAdo([definition, flat([1, 2, 3, 4, 5]), batchOf((id) => id !== 4)]);
     const seen: [number, number][] = [];
     await retrieveQuery({ ado, queryRef: 'q', batchSize: 2, onProgress: (read, total) => seen.push([read, total]) });
-    expect(seen).toEqual([[0, 5], [2, 5], [4, 5], [5, 5]]);
+    // Batches run a few at a time, so they may finish out of order: the count only grows, once per batch, to the total.
+    expect(seen[0]).toEqual([0, 5]);
+    expect(seen.at(-1)).toEqual([5, 5]);
+    expect(seen).toHaveLength(4);
+    expect(seen.every(([n, t], i) => t === 5 && (i === 0 || n > seen[i - 1][0]))).toBe(true);
+  });
+
+  it('reads batches a few at a time and keeps the query\'s order (performance review #3)', async () => {
+    let inFlightNow = 0;
+    let most = 0;
+    const ids = Array.from({ length: 20 }, (_, i) => i + 1);
+    const slowBatch: [RegExp, (b: unknown) => Promise<unknown>] = [/^POST _apis\/wit\/workitemsbatch/, async (b) => {
+      inFlightNow++;
+      most = Math.max(most, inFlightNow);
+      const asked = (b as { ids: number[] }).ids;
+      await new Promise((r) => setTimeout(r, asked[0] % 3 === 0 ? 1 : 15)); // some batches finish early
+      inFlightNow--;
+      return { value: asked.map((id) => record(id)) };
+    }];
+    const r = await retrieveQuery({ ado: fakeAdo([definition, flat(ids), slowBatch as never]), queryRef: 'q', batchSize: 2 });
+    expect(r.items.map((i) => i.id)).toEqual(ids);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
   });
 
   it('asks for System.Id, the query columns and the extra fields, once each', async () => {

@@ -58,7 +58,19 @@ export function explainQueryError(err: unknown): string {
   return `Azure DevOps could not read the query. Try again; if it keeps failing, give your administrator this code: ${code}`;
 }
 
-export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (read: number, total: number) => void): Promise<QueryData> {
+/** A few example values per column, plus the first holding ";": all `resolveFieldDomain` reads, without a copy of every value (performance review #11). */
+export function columnSample(values: string[]): string[] {
+  const out = values.slice(0, 3);
+  const multi = values.find((v) => v.includes(';'));
+  if (multi !== undefined && !out.includes(multi)) out.push(multi);
+  return out;
+}
+
+/**
+ * Reads the query. With `previous` (reading again after an update or a retry), the field metadata already read is kept
+ * when the query still has the same columns: only the query and its items are read (performance review #4).
+ */
+export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (read: number, total: number) => void, previous?: QueryData): Promise<QueryData> {
   let retrieval: QueryRetrieval;
   try {
     retrieval = await retrieveQuery({ ado, queryRef, extraFields: ['System.WorkItemType', 'System.Rev', 'System.ChangedDate'], onProgress });
@@ -67,6 +79,15 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
   }
   const idFields = customerIdCandidates(retrieval.columns);
   if (!idFields.length) throw new Error('The query has no Customer ID column. Add the field that holds the Customer ID to the query\'s columns, then read it again.');
+  const sameColumns = !!previous && previous.columns.length === retrieval.columns.length && previous.columns.every((c, n) => c.referenceName === retrieval.columns[n].referenceName);
+  if (previous && sameColumns) {
+    return {
+      retrieval,
+      idFields,
+      manifest: previous.manifest,
+      columns: previous.columns.map((c) => ({ ...c, sample: columnSample(retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean)) })),
+    };
+  }
 
   const defs = await Promise.all(
     retrieval.columns.map((c) => ado.get<AdoFieldDefinition>(`_apis/wit/fields/${encodeURIComponent(c.referenceName)}?api-version=${API}`).catch(() => null)),
@@ -112,7 +133,7 @@ export async function loadQuery(ado: AdoRest, queryRef: string, onProgress?: (re
     allowed: allowed.get(c.referenceName),
     // Read but not on the form: an ordinary control. Not readable: null, so the data decides (DEC-098).
     control: controls ? controls.get(c.referenceName) ?? { multiValueControl: false } : null,
-    sample: retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean),
+    sample: columnSample(retrieval.items.map((i) => fieldText(i.fields[c.referenceName])).filter(Boolean)),
     required: required.has(c.referenceName) || undefined,
   }));
   return { retrieval, columns, idFields, manifest };

@@ -207,7 +207,10 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
   const rowList = (rows: Set<number>) => { const list = [...rows].sort((a, b) => a - b); return `${list.length}: ${list.join(', ')}`; };
   const toFix: Cell[][] = [['Field', 'Customer value', 'Rows', 'Reason', 'Action']];
   for (const f of fixes) toFix.push([f.field, f.alm ? almCell(f.value) : f.value, rowList(f.rows), f.alm ? almCell(f.reason) : f.reason, f.action]);
-  if (!fixes.length) toFix.push(['', 'Nothing to fix: every customer value pairs with a value TFS accepts.']);
+  // A filtered export says so on this sheet too, so "nothing here" is never read as "nothing to fix" (UX review VCRM-02).
+  const whole = `The full comparison has ${allFixes.length} value${allFixes.length === 1 ? '' : 's'} to fix (ALM: ${almCount}). Export without a filter to list them all.`;
+  if (!fixes.length) toFix.push(['', scope && allFixes.length ? `No values to fix in the exported rows. ${whole}` : 'Nothing to fix: every customer value pairs with a value TFS accepts.']);
+  else if (scope && shown.length !== view.rows.length) toFix.push([], [{ text: 'Filtered', style: 'label' }, `This sheet lists the rows exported (${scope.filter}). ${whole}`]);
   if (refusals.length) {
     toFix.push([], [{ text: "Refused by TFS's rules", style: 'label' }], [{ text: 'Customer ID', style: 'label' }, { text: 'Work item', style: 'label' }, '', { text: 'Reason', style: 'label' }, { text: 'Action', style: 'label' }]);
     for (const r of refusals) toFix.push([r.customerId, num(r.workItem), '', almCell(r.reason), 'ALM: review the rule, or the value it refuses']);

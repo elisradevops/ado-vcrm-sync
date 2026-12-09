@@ -1011,7 +1011,7 @@ let openBrowser = null;
     await dr.getByRole('button', { name: 'Update 3 work items', exact: true }).waitFor();
     const failList = await dr.locator('#check-fail').innerText();
     ok('The dry run finds the rule refusal before anything is sent: "Would fail" names it, with the ALM chip', failList.includes('51015') && failList.includes("TFS's rules refuse the value of State.") && (await dr.locator('#check-fail .alm-chip').count()) === 1, failList.replace(/\s+/g, ' ').slice(0, 200));
-    ok('When the check ends, the focus is on Update', (await dr.evaluate(() => document.activeElement?.textContent ?? '')).includes('Update 3 work items'));
+    ok('When the check ends, the focus is on its summary, so the lists are read before Update (owner, 2026-12-09)', await dr.evaluate(() => document.activeElement?.id === 'confirm-title' && document.activeElement.textContent === 'Update 3 work items in TFS?'));
     await axe(dr, 'confirmation after the dry run');
     await dr.locator('dialog[open]').screenshot({ path: `${OUT}/dry-run-confirm.png` });
     const dry = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
@@ -1034,6 +1034,658 @@ let openBrowser = null;
     ok('No console or page errors (dry run)', dr.errors.length === 0, dr.errors.slice(0, 3).join(' | '));
     await dr.context().close();
     await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // The UX review (Codex, 2026-12-09, G-049): its findings VCRM-01 to VCRM-08, fixed.
+  {
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+    const ux = await setUp(browser, { width: 1024, height: 768 });
+    await fillSetup(ux);
+    await compare(ux);
+    // VCRM-05: the Customer ID stays in view when the ledger scrolls sideways (DEC-034).
+    await ux.fill('#q', 'FAL-2.1');
+    await ux.locator('[data-key="FAL-2.1"]').click();
+    await ux.locator('.scroller').evaluate((s) => { s.scrollLeft = s.scrollWidth; });
+    await ux.waitForTimeout(100);
+    const pin = await ux.evaluate(() => { const sc = document.querySelector('.scroller'); const s = sc.getBoundingClientRect(); const c = document.querySelector('[data-key="FAL-2.1"] .c.id').getBoundingClientRect(); return { scrolled: sc.scrollLeft > 0, visible: c.left >= s.left - 1 && c.right <= s.right + 1 }; });
+    ok('VCRM-05 The Customer ID stays in view when the ledger is scrolled to its right edge (1,024 px, details open)', pin.scrolled && pin.visible, JSON.stringify(pin));
+    await ux.screenshot({ path: `${OUT}/ux-pinned-id.png` });
+    await ux.locator('.scroller').evaluate((s) => { s.scrollLeft = 0; });
+    await ux.fill('#q', '');
+
+    // VCRM-01: ADO unreachable during the check is "not checked", with Check again; nothing is sent.
+    await fetch('http://localhost:8090/_stub/patches', { method: 'DELETE', headers: STUB_AUTH });
+    await fetch('http://localhost:8090/_stub/outage', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ on: true }) });
+    await ux.getByRole('button', { name: /^Update (all )?5 (Differs )?in TFS/ }).click(); // the short label at 1,024 px
+    await ux.waitForSelector('#check-unreached');
+    const down = await ux.locator('dialog[open]').innerText();
+    ok('VCRM-01 TFS unreachable: the dialog says it could not be reached and nothing was written, not "would refuse"', down.includes('TFS could not be reached') && down.includes('Nothing was written to TFS.') && down.includes('so the 5 work items could not be checked') && !down.includes('would refuse') && !down.includes('Would fail'), down.replace(/\s+/g, ' ').slice(0, 220));
+    const dlg = ux.locator('dialog[open]');
+    ok('VCRM-01 It offers Check again, not Update', (await dlg.getByRole('button', { name: 'Check again' }).count()) === 1 && (await dlg.getByRole('button', { name: /^Update/ }).count()) === 0);
+    ok('VCRM-01 The focus is on its summary', await ux.evaluate(() => document.activeElement?.id === 'confirm-title'), await ux.evaluate(() => `${document.activeElement?.tagName}#${document.activeElement?.id}`));
+    await axe(ux, 'confirmation with TFS unreachable');
+    await ux.locator('dialog[open]').screenshot({ path: `${OUT}/ux-tfs-unreachable.png` });
+    await fetch('http://localhost:8090/_stub/outage', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ on: false }) });
+    await ux.getByRole('button', { name: 'Check again' }).click();
+    await ux.getByRole('button', { name: 'Update 5 work items', exact: true }).waitFor();
+    ok('VCRM-01 Once TFS answers, Check again checks them and offers the update', (await ux.locator('dialog[open]').innerText()).includes('Will be updated (5)'));
+    await ux.keyboard.press('Escape');
+    const sentDown = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
+    ok('VCRM-01 Nothing was written: only dry runs reached TFS', sentDown.length > 0 && sentDown.every((x) => x.validateOnly), JSON.stringify(sentDown));
+    ux.errors = ux.errors.filter((e) => !e.includes('status of 502'));
+
+    // VCRM-04: at 200% zoom (1,024 px is 512 CSS px) every summary action stays on screen, each label on one line.
+    await ux.setViewportSize({ width: 512, height: 384 });
+    await ux.waitForTimeout(300);
+    const zoom = await ux.evaluate(() => {
+      const off = [...document.querySelectorAll('.vcrm *')].filter((el) => !el.closest('.scroller') && getComputedStyle(el).visibility !== 'hidden').filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((el) => el.className);
+      const wrapped = [...document.querySelectorAll('.sum-actions .btn')].filter((b) => b.getBoundingClientRect().height > 44).length;
+      return { overflow: document.documentElement.scrollWidth - innerWidth, off: off.slice(0, 5), wrapped };
+    });
+    ok('VCRM-04 At 200% zoom no element crosses the window, and no action label wraps inside its button', zoom.overflow <= 0 && zoom.off.length === 0 && zoom.wrapped === 0, JSON.stringify(zoom));
+    await ux.screenshot({ path: `${OUT}/ux-zoom-200.png` });
+    await ux.setViewportSize({ width: 1024, height: 768 });
+
+    // VCRM-08: the duplicate ID's details name every row and the fix.
+    await ux.locator('[data-filter="exception"]').click();
+    await ux.locator('[data-key="FAL-4.3"]').click();
+    const dup = await ux.locator('#insp').innerText();
+    ok('VCRM-08 Duplicate ID details name every row and what to do', dup.includes('in rows 29 and 30 of the customer file') && dup.includes('then compare again'), dup.replace(/\s+/g, ' ').slice(0, 220));
+    await ux.locator('[data-filter="all"]').click();
+
+    // VCRM-07: Escape closes Help when the focus is outside it, and gives the focus back to Help.
+    await ux.locator('#help-button').click();
+    await ux.waitForSelector('#guide');
+    await ux.locator('#q').focus();
+    await ux.keyboard.press('Escape');
+    await ux.waitForTimeout(150);
+    ok('VCRM-07 Escape closes Help with the focus outside it, and the focus returns to Help', (await ux.locator('#guide').count()) === 0 && await ux.evaluate(() => document.activeElement?.id === 'help-button'));
+
+    // VCRM-06: "Take the tour again" from the results opens the setup and starts at the first step.
+    await ux.locator('#help-button').click();
+    await ux.waitForSelector('#guide');
+    await ux.locator('#tour-again').click();
+    await ux.waitForSelector('.tour-card');
+    const tourTitle = await ux.locator('#tour-title').innerText();
+    ok('VCRM-06 The tour from the results opens the setup and starts at step 1, the query', (await ux.locator('main.steps').count()) === 1 && /^1 of \d · The TFS query$/.test(tourTitle), tourTitle);
+    await ux.keyboard.press('Escape');
+
+    // VCRM-03: a text file named .xlsx is refused, and the current results stay.
+    await ux.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'Results' }).click();
+    await ux.waitForSelector('[data-key]');
+    await ux.locator('#new-comparison').click();
+    await ux.setInputFiles('#vcrm-file', { name: 'broken.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('This is not a spreadsheet') });
+    const err = ux.locator('.error[role="alert"]', { hasText: 'broken.xlsx' });
+    await err.waitFor();
+    ok('VCRM-03 A text file named .xlsx is refused with the cause', (await err.innerText()).includes('broken.xlsx is not an Excel workbook'));
+    ok('VCRM-03 The current results stay: the trail still offers them', (await ux.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'Results' }).count()) === 1);
+    await ux.getByRole('button', { name: 'Keep the current results' }).click();
+    await ux.waitForSelector('[data-key]');
+    ok('VCRM-03 Keep the current results brings back the same comparison', (await ux.locator('[data-filter="all"] .cnt').innerText()).trim() === '31');
+    ok('No console or page errors (UX review fixes)', ux.errors.length === 0, ux.errors.slice(0, 3).join(' | '));
+    await ux.context().close();
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // The error review (2026-12-09): VCRM-E01 to VCRM-E04. Each case checks the screen, the browser's response, what the
+  // stub stored and the work item PATCHes separately. The stub's faults (POST /_stub/faults) play the failures.
+  {
+    const STUB = 'http://localhost:8090';
+    const fault = (f) => fetch(`${STUB}/_stub/faults`, { method: 'POST', headers: STUB_AUTH, body: JSON.stringify(f) });
+    const realPatches = async (id) => (await (await fetch(`${STUB}/_stub/patches`, { headers: STUB_AUTH })).json()).filter((x) => x.id === id && !x.validateOnly).length;
+    const item = async (id) => (await fetch(`${STUB}/DefaultCollection/_apis/wit/workitems/${id}`, { headers: STUB_AUTH })).json();
+    const historyOf = async (id) => (await fetch(`${STUB}/_stub/history/${id}`, { headers: STUB_AUTH })).json();
+    const flat = (s) => s.replace(/\s+/g, ' ').trim();
+    // A fresh page on the pristine fixture, compared, with the ADO answers the browser saw.
+    const fresh = async (f = null) => {
+      await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+      if (f) await fault(f);
+      const pg = await setUp(browser, { width: 1440, height: 900 });
+      pg.seen = [];
+      pg.on('response', (r) => { const u = r.url(); if (/_apis\/(wit|ExtensionManagement)/.test(u)) pg.seen.push({ method: r.request().method(), url: u.replace(/^.*?\/_apis\//, ''), status: r.status() }); });
+      await fillSetup(pg);
+      await compare(pg);
+      await fetch(`${STUB}/_stub/patches`, { method: 'DELETE', headers: STUB_AUTH });
+      return pg;
+    };
+    const updateOne = async (pg, key) => {
+      await pg.fill('#q', key);
+      await pg.locator(`[data-key="${key}"]`).click();
+      await pg.getByRole('button', { name: /^Update 1 field in TFS/ }).click();
+      await pg.locator('dialog[open]').getByRole('button', { name: 'Update 1 work item', exact: true }).click();
+      await pg.waitForSelector('#update-results', { timeout: 15000 });
+    };
+
+    // VCRM-E01: TFS saves the write, then the answer is lost (504). The outcome is "Unconfirmed", never "Not updated".
+    {
+      const pg = await fresh();
+      const rev0 = (await item(51014)).rev;
+      await fault({ ackLost: [51014] });
+      await updateOne(pg, 'FAL-2.1');
+      const banner = flat(await pg.locator('#update-results').innerText());
+      const seam = flat(await pg.locator('[data-key="FAL-2.1"] .c.seam').innerText());
+      const insp = flat(await pg.locator('#insp').innerText());
+      const resp = pg.seen.filter((r) => r.method === 'PATCH' && r.url.startsWith('wit/workitems/51014') && !r.url.includes('validateOnly'));
+      const now = await item(51014);
+      const hist = await historyOf(51014);
+      ok('VCRM-E01 Screen: the summary counts it as unconfirmed, not as not updated', /0 work items updated/.test(banner) && /1 unconfirmed/.test(banner) && !/not updated/i.test(banner), banner.slice(0, 300));
+      ok('VCRM-E01 Screen: the row badge says Unconfirmed', /Unconfirmed/.test(seam) && !/Not updated/.test(seam), seam);
+      ok('VCRM-E01 Screen: the inspector says Unconfirmed and shows what TFS has now, separately', /Unconfirmed/.test(insp) && !/Not updated/.test(insp) && insp.includes(`revision ${rev0 + 1}`), insp.slice(0, 400));
+      ok('VCRM-E01 Browser: the real write was answered 504', resp.length === 1 && resp[0].status === 504, JSON.stringify(resp));
+      ok('VCRM-E01 Stub: TFS saved it once (new revision, one history note)', now.rev === rev0 + 1 && hist.length === 1, `rev ${rev0} → ${now.rev}, history ${hist.length}`);
+      await pg.waitForTimeout(1000);
+      const n = await realPatches(51014);
+      ok('VCRM-E01 PATCHes: one real write, not repeated', n === 1, String(n));
+      ok('VCRM-E01 The row offers no update until the next comparison', (await pg.getByRole('button', { name: /^Update 1 field in TFS/ }).count()) === 0);
+      await pg.screenshot({ path: `${OUT}/err-e01-unconfirmed.png` });
+      await axe(pg, 'update unconfirmed');
+      pg.errors = pg.errors.filter((e) => !e.includes('status of 504') && !e.includes('status of 404'));
+      ok('No console or page errors (VCRM-E01)', pg.errors.length === 0, pg.errors.slice(0, 3).join(' | '));
+      await pg.context().close();
+    }
+
+    // VCRM-E02: the write is confirmed, then reading the query again fails (502). The results say they are from before
+    // the update; Read TFS again only reads; nothing can be updated from the old results until it succeeds.
+    {
+      const pg = await fresh();
+      const rev0 = (await item(51014)).rev;
+      await fault({ queryFail: 1 });
+      await updateOne(pg, 'FAL-2.1');
+      const banner = flat(await pg.locator('#update-results').innerText());
+      const page = flat(await pg.locator('main.results').innerText());
+      const wiql = pg.seen.filter((r) => r.url.startsWith('wit/wiql'));
+      ok('VCRM-E02 Screen: the update is confirmed and the results say they could not be refreshed', /1 work item updated/.test(banner) && /could not be read again, so the results show it from before the update/.test(banner) && !/TFS was read again/.test(page), banner.slice(0, 300));
+      ok('VCRM-E02 Screen: no second message contradicts it', !/The query could not be read again/.test(page), page.slice(0, 200));
+      ok('VCRM-E02 Browser: the reread was answered 502', wiql.at(-1)?.status === 502, JSON.stringify(wiql.slice(-2)));
+      await pg.fill('#q', '');
+      const bulk = pg.getByRole('button', { name: /^Update (all )?\d+ (Differs )?in TFS|^Read TFS again to update/ }).first();
+      ok('VCRM-E02 Updating from the old results is turned off', await bulk.isDisabled(), await bulk.innerText());
+      const now = await item(51014);
+      ok('VCRM-E02 Stub: the write was saved once', now.rev === rev0 + 1 && (await historyOf(51014)).length === 1 && (await realPatches(51014)) === 1, `rev ${now.rev}, real PATCHes ${await realPatches(51014)}`);
+      await pg.screenshot({ path: `${OUT}/err-e02-refresh-failed.png` });
+      await axe(pg, 'update confirmed, refresh failed');
+      const reads = pg.seen.filter((r) => r.url.startsWith('wit/wiql')).length;
+      await pg.locator('#update-results').getByRole('button', { name: 'Read TFS again' }).click();
+      await pg.waitForFunction(() => /TFS was read again/.test(document.querySelector('#update-results')?.textContent ?? ''), null, { timeout: 15000 });
+      ok('VCRM-E02 After the read the banner says TFS was read again, and the focus is on the results heading', await pg.evaluate(() => document.activeElement?.id === 'results-title'), await pg.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
+      await pg.fill('#q', 'FAL-2.1');
+      const pill = await pg.locator('[data-key="FAL-2.1"] .pill').innerText();
+      ok('VCRM-E02 Read TFS again reads (one new query read) and shows TFS as it is now', pg.seen.filter((r) => r.url.startsWith('wit/wiql')).length === reads + 1 && pill === 'Matches', `${pill}`);
+      ok('VCRM-E02 PATCHes: still one real write after the read', (await realPatches(51014)) === 1);
+      await pg.fill('#q', '');
+      ok('VCRM-E02 After a fresh read the other Differs can be updated again', await pg.getByRole('button', { name: /^Update (all )?\d+ (Differs )?in TFS/ }).first().isEnabled());
+      pg.errors = pg.errors.filter((e) => !e.includes('status of 502') && !e.includes('status of 404'));
+      ok('No console or page errors (VCRM-E02)', pg.errors.length === 0, pg.errors.slice(0, 3).join(' | '));
+      await pg.context().close();
+    }
+
+    // VCRM-E03: a dictionary save that fails (502) stays unsaved, also after closing and reopening; then it is saved.
+    {
+      const pg = await fresh();
+      await pg.getByRole('button', { name: 'Change setup' }).click();
+      await pg.locator('#open-dictionary').click();
+      await pg.waitForSelector('dialog.dict-drawer[open]');
+      const qt = '[aria-label="TFS value for QT in Test Phase"]';
+      await pg.selectOption(qt, 'Acceptance');
+      await fault({ docSaveFail: 1 });
+      await pg.getByRole('button', { name: 'Save the dictionary' }).click();
+      await pg.locator('.dict-save').filter({ hasText: /not saved/i }).waitFor({ timeout: 10000 }).catch(() => undefined);
+      const failed = flat(await pg.locator('.dict-save').innerText());
+      const doc = async () => (await (await fetch(SETUP_DOC, { headers: STUB_AUTH })).json()).valuePairs?.['Custom.TestPhase']?.QT;
+      ok('VCRM-E03 Screen: the failed save says not saved, with no address in the message', /not saved/i.test(failed) && !/https?:/.test(failed.replace(/Details.*$/, '')), failed.slice(0, 240));
+      ok('VCRM-E03 Screen: Save (to retry) and Discard stay available', await pg.getByRole('button', { name: 'Save the dictionary' }).isEnabled() && await pg.locator('.dict-save').getByRole('button', { name: 'Discard' }).isEnabled());
+      ok('VCRM-E03 Browser: the save was answered 502', pg.seen.filter((r) => r.url.includes('Documents') && r.method !== 'GET').at(-1)?.status === 502);
+      ok('VCRM-E03 Stub: the project still has QT → Qualification', (await doc()) === 'Qualification', String(await doc()));
+      await pg.getByRole('button', { name: 'Close (changes kept)' }).click();
+      await pg.waitForTimeout(150);
+      await pg.locator('#open-dictionary').click();
+      await pg.waitForSelector('dialog.dict-drawer[open]');
+      const reopened = flat(await pg.locator('.dict-save').innerText());
+      ok('VCRM-E03 Reopened, it still says not saved, never "All changes saved"', /not saved/i.test(reopened) && !/All changes saved/.test(reopened) && (await pg.inputValue(qt)) === 'Acceptance', reopened.slice(0, 200));
+      await pg.locator('dialog.dict-drawer[open]').screenshot({ path: `${OUT}/err-e03-reopened.png` });
+      await axe(pg, 'dictionary, save failed');
+      await pg.getByRole('button', { name: 'Save the dictionary' }).click();
+      await pg.locator('.dict-save').filter({ hasText: 'Dictionary saved for Falcon.' }).waitFor({ timeout: 10000 }).catch(() => undefined);
+      ok('VCRM-E03 Retried, it is saved: the project now has QT → Acceptance', (await doc()) === 'Acceptance' && /Dictionary saved for Falcon/.test(await pg.locator('.dict-save').innerText()), String(await doc()));
+      ok('VCRM-E03 PATCHes: no work item was written', (await (await fetch(`${STUB}/_stub/patches`, { headers: STUB_AUTH })).json()).length === 0);
+      pg.errors = pg.errors.filter((e) => !e.includes('status of 502') && !e.includes('status of 404'));
+      ok('No console or page errors (VCRM-E03)', pg.errors.length === 0, pg.errors.slice(0, 3).join(' | '));
+      await pg.context().close();
+    }
+
+    // VCRM-E04: work item 51014 can't be read. Its row says its presence in TFS is unverified; Retry TFS read reads the
+    // query again and compares with the same file and setup; provisional rows can't be updated.
+    {
+      const pg = await fresh({ unread: [51014] });
+      await pg.fill('#q', 'FAL-2.1');
+      const tfsCell = flat(await pg.locator('[data-key="FAL-2.1"] .c.tfs').innerText());
+      ok('VCRM-E04 Screen: the provisional row says its presence in TFS is unverified, not "Not in TFS"', /Not verified in TFS/.test(tfsCell) && !/^Not in TFS$/.test(tfsCell), tfsCell);
+      await pg.locator('[data-key="FAL-2.1"]').click();
+      ok('VCRM-E04 The provisional row offers no update', (await pg.getByRole('button', { name: /^Update 1 field in TFS/ }).count()) === 0);
+      await pg.fill('#q', '');
+      const dl = pg.waitForEvent('download');
+      await pg.getByRole('button', { name: /^Export/ }).first().click();
+      const wb = XLSX.readFile(await (await dl).path());
+      const sum = JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets.Summary, { header: 1 }));
+      ok('VCRM-E04 The Excel report still says the run is incomplete', sum.includes('Incomplete: 1 work item could not be read'), sum.slice(0, 160));
+      const warn = pg.locator('.callout', { hasText: 'could not be read' }).first();
+      ok('VCRM-E04 The incomplete-run warning offers Retry TFS read', (await warn.getByRole('button', { name: 'Retry TFS read' }).count()) === 1);
+      await pg.screenshot({ path: `${OUT}/err-e04-partial.png` });
+      await axe(pg, 'incomplete run');
+      const customerTotal = (await pg.locator('.summary .src .v').first().innerText()).trim();
+      const batches = pg.seen.filter((r) => r.url.startsWith('wit/workitemsbatch')).length;
+      await fault({});
+      await warn.getByRole('button', { name: 'Retry TFS read' }).click();
+      await pg.waitForFunction(() => ![...document.querySelectorAll('.callout')].some((c) => /could not be read/.test(c.textContent)), null, { timeout: 15000 });
+      await pg.waitForTimeout(100);
+      const focusAfter = await pg.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+      await pg.fill('#q', 'FAL-2.1');
+      const after = flat(await pg.locator('[data-key="FAL-2.1"] .c.tfs').innerText());
+      ok('VCRM-E04 Retry reads TFS again (a new batch read) and the comparison is complete', pg.seen.filter((r) => r.url.startsWith('wit/workitemsbatch')).length > batches && after.includes('51014'), after);
+      ok('VCRM-E04 Retry keeps the file: the customer total is unchanged', (await pg.locator('.summary .src .v').first().innerText()).trim() === customerTotal, customerTotal);
+      ok('VCRM-E04 The focus goes to the results heading after the retry', focusAfter === 'results-title', focusAfter);
+      ok('VCRM-E04 PATCHes: none', (await (await fetch(`${STUB}/_stub/patches`, { headers: STUB_AUTH })).json()).length === 0);
+      pg.errors = pg.errors.filter((e) => !e.includes('status of 404'));
+      ok('No console or page errors (VCRM-E04)', pg.errors.length === 0, pg.errors.slice(0, 3).join(' | '));
+      await pg.context().close();
+    }
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // The component review (2026-12-09): VCD-01 to VCD-06 and VCD-08, and the ledger's selected row at the far right.
+  // 200% zoom is a window of half the size (1,024 px is 512 CSS px), as in the UX review checks above.
+  {
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+    for (const scheme of ['light', 'dark']) {
+      const cp = await setUp(browser, { width: 1024, height: 768, scheme });
+      await fillSetup(cp);
+      await compare(cp);
+      const at = `1,024 px, ${scheme}`;
+
+      // VCD-04: a filtered comparison keeps its scope in the compact labels, shown and named.
+      await cp.selectOption('#field-filter', 'Custom.TestPhase');
+      const acts = await cp.evaluate(() => [...document.querySelectorAll('.sum-actions .btn')].slice(0, 2).map((b) => b.innerText.trim()));
+      const exportName = await cp.getByRole('button', { name: /^Export 1 shown$/ }).count();
+      ok(`VCD-04 Filtered, the compact labels keep the scope: "Export 1 shown", "Update 1 shown…" (${at})`, acts[0] === 'Export 1 shown' && acts[1] === 'Update 1 shown…' && exportName === 1, acts.join(' | '));
+      const dl = cp.waitForEvent('download');
+      await cp.getByRole('button', { name: /^Export 1 shown$/ }).click();
+      const wb = XLSX.readFile(await (await dl).path());
+      ok(`VCD-04 "Export 1 shown" exports the one shown requirement (${at})`, XLSX.utils.sheet_to_json(wb.Sheets.Differences).length === 1, String(XLSX.utils.sheet_to_json(wb.Sheets.Differences).length));
+      await cp.selectOption('#field-filter', '');
+
+      // VCD-05: the file name and the query path are on screen in full, not behind a hover hint.
+      const src = await cp.evaluate(() => [...document.querySelectorAll('.summary .src .s')].map((e) => ({ text: e.innerText, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })));
+      ok(`VCD-05 The file name and query path show in full (${at})`, src.length === 2 && src.every((x) => !x.cut) && src[0].text.includes('falcon-rev-c.xlsx') && src[1].text.includes('Shared Queries/VCRM Falcon'), JSON.stringify(src));
+
+      // VCD-06: the search says what it takes, visibly and in its name; hint text measures 4.5:1 or more.
+      const search = await cp.evaluate(() => {
+        const lum = (c) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+        const q = document.querySelector('#q');
+        const what = document.querySelector('.search-what');
+        let bg = null;
+        for (let e = q; e && !bg; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') bg = c; }
+        let wbg = null;
+        for (let e = what; e && !wbg; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') wbg = c; }
+        return { visible: what?.innerText, cut: what ? what.scrollWidth > what.clientWidth + 1 : true, label: ratio(getComputedStyle(what).color, wbg).toFixed(2), hint: ratio(getComputedStyle(q, '::placeholder').color, bg).toFixed(2) };
+      });
+      const qName = await cp.locator('#q').evaluate((q) => q.labels[0].textContent.replace(/\s+/g, ' ').trim());
+      ok(`VCD-06 Search shows "ID or title" beside the box and is named "Search ID or title" (${at})`, search.visible === 'ID or title' && !search.cut && qName === 'Search ID or title', `${qName}; ${JSON.stringify(search)}`);
+      ok(`VCD-06 Search label and hint text measure 4.5:1 or more (${at})`, Number(search.label) >= 4.5 && Number(search.hint) >= 4.5, `label ${search.label}:1, hint ${search.hint}:1`);
+      await cp.fill('#q', 'FAL');
+      ok(`VCD-06 After typing, "ID or title" is still on screen (${at})`, await cp.locator('.search-what').isVisible());
+      await cp.fill('#q', '');
+
+      // The PR #4 residual: the selected row's highlight reaches the last column at the far-right scroll position.
+      await cp.fill('#q', 'FAL-2.1');
+      await cp.locator('[data-key="FAL-2.1"]').click();
+      await cp.locator('.scroller').evaluate((s) => { s.scrollLeft = s.scrollWidth; });
+      await cp.waitForTimeout(100);
+      const sel = await cp.evaluate(() => { const r = document.querySelector('[data-key="FAL-2.1"]'); const last = r.querySelector('.c.tfs').getBoundingClientRect(); const row = r.getBoundingClientRect(); const id = r.querySelector('.c.id').getBoundingClientRect(); const s = document.querySelector('.scroller').getBoundingClientRect(); return { short: Math.round(last.right - row.right), scrolled: document.querySelector('.scroller').scrollLeft, pinned: id.left >= s.left - 1 }; });
+      ok(`Ledger residual: the selected row's highlight reaches the last column, the Customer ID stays pinned (${at})`, sel.scrolled > 0 && sel.short <= 0 && sel.pinned, JSON.stringify(sel));
+      await cp.locator('[data-key="FAL-2.1"]').focus();
+      await cp.keyboard.press('ArrowDown');
+      await cp.keyboard.press('ArrowUp');
+      const ring = await cp.evaluate(() => { const r = document.activeElement; const cs = getComputedStyle(r); return { key: r.dataset.key, outline: cs.outlineStyle, w: cs.outlineWidth }; });
+      ok(`Ledger residual: the focused row keeps its full focus outline (${at})`, ring.key === 'FAL-2.1' && ring.outline === 'solid' && ring.w === '2px', JSON.stringify(ring));
+      await cp.locator('.scroller').evaluate((s) => { s.scrollLeft = 0; });
+      await cp.fill('#q', '');
+
+      // VCD-08: the Help legend uses the workspace's status shapes and names.
+      await cp.locator('#help-button').click();
+      await cp.waitForSelector('#guide');
+      await cp.evaluate(() => { document.querySelector('#topic-status').open = true; });
+      const legend = await cp.evaluate(() => [...document.querySelectorAll('#topic-status .pill')].map((p) => ({ text: p.innerText.trim(), shape: !!p.querySelector('svg') })));
+      ok(`VCD-08 The Help legend shows each status with its shape and name (${at})`, legend.length === 5 && legend.every((l) => l.shape) && legend.map((l) => l.text).join('|') === 'Matches|Differs|Customer only|TFS only|Exception', JSON.stringify(legend));
+      await cp.keyboard.press('Escape');
+
+      // At 200% zoom (512 CSS px).
+      await cp.setViewportSize({ width: 512, height: 450 });
+      await cp.waitForTimeout(250);
+      // VCD-03: the tooltip stays inside the window, stays open under the pointer, and Escape hides it.
+      await cp.locator('[data-filter="tfs"]').hover();
+      await cp.waitForTimeout(500);
+      const tipBox = () => cp.evaluate(() => { const t = document.querySelector('[data-filter="tfs"]').closest('.tip-wrap').querySelector('.tip'); const r = t.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), shown: getComputedStyle(t).visibility === 'visible' }; });
+      const tip = await tipBox();
+      ok(`VCD-03 At 200% the TFS only tooltip fits the window (${at})`, tip.shown && tip.left >= 0 && tip.right <= 512, JSON.stringify(tip));
+      await cp.mouse.move((tip.left + tip.right) / 2, tip.top + 2, { steps: 5 });
+      await cp.waitForTimeout(300);
+      ok(`VCD-03 Moving the pointer onto the tooltip keeps it open (${at})`, (await tipBox()).shown);
+      await cp.keyboard.press('Escape');
+      await cp.waitForTimeout(150);
+      ok(`VCD-03 Escape hides the tooltip (${at})`, !(await tipBox()).shown);
+      await cp.mouse.move(2, 440);
+      await cp.locator('[data-filter="tfs"]').focus();
+      await cp.waitForTimeout(450);
+      ok(`VCD-03 The tooltip shows on keyboard focus too (${at})`, (await tipBox()).shown);
+      await cp.keyboard.press('Escape');
+
+      // VCD-01 and VCD-02: Change setup with every column shown.
+      await cp.getByRole('button', { name: 'Change setup' }).click();
+      await cp.waitForSelector('table.pairs');
+      await cp.waitForTimeout(250);
+      const setup = await cp.evaluate(() => {
+        const sel = [...document.querySelectorAll('table.pairs:not(.values) select')].map((s) => s.getBoundingClientRect().width);
+        const t = document.querySelector('table.pairs:not(.values)');
+        const box = t.parentElement.getBoundingClientRect();
+        const meta = [...document.querySelectorAll('table.pairs .pair-meta')].filter((m) => m.offsetParent).length;
+        const bar = [...document.querySelectorAll('#compare-bar .btn')].map((b) => ({ text: b.innerText.trim(), spill: b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1, off: b.getBoundingClientRect().right > innerWidth + 1 }));
+        return { minSelect: Math.round(Math.min(...sel)), tableFits: t.getBoundingClientRect().right <= box.right + 1, overflow: document.documentElement.scrollWidth - innerWidth, meta, bar };
+      });
+      ok(`VCD-01 At 200% the TFS field selects stay readable (160 px or more), with example and provenance under them (${at})`, setup.minSelect >= 160 && setup.meta > 0 && setup.tableFits && setup.overflow <= 0, JSON.stringify(setup));
+      ok(`VCD-02 At 200% the Setup bar's buttons keep their labels on one line, inside the window (${at})`, setup.bar.length === 2 && setup.bar.every((b) => !b.spill && !b.off), JSON.stringify(setup.bar));
+      await cp.screenshot({ path: `${OUT}/vcd-setup-200-${scheme}.png` });
+      await axe(cp, `setup at 200%, ${scheme}`);
+      cp.errors = cp.errors.filter((e) => !e.includes('status of 404'));
+      ok(`No console or page errors (component review, ${scheme})`, cp.errors.length === 0, cp.errors.slice(0, 3).join(' | '));
+      await cp.context().close();
+    }
+  }
+
+  // DEC-101: the sign-in in the workspace's look (mockup M13 B); DEC-102: the interaction feedback (mockup M14 B).
+  {
+    const STUB = 'http://localhost:8090';
+    const fault = (f) => fetch(`${STUB}/_stub/faults`, { method: 'POST', headers: STUB_AUTH, body: JSON.stringify(f) });
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+
+    // Sign-in, both themes: the product bar, the trail, Manrope, the theme's surface; a refused token names the field.
+    for (const scheme of ['light', 'dark']) {
+      const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, colorScheme: scheme });
+      const sp = await ctx.newPage();
+      const errs = [];
+      sp.on('pageerror', (e) => errs.push(e.message));
+      await sp.goto('http://localhost:5175/');
+      await sp.getByLabel('Personal access token').waitFor();
+      const look = await sp.evaluate(() => ({ bar: !!document.querySelector('header.brandbar'), font: getComputedStyle(document.querySelector('#signin-title')).fontFamily.split(',')[0], card: getComputedStyle(document.querySelector('.signin-card')).backgroundColor, step: document.querySelector('.signin-trail [aria-current="step"]')?.textContent }));
+      ok(`DEC-101 Sign-in has the product bar, Manrope and the ${scheme} surface, and names its step`, look.bar && look.font.includes('Manrope') && look.card === (scheme === 'dark' ? 'rgb(17, 17, 19)' : 'rgb(252, 252, 253)') && look.step === 'Connect', JSON.stringify(look));
+      if (await sp.getByLabel('Relay URL').count()) await sp.getByLabel('Relay URL').fill(process.env.E2E_RELAY ?? 'http://localhost:8787');
+      await sp.getByLabel('Collection or organization URL').fill('http://localhost:8090/DefaultCollection');
+      await sp.getByLabel('Personal access token').fill('not-the-token');
+      await sp.getByRole('button', { name: /connect/i }).click();
+      await sp.locator('#signin-error').waitFor();
+      ok(`DEC-101 A refused token: the error near the fields, the token field marked and described by it (${scheme})`, (await sp.locator('#pat').getAttribute('aria-invalid')) === 'true' && (await sp.locator('#pat').getAttribute('aria-describedby')).includes('signin-error') && /rejected the personal access token/.test(await sp.locator('#signin-error').innerText()));
+      ok(`DEC-101 The field hints are read with their fields (${scheme})`, (await sp.locator('#collectionUri').getAttribute('aria-describedby')) === 'collectionUri-hint' && (await sp.getByLabel('Collection or organization URL').count()) === 1);
+      await axe(sp, `sign-in, token refused, ${scheme}`);
+      await sp.screenshot({ path: `${OUT}/signin-refused-${scheme}.png` });
+      await sp.getByLabel('Personal access token').fill('stub-pat');
+      await sp.getByRole('button', { name: /connect/i }).click();
+      await sp.getByRole('combobox', { name: 'Project' }).waitFor();
+      ok(`DEC-101 The project step marks Connect done and Project current (${scheme})`, (await sp.locator('.signin-trail .done').innerText()).includes('Connect') && (await sp.locator('.signin-trail [aria-current="step"]').innerText()) === 'Project');
+      await sp.getByRole('combobox', { name: 'Project' }).press('ArrowDown');
+      await sp.getByRole('combobox', { name: 'Project' }).fill('Falc');
+      await sp.getByRole('combobox', { name: 'Project' }).press('Enter');
+      ok(`DEC-101 The project picker works by keyboard: type, Enter (${scheme})`, (await sp.getByRole('combobox', { name: 'Project' }).inputValue()) === 'Falcon' && await sp.getByRole('button', { name: 'Open project' }).isEnabled());
+      await axe(sp, `sign-in, project step, ${scheme}`);
+      ok(`No page errors (sign-in, ${scheme})`, errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    }
+
+    const fb = await setUp(browser, { width: 1440, height: 900 });
+    // The file's state beside its name.
+    await fillSetup(fb);
+    ok('DEC-102 The file shows its state beside its name', /falcon-rev-c\.xlsx\s*(Layout ready|Needs review)/.test(await fb.locator('#file-status').innerText()), await fb.locator('#file-status').innerText());
+    await compare(fb);
+    await fb.waitForTimeout(150);
+    ok('DEC-102 After Compare the focus is on the results heading', await fb.evaluate(() => document.activeElement?.id === 'results-title'));
+
+    // Filters: "N of M shown" at once, the same count the actions use; focus stays; typing does not replay the emphasis.
+    await fb.locator('[data-filter="differs"]').click();
+    ok('DEC-102 A filter click updates "5 of 31 shown" at once, with the emphasis, focus on the filter', (await fb.locator('#shown-count').innerText()) === '5 of 31 shown' && (await fb.locator('#shown-count').evaluate((e) => getComputedStyle(e).animationName)) === 'shown-emph' && await fb.evaluate(() => document.activeElement?.dataset.filter === 'differs'));
+    const countEl = await fb.locator('#shown-count').elementHandle();
+    await fb.locator('#q').pressSequentially('FAL-2.1', { delay: 30 });
+    ok('DEC-102 Typing changes the count without replaying the emphasis; the focus stays in the search', (await fb.locator('#shown-count').innerText()) === '1 of 31 shown' && await countEl.evaluate((e) => e.isConnected) && await fb.evaluate(() => document.activeElement?.id === 'q'));
+    const saidNow = await fb.locator('.filters [aria-live="polite"]').innerText();
+    await fb.waitForTimeout(650);
+    ok('DEC-102 The screen reader hears the count once typing pauses', saidNow !== '1 of 31 shown' && (await fb.locator('.filters [aria-live="polite"]').innerText()) === '1 of 31 shown', `${saidNow} → 1 of 31 shown`);
+
+    // Copy: a check named "Copied" for 1.5 s; a refused copy in words. Export names its scope.
+    await fb.locator('[data-key="FAL-2.1"]').click();
+    await fb.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await fb.getByRole('button', { name: 'Copy the Customer ID' }).click();
+    await fb.waitForTimeout(100);
+    ok('DEC-102 Copy turns into a check named "Copied"', (await fb.locator('#insp').getByRole('button', { name: 'Copied' }).count()) === 1);
+    await fb.waitForTimeout(1600);
+    ok('DEC-102 The check goes back after 1.5 s', (await fb.getByRole('button', { name: 'Copy the Customer ID' }).count()) === 1);
+    await fb.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); });
+    await fb.getByRole('button', { name: 'Copy the Customer ID' }).click();
+    await fb.locator('.copy-failed').waitFor();
+    ok('DEC-102 A refused copy says so in words', /Could not copy/.test(await fb.locator('.copy-failed').innerText()));
+    await fb.getByRole('button', { name: /^Export 1 shown/ }).click();
+    await fb.locator('.fx-toast', { hasText: 'Exported' }).waitFor();
+    ok('DEC-102 The export names its scope', /Exported 1 shown requirement · vcrm-comparison-/.test(await fb.locator('.fx-toast', { hasText: 'Exported' }).innerText()));
+    await fb.fill('#q', '');
+    await fb.locator('[data-filter="all"]').click();
+
+    // The confirmation holds still while TFS checks; groups reveal; a confirmed result pops and counts up.
+    await fault({ checkDelay: 400 });
+    await fb.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
+    await fb.waitForSelector('dialog[open] .check-progress');
+    await fb.waitForTimeout(400); // after the dialog's entrance (340 ms)
+    const y0 = (await fb.locator('dialog[open] .confirm-actions .btn.primary').boundingBox()).y;
+    await fb.getByRole('button', { name: 'Update 5 work items', exact: true }).waitFor();
+    const y1 = (await fb.locator('dialog[open] .confirm-actions .btn.primary').boundingBox()).y;
+    ok('DEC-102 The confirmation\'s buttons hold still between Checking and Ready to update', Math.abs(y1 - y0) <= 1, `${Math.round(y0)} → ${Math.round(y1)}`);
+    ok('DEC-102 The result group reveals (fx-in)', (await fb.locator('dialog[open] .check-group').first().evaluate((e) => getComputedStyle(e).animationName)) === 'fx-in');
+    await fault({});
+    await fb.getByRole('button', { name: 'Update 5 work items', exact: true }).click();
+    await fb.waitForSelector('#update-results .fx-done');
+    const mark = await fb.locator('#update-results .fx-done').evaluate((e) => getComputedStyle(e).animationName);
+    const spoken = await fb.locator('#update-results p.sr').innerText();
+    ok('DEC-102 A confirmed result: the mark pops, the sentence is read once with the final count', mark === 'fx-pop' && /^5 work items updated\. TFS was read again/.test(spoken) && (await fb.locator('#update-results .outcome-line').getAttribute('aria-hidden')) === 'true', `${mark}; ${spoken}`);
+    await fb.waitForTimeout(900);
+    ok('DEC-102 The counts run up to the real number', /5 work items updated/.test(await fb.locator('#update-results .outcome-line').innerText()));
+    await axe(fb, 'update confirmed (lively)');
+    fb.errors = fb.errors.filter((e) => !e.includes('status of 404'));
+    ok('No console or page errors (feedback)', fb.errors.length === 0, fb.errors.slice(0, 3).join(' | '));
+    await fb.context().close();
+
+    // The dictionary: the edited cell is marked, focus stays; Undo in Remove's place; Unsaved until saved; saved confirmed.
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+    const dp3 = await setUp(browser);
+    await fillSetup(dp3);
+    await dp3.selectOption('[id="val-Custom.TestPhase-QT"]', 'Qualification');
+    await dp3.locator('#open-dictionary').click();
+    await dp3.waitForSelector('dialog.dict-drawer[open]');
+    await dp3.waitForTimeout(400); // after the drawer's entrance (340 ms)
+    const qt = dp3.getByLabel('TFS value for QT in Test Phase');
+    await qt.focus();
+    await qt.selectOption('Acceptance');
+    ok('DEC-102 The edited cell is marked (1.2 s) and its select keeps the focus', (await dp3.locator('.dict-flash').evaluate((e) => getComputedStyle(e).animationName)) === 'dict-flash' && await dp3.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'TFS value for QT in Test Phase'));
+    ok('DEC-102 "Unsaved" shows with the count', (await dp3.locator('.dict-unsaved').count()) === 1 && /1 change not saved/.test(await dp3.locator('.dict-save').innerText()));
+    const rmT = dp3.getByRole('button', { name: /^Remove T → / });
+    const b0 = await rmT.boundingBox();
+    await rmT.focus();
+    await dp3.keyboard.press('Enter');
+    const undoT = dp3.getByRole('button', { name: /^Undo removing T → / });
+    const b1 = await undoT.boundingBox();
+    ok('DEC-102 Remove becomes Undo in the same place and width, and keeps the focus', Math.abs(b0.x - b1.x) <= 1 && Math.abs(b0.width - b1.width) <= 1 && await dp3.evaluate(() => /^Undo removing T/.test(document.activeElement?.getAttribute('aria-label') ?? '')), `${Math.round(b0.x)},${Math.round(b0.width)} → ${Math.round(b1.x)},${Math.round(b1.width)}`);
+    await dp3.keyboard.press('Enter');
+    await dp3.getByRole('button', { name: 'Save the dictionary' }).click();
+    await dp3.locator('.dict-saved').waitFor({ timeout: 10000 });
+    ok('DEC-102 A successful save is confirmed in the footer, its mark popping', /Dictionary saved for Falcon/.test(await dp3.locator('.dict-saved').innerText()) && (await dp3.locator('.dict-saved .fx-done').evaluate((e) => getComputedStyle(e).animationName)) === 'fx-pop');
+    await axe(dp3, 'dictionary, saved (lively)');
+    await dp3.context().close();
+
+    // Reduced motion: no movement; the words and icons stay.
+    const rm = await setUp(browser, { width: 1440, height: 900 });
+    await rm.emulateMedia({ reducedMotion: 'reduce' });
+    await fillSetup(rm);
+    await compare(rm);
+    await rm.locator('[data-filter="differs"]').click();
+    const moving = await rm.evaluate(() => [...document.querySelectorAll('.vcrm *')].filter((e) => { const s = getComputedStyle(e); return (s.animationName !== 'none' && !e.closest('.fx-spin')) || s.transitionDuration.split(',').some((d) => parseFloat(d) > 0); }).map((e) => e.className).slice(0, 5));
+    ok('DEC-102 Reduced motion: nothing moves; the count and its words stay', moving.length === 0 && (await rm.locator('#shown-count').innerText()) === '5 of 31 shown', JSON.stringify(moving));
+    await rm.context().close();
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // Closing the follow-up's gaps: a failed file beside its name in both views, the beam on every run, the focus ring
+  // after a keyboard Compare, and the new elements in the in-ADO look (DEC-094 approximation), light and dark.
+  {
+    const STUB = 'http://localhost:8090';
+    const fault = (f) => fetch(`${STUB}/_stub/faults`, { method: 'POST', headers: STUB_AUTH, body: JSON.stringify(f) });
+    const broken = { name: 'broken.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('This is not a spreadsheet') };
+    // Text contrast against the first opaque background behind it.
+    const CONTRAST = (sel) => {
+      const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+      const lum = (c) => { const [r, g, b] = rgb(c).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      return [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
+        let bg = null;
+        for (let x = e; x && !bg; x = x.parentElement) { const c = getComputedStyle(x).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && (rgb(c)[3] ?? 1) >= 1) bg = c; }
+        const [a, b] = [lum(getComputedStyle(e).color), lum(bg ?? 'rgb(255,255,255)')].sort((m, n) => n - m);
+        return { sel, text: e.textContent.trim().slice(0, 24), ratio: +((a + 0.05) / (b + 0.05)).toFixed(2) };
+      });
+    };
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+
+    // Gap 5: a keyboard Compare rings the summary; a mouse Compare does not.
+    const g = await setUp(browser, { width: 1440, height: 900 });
+    await fillSetup(g);
+    await g.selectOption('[id="pair-Requirement"]', 'System.Description');
+    for (const [field, map] of Object.entries(expected.dictionary)) for (const [v, to] of Object.entries(map)) await g.selectOption(`[id="val-${field}-${v}"]`, to);
+    await g.getByRole('button', { name: /^Compare/ }).last().focus();
+    await g.keyboard.press('Enter');
+    await g.waitForSelector('[data-key]');
+    await g.waitForTimeout(150);
+    const ringKey = await g.locator('.results > .summary').evaluate((e) => getComputedStyle(e).outlineStyle);
+    ok('Gap 5: after a keyboard Compare the focus is on the results heading and the summary shows the focus ring', await g.evaluate(() => document.activeElement?.id === 'results-title') && ringKey === 'solid', ringKey);
+    await g.getByRole('button', { name: 'Change setup' }).click();
+    await g.getByRole('button', { name: /^Compare/ }).last().click();
+    await g.waitForSelector('[data-key]');
+    await g.waitForTimeout(150);
+    ok('Gap 5: after a mouse Compare there is no ring on the summary', (await g.locator('.results > .summary').evaluate((e) => getComputedStyle(e).outlineStyle)) === 'none');
+
+    // Gap 3: a file that cannot be read shows its name and "Not read" in the collapsed step too; the results stay.
+    await g.getByRole('button', { name: 'Change setup' }).click();
+    await g.setInputFiles('#vcrm-file', broken);
+    await g.locator('#file-failed').waitFor();
+    ok('Gap 3: in the collapsed file step, the failed file shows its name, "Not read" and the error', /broken\.xlsx\s*Not read/.test(await g.locator('#file-failed').innerText()) && (await g.locator('.error[role="alert"]', { hasText: 'broken.xlsx' }).count()) === 1);
+    ok('Gap 3: the loaded file and the results stay', /falcon-rev-c\.xlsx/.test(await g.locator('#file-status').innerText()) && (await g.locator('#back-to-results').count()) === 1);
+    await g.locator('#back-to-results').click();
+    await g.locator('#new-comparison').click();
+    await g.setInputFiles('#vcrm-file', broken);
+    await g.locator('.drop .file-state.bad').waitFor();
+    ok('Gap 3: in the drop area, the failed file shows its name and "Not read"', /broken\.xlsx\s*Not read/.test(await g.locator('.drop .file-reading').innerText()));
+    await g.getByRole('button', { name: 'Keep the current results' }).click();
+    await g.waitForSelector('[data-key]');
+    g.errors = g.errors.filter((e) => !e.includes('status of 404'));
+    ok('No console or page errors (gaps 3 and 5)', g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
+    await g.context().close();
+
+    // Gap 4 and gap 6: an incomplete run, retried (the beam plays again), then the new states in the in-ADO look.
+    for (const scheme of ['light', 'dark']) {
+      await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+      await fault({ unread: [51014] });
+      const a = await setUp(browser, { width: 1440, height: 900, scheme });
+      await a.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await fillSetup(a);
+      await a.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      const setupText = await a.evaluate(CONTRAST, '#file-status .file-state');
+      await compare(a);
+      await a.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await a.waitForTimeout(300);
+      const font = await a.evaluate(() => getComputedStyle([...document.querySelectorAll('.vcrm')].at(-1)).fontFamily);
+      await axe(a, `incomplete run with Retry, inside ADO (approximation) ${scheme}`);
+      const beam = await a.locator('.beam').elementHandle();
+      await fault({});
+      await a.getByRole('button', { name: 'Retry TFS read' }).click();
+      await a.waitForFunction(() => ![...document.querySelectorAll('.callout')].some((c) => /could not be read/.test(c.textContent)));
+      if (scheme === 'light') ok('Gap 4: a new run (here a retry) replays the beam: a new beam element grows in', !(await beam.evaluate((e) => e.isConnected)));
+      await a.locator('[data-filter="differs"]').click();
+      await a.fill('#q', 'FAL-2.1');
+      await a.locator('[data-key="FAL-2.1"]').click();
+      await fault({ ackLost: [51014] });
+      await a.getByRole('button', { name: /^Update 1 field in TFS/ }).click();
+      await a.locator('dialog[open]').getByRole('button', { name: 'Update 1 work item', exact: true }).click();
+      await a.waitForSelector('#update-results');
+      await a.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await axe(a, `unconfirmed update, inside ADO (approximation) ${scheme}`);
+      const resultsText = await a.evaluate((C) => [...C.map((s) => eval(`(${s.fn})`)(s.sel))].flat(), [
+        { fn: CONTRAST.toString(), sel: '#shown-count' }, { fn: CONTRAST.toString(), sel: '.search-what' },
+        { fn: CONTRAST.toString(), sel: '[data-key="FAL-2.1"] .warn-tag' }, { fn: CONTRAST.toString(), sel: '#update-results p' },
+      ]);
+      await a.screenshot({ path: `${OUT}/gaps-in-ado-${scheme}.png` });
+      await fault({});
+      await a.getByRole('button', { name: 'Change setup' }).click();
+      await a.locator('#open-dictionary').click();
+      await a.waitForSelector('dialog.dict-drawer[open]');
+      await a.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await a.getByLabel('TFS value for QT in Test Phase').selectOption('Acceptance');
+      await fault({ docSaveFail: 1 });
+      await a.getByRole('button', { name: 'Save the dictionary' }).click();
+      await a.locator('.dict-failed').waitFor();
+      await axe(a, `dictionary save failed, inside ADO (approximation) ${scheme}`);
+      const dictText = await a.evaluate(CONTRAST, '.dict-failed .warn-text');
+      await a.getByRole('button', { name: 'Save the dictionary' }).click();
+      await a.locator('.dict-saved').waitFor();
+      const savedText = await a.evaluate(CONTRAST, '.dict-saved');
+      const all = [...setupText, ...resultsText, ...dictText, ...savedText];
+      ok(`Gap 6: inside ADO (${scheme}) the new texts use ADO's font and measure 4.5:1 or more`, font.startsWith('"Segoe UI"') && all.length >= 6 && all.every((x) => x.ratio >= 4.5), all.map((x) => `${x.sel} ${x.ratio}`).join(', '));
+      a.errors = a.errors.filter((e) => !/status of (404|504|502)/.test(e));
+      ok(`No console or page errors (in-ADO, ${scheme})`, a.errors.length === 0, a.errors.slice(0, 3).join(' | '));
+      await a.context().close();
+    }
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // The small fixes before release: one notice for an incomplete run, a short reread error, a visible label on the
+  // dictionary search, and MUI kept out of the app (only the probe page loads it).
+  {
+    const STUB = 'http://localhost:8090';
+    const fault = (f) => fetch(`${STUB}/_stub/faults`, { method: 'POST', headers: STUB_AUTH, body: JSON.stringify(f) });
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
+    await fault({ unread: [51014] });
+    const sm = await setUp(browser, { width: 1440, height: 900 });
+    const scripts = [];
+    sm.on('request', (r) => { if (r.resourceType() === 'script') scripts.push(r.url()); });
+    await fillSetup(sm);
+    await compare(sm);
+    const notices = await sm.evaluate(() => [...document.querySelectorAll('.results > .callout')].map((c) => c.textContent).filter((t) => /could not be read/.test(t)));
+    ok('One notice for an incomplete run, naming the work item', notices.length === 1 && /Work item 51014\./.test(notices[0]), JSON.stringify(notices));
+    ok('MUI stays out of the app: no MUI styles and no probe chunk loaded', (await sm.evaluate(() => document.querySelectorAll('style[data-emotion]').length)) === 0 && !scripts.some((u) => /ProbePage/.test(u)), scripts.filter((u) => /ProbePage|mui/i.test(u)).join(', ') || 'none');
+    await fault({ queryFail: 1 });
+    await sm.getByRole('button', { name: 'Retry TFS read' }).click();
+    await sm.locator('.callout', { hasText: 'Reading again failed' }).waitFor();
+    const retryText = await sm.locator('.callout', { hasText: 'Reading again failed' }).innerText();
+    ok('A failed reread says it in a few words', /Reading again failed: Azure DevOps did not answer \(502\)\./.test(retryText) && !/administrator/.test(retryText), retryText.replace(/\s+/g, ' ').slice(0, 220));
+    await fault({});
+    await sm.getByRole('button', { name: 'Change setup' }).click();
+    await sm.locator('#open-dictionary').click();
+    await sm.waitForSelector('dialog.dict-drawer[open]');
+    const ds = await sm.evaluate(() => { const q = document.querySelector('#dict-q'); return { visible: document.querySelector('.dict-tools .search-what')?.innerText, name: q.labels[0].textContent.replace(/\s+/g, ' ').trim(), placeholder: q.placeholder }; });
+    ok('The dictionary search has a visible label, named in full', ds.visible === 'Code or TFS value' && ds.name === 'Search Code or TFS value' && ds.placeholder === '', JSON.stringify(ds));
+    await sm.setViewportSize({ width: 512, height: 450 });
+    await sm.waitForTimeout(200);
+    const fit = await sm.evaluate(() => { const r = document.querySelector('.dict-tools .search').getBoundingClientRect(); return { right: Math.round(r.right), vw: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth }; });
+    ok('At 200% the dictionary search fits the drawer', fit.right <= fit.vw && fit.overflow <= 0, JSON.stringify(fit));
+    await sm.keyboard.press('Escape');
+    await sm.setViewportSize({ width: 1440, height: 900 });
+    await sm.evaluate(() => { location.hash = '#probe'; });
+    await sm.locator('button.MuiButton-root').first().waitFor({ timeout: 15000 });
+    ok('The probe page still opens, loading MUI only then', (await sm.locator('text=Platform probe').count()) === 1 && scripts.some((u) => /ProbePage/.test(u)));
+    sm.errors = sm.errors.filter((e) => !/status of (404|502)/.test(e));
+    ok('No console or page errors (small fixes)', sm.errors.length === 0, sm.errors.slice(0, 3).join(' | '));
+    await sm.context().close();
+    await fetch(`${STUB}/_stub/reset`, { method: 'POST', headers: STUB_AUTH });
   }
 
   // The footer names the build in use (G-046): version, build and date, on every page, never over the content.
@@ -1116,6 +1768,7 @@ let openBrowser = null;
     await ic.getByRole('button', { name: 'Copy the Customer ID' }).click();
     await ic.waitForTimeout(200);
     ok('Copy puts the Customer ID on the clipboard', (await ic.evaluate(() => navigator.clipboard.readText())) === 'FAL-2.1');
+    await ic.waitForTimeout(1600); // "Copied" turns back into Copy after 1.5 s (DEC-102)
     await ic.getByRole('button', { name: 'Copy the Customer ID' }).focus();
     await ic.waitForTimeout(450);
     ok('An icon-only control shows its tooltip on keyboard focus', await ic.locator('#insp .insp-tools .tip').first().evaluate((t) => getComputedStyle(t).visibility === 'visible'));

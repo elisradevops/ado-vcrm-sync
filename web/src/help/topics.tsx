@@ -1,6 +1,7 @@
 // The guide's topics (DEC-094, mockup M09 direction B), by screen. Written from what the product does; keep them in
 // step with it. Info marks open a topic by its id.
 import type { ReactNode } from 'react';
+import { StatusPill } from '../workspace/marks';
 
 export interface Topic { id: string; title: string; body: ReactNode }
 export type HelpScreen = 'setup' | 'results';
@@ -16,13 +17,14 @@ export const TOPICS: Record<HelpScreen, Topic[]> = {
     { id: 'saved', title: 'What is saved', body: <p>When you compare, the query, the column pairs, the value pairs and this file's layout are saved for the ADO project. The next file with the same layout opens ready to compare. Next time, <b>Continue</b> brings it back; <b>Start fresh</b> begins without it, and the project's dictionary still applies.</p> },
   ],
   results: [
+    // VCD-08: the same status shapes and names as the summary, filters, ledger and details.
     { id: 'status', title: 'What each status means', body: (
       <dl className="help-dl">
-        <dt><span className="pill matches">Matches</span></dt><dd>On both sides, every compared field the same.</dd>
-        <dt><span className="pill differs">Differs</span></dt><dd>On both sides, at least one field different. The row names the fields.</dd>
-        <dt><span className="pill customer">Customer only</span></dt><dd>In the customer file, with no work item for its Customer ID.</dd>
-        <dt><span className="pill tfs">TFS only</span></dt><dd>A work item in the query whose Customer ID is not in the file.</dd>
-        <dt><span className="pill exception">Exception</span></dt><dd>Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.</dd>
+        <dt><StatusPill status="matches" /></dt><dd>On both sides, every compared field the same.</dd>
+        <dt><StatusPill status="differs" /></dt><dd>On both sides, at least one field different. The row names the fields.</dd>
+        <dt><StatusPill status="customer" /></dt><dd>In the customer file, with no work item for its Customer ID.</dd>
+        <dt><StatusPill status="tfs" /></dt><dd>A work item in the query whose Customer ID is not in the file.</dd>
+        <dt><StatusPill status="exception" /></dt><dd>Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.</dd>
       </dl>
     ) },
     { id: 'counts', title: 'Why the numbers differ', body: <><p><b>Customer file</b> counts the requirement rows below the header; title rows and empty rows are not counted, so it can be lower than the rows on the sheet. <b>TFS query</b> counts the work items with a Customer ID; one without is named above the table and not compared.</p><p><b>All</b> counts each row of the table: requirements on both sides once, plus those on one side only, plus customer rows with no Customer ID.</p></> },

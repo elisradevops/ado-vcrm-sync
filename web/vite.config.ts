@@ -37,7 +37,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'vendor-mui': ['@mui/material', '@emotion/react', '@emotion/styled'],
           'vendor-ado-sdk': ['azure-devops-extension-sdk', 'azure-devops-extension-api'],
         },
       },

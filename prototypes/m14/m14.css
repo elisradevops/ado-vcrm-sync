@@ -1,0 +1,80 @@
+/* M14 only: the feedback scenes laid out for review. Every motion uses the product's tokens (--fx-t1..t5, --fx-in) and
+   keyframes (fx-in, fx-pop) from workspace.css; reduced motion (the OS, or the mock bar's box) removes the movement. */
+.vcrm.m14 { height: auto; min-height: 100vh; }
+.m14 .m14-main { display: grid; gap: 18px; max-width: 1080px; margin: 0 auto; padding: 20px 16px 80px; width: 100%; }
+.m14 .m14-h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.m14 .m14-scene { display: grid; gap: 12px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
+.m14 .m14-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.m14 .m14-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.m14 .m14-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
+.m14 .m14-ctl label { display: inline-flex; align-items: center; gap: 6px; }
+.m14 .m14-ctl .btn { display: inline-flex; align-items: center; gap: 6px; }
+.m14 .m14-stage { padding: 14px; border: 1px dashed var(--edge); border-radius: var(--r-sm); background: var(--canvas); min-width: 0; }
+.m14 .m14-purpose { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--ink-2); }
+/* The reveal used by every new state: the product's fx-in (fade, 4 px rise), 220 ms. */
+.m14.fx .fx-reveal { animation: fx-in var(--fx-t3) var(--fx-in) backwards; }
+/* B: the success mark pops once (the product's fx-pop, 340 ms). */
+.m14 .m14-done { display: inline-flex; color: var(--add-ink); }
+.m14.fx .m14-done.pop { animation: fx-pop var(--fx-t4) var(--fx-in) backwards; }
+/* 1 · The confirmation: a fixed head; the line under it is reserved, so the buttons never move. */
+.m14 .m14-dialog { display: grid; gap: 10px; max-width: 560px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: 0 8px 24px rgb(16 24 40 / .14); }
+.m14 .m14-dialog h3 { margin: 0; font-size: 18px; font-weight: 800; }
+.m14 .m14-body { display: grid; gap: 10px; align-content: start; min-height: 150px; }
+.m14 .m14-line { font-size: 13.5px; color: var(--ink-2); }
+.m14 .m14-progress { display: inline-flex; align-items: center; gap: 8px; }
+.m14 .m14-groups { display: grid; gap: 8px; }
+.m14 .m14-group { display: grid; gap: 2px; font-size: 13.5px; }
+.m14 .m14-group b { display: inline-flex; align-items: center; gap: 6px; }
+.m14 .m14-group b .ic { color: var(--add-ink); }
+.m14 .m14-group.warn b .ic { color: var(--warn); }
+.m14 .m14-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.m14 .m14-actions .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.m14 .outcomes p { margin: 0; }
+.m14 .callout.info .bar { min-width: 120px; }
+/* 2 · The dictionary: the edited cell's tint lets go over 1.2 s; the row stays still. */
+.m14 .m14-dict .pairs { width: auto; }
+.m14 .m14-dict .pairs td { padding: 4px 12px 4px 0; }
+.m14 .m14-edited { border-radius: var(--r-sm); }
+.m14.fx .m14-edited { animation: m14-edited 1200ms var(--fx-std) both; }
+@keyframes m14-edited { from { background: var(--select); box-shadow: 0 0 0 4px var(--select); } to { background: transparent; box-shadow: 0 0 0 4px transparent; } }
+.m14 .m14-undo { min-width: 84px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.m14 .m14-gone td:first-child { text-decoration: line-through; color: var(--ink-2); }
+.m14 .m14-unsaved { margin: 0; color: var(--warn); border-color: var(--warn-edge); background: var(--warn-bg); font-weight: 700; }
+.m14 .m14-saved { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.m14 .dict-save { position: static; margin-top: 10px; }
+.m14 .dict-save .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* 3 · Filters: the glide is one element moved by transform (existing behaviour, 340 ms). */
+.m14 .m14-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.m14 .m14-seg { position: relative; }
+.m14 .m14-seg button { position: relative; z-index: 1; }
+.m14 .m14-seg button[aria-pressed="true"] { background: none; box-shadow: none; }
+.m14 .m14-glide { position: absolute; top: 3px; bottom: 3px; left: 3px; border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); }
+.m14.fx .m14-glide { transition: transform var(--fx-t4) var(--fx-in), width var(--fx-t4) var(--fx-in); }
+.m14 .m14-countrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.m14 .m14-countrow .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.m14 .m14-count { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.m14.fx .m14-count.emph { animation: m14-emph 400ms var(--fx-std); }
+@keyframes m14-emph { from { color: var(--accent-ink); } to { color: var(--ink); } }
+/* 4 · The file: the name holds its place; the state beside it changes. */
+.m14 .m14-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; }
+.m14 .m14-fname { display: inline-flex; align-items: center; gap: 6px; }
+.m14 .m14-fstate { min-height: 22px; font-size: 13.5px; }
+.m14 .m14-fstate > span { display: inline-flex; align-items: center; gap: 6px; }
+.m14 .m14-fstate .ok .ic { color: var(--add-ink); }
+.m14 .m14-fstate .warn .ic, .m14 .m14-fstate .bad .ic { color: var(--warn); }
+.m14 .m14-fstate .bad { color: var(--warn); font-weight: 600; }
+.m14 .m14-file .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.m14 .m14-results { display: grid; gap: 8px; margin-top: 14px; }
+.m14 .m14-results h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.m14 .m14-sum .sum-beam { flex: 1; }
+/* 5 · Copy: the icon swaps to a check; the check takes the success colour. */
+.m14 .m14-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
+.m14 .m14-copy .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.m14 .m14-copybtn.done { color: var(--add-ink); }
+.m14.fx .m14-copybtn.done .ic { animation: fx-in var(--fx-t3) var(--fx-in); }
+.m14 .m14-copyerr { font-weight: 400; display: inline-flex; align-items: center; gap: 4px; }
+.m14 .spacer { flex: 1; }
+/* Reduced motion from the mock bar, as the OS setting does in the product: words and icons stay, movement goes. */
+.m14.m14-reduce *, .m14.m14-reduce *::before, .m14.m14-reduce *::after { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .m14 *, .m14 *::before, .m14 *::after { transition: none !important; animation: none !important; } }
+@media (max-width: 720px) { .m14 .m14-ctl { margin-left: 0; } }

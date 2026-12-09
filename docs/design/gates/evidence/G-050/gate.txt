@@ -1,0 +1,124 @@
+PASS No sideways overflow, no button label spilling (a-empty-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (a-empty-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (a-empty-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-empty-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-empty-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-error-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (a-error-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (a-error-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-error-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-error-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-connecting-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (a-connecting-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (a-connecting-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-connecting-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-connecting-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-project-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (a-project-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (a-project-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-project-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-project-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-empty-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (b-empty-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (b-empty-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-empty-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-empty-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-error-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (b-error-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (b-error-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-error-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-error-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-connecting-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (b-connecting-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (b-connecting-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-connecting-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-connecting-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-project-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (b-project-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (b-project-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-project-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (b-project-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-empty-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (c-empty-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (c-empty-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-empty-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-empty-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-error-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (c-error-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (c-error-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-error-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-error-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-connecting-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (c-connecting-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (c-connecting-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-connecting-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-connecting-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-project-light-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS Manrope and the theme's surface (c-project-light-1440): Manrope rgb(252, 252, 253)
+PASS R-39/R-25 axe (c-project-light-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-project-light-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (c-project-light-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(252, 252, 253)"}
+PASS No sideways overflow, no button label spilling (a-empty-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (a-empty-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (a-empty-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-empty-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-empty-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-error-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (a-error-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (a-error-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-error-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-error-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-connecting-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (a-connecting-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (a-connecting-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-connecting-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-connecting-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-project-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (a-project-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (a-project-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (a-project-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (a-project-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-empty-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (b-empty-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (b-empty-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-empty-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-empty-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-error-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (b-error-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (b-error-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-error-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-error-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-connecting-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (b-connecting-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (b-connecting-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-connecting-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-connecting-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-project-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (b-project-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (b-project-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (b-project-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (b-project-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-empty-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (c-empty-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (c-empty-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-empty-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-empty-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-error-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (c-error-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (c-error-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-error-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-error-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-connecting-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (c-connecting-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (c-connecting-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-connecting-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-connecting-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-project-dark-1440): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Manrope and the theme's surface (c-project-dark-1440): Manrope rgb(17, 17, 19)
+PASS R-39/R-25 axe (c-project-dark-1440): 0 violations
+PASS No sideways overflow, no button label spilling (c-project-dark-1024): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS No sideways overflow, no button label spilling (c-project-dark-512): {"overflow":0,"spill":[],"font":"Manrope","bg":"rgb(17, 17, 19)"}
+PASS Tab goes URL, token, relay, Remember me: a-org,a-pat,a-relay,a-rem
+PASS The focus ring is the workspace's (2 px solid): solid 2px
+PASS The refused token names the field: aria-invalid and the error read with it
+PASS No console or page errors

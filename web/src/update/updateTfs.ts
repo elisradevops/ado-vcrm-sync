@@ -4,8 +4,9 @@
 // and a history note. A work item changed since the comparison is refused by
 // ADO and reported, never overwritten. Items are written one at a time, so the
 // progress is exact and a failure affects only its own item.
-import { AdoHttpError, adoErrorCode, type AdoRest } from '../probe/adoRest';
+import { AdoHttpError, AdoNetworkError, adoErrorCode, type AdoRest } from '../probe/adoRest';
 import type { FieldWrite } from '../workspace/model';
+import { inFlight } from '../compare/retrieve';
 
 export interface UpdateItem {
   key: string;
@@ -18,6 +19,8 @@ export interface UpdateItem {
 export type UpdateOutcome =
   | { kind: 'updated'; from: number; to: number }
   | { kind: 'changed'; compared: number; now?: number }
+  /** Sent, but ADO's answer never came (no response, or a gateway 502/503/504); never retried by itself. */
+  | { kind: 'unconfirmed'; reason: string }
   /** rule: TFS's rules refused a value (the ALM team's); checked: refused by the dry run, so never sent (DEC-100). */
   | { kind: 'failed'; reason: string; rule?: boolean; checked?: boolean };
 
@@ -40,8 +43,15 @@ export function patchFor(item: UpdateItem, note: string): unknown[] {
 // ADO answers a failed "test /rev" with a conflict or a precondition failure; older servers with 400 and a TF code.
 const isRevConflict = (err: AdoHttpError) => err.status === 409 || err.status === 412 || (err.status === 400 && /TF26071|VS403351|\btest\b.*\brev\b|\brev\b.*\bfail/i.test(err.body));
 
+/**
+ * Azure DevOps could not be reached: the request got no answer (AdoNetworkError; a bug in our own code is not this), or a gateway in between (the relay, a proxy) said
+ * ADO did not answer (502, 503, 504). Not an answer from ADO about the work item.
+ */
+export const isUnreachable = (err: unknown) => err instanceof AdoNetworkError || (err instanceof AdoHttpError && [502, 503, 504].includes(err.status));
+
 function failureText(err: unknown, fields: string[] = []): string {
-  if (!(err instanceof AdoHttpError)) return err instanceof TypeError ? 'Azure DevOps could not be reached.' : (err as Error).message;
+  if (isUnreachable(err)) return `Azure DevOps could not be reached.${err instanceof AdoHttpError ? ` (${adoErrorCode(err)})` : ''}`;
+  if (!(err instanceof AdoHttpError)) return (err as Error).message;
   const code = `(${adoErrorCode(err)})`;
   if (err.status === 401) return `Azure DevOps did not accept your sign-in. ${code}`;
   if (err.status === 403) return `You do not have permission to edit this work item. ${code}`;
@@ -54,8 +64,10 @@ function failureText(err: unknown, fields: string[] = []): string {
 export type CheckOutcome =
   | { kind: 'ok' }
   | { kind: 'changed'; compared: number; now?: number }
-  /** rule: TFS's process rules or lists refused a value, something the ALM team owns; otherwise access or reach. */
-  | { kind: 'refused'; reason: string; rule: boolean; fields: string[] };
+  /** rule: TFS's process rules or lists refused a value, something the ALM team owns; otherwise access. */
+  | { kind: 'refused'; reason: string; rule: boolean; fields: string[] }
+  /** TFS could not be reached, so the item was not checked at all (not a refusal); checking again may pass. */
+  | { kind: 'unreachable'; reason: string };
 
 /**
  * The fields ADO's rule check refused (RuleValidationErrors), by the name people know: the field name from ADO's own
@@ -87,19 +99,24 @@ export async function checkOne(ado: AdoRest, item: UpdateItem, note: string): Pr
     return { kind: 'ok' };
   } catch (err) {
     if (err instanceof AdoHttpError && isRevConflict(err)) return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
+    if (isUnreachable(err)) return { kind: 'unreachable', reason: failureText(err) };
     const rule = isRuleError(err);
     const fields = rule ? ruleFields(err.body) : [];
     return { kind: 'refused', reason: failureText(err, fields), rule, fields };
   }
 }
 
-/** Checks the items one by one with ADO's dry run, reporting each outcome as it lands. Stops early only when cancelled. */
+/**
+ * Checks the items with ADO's dry run, a few at a time (it saves nothing, so order does not matter; performance review
+ * #5), reporting each outcome as it lands. Cancelling starts no further check.
+ */
 export async function checkAll(ado: AdoRest, items: UpdateItem[], note: (item: UpdateItem) => string, onOutcome: (key: string, o: CheckOutcome, done: number) => void, signal?: AbortSignal): Promise<void> {
   let done = 0;
-  for (const item of items) {
+  await inFlight(items.map((item) => async () => {
     if (signal?.aborted) return;
-    onOutcome(item.key, await checkOne(ado, item, note(item)), ++done);
-  }
+    const o = await checkOne(ado, item, note(item));
+    if (!signal?.aborted) onOutcome(item.key, o, ++done); // an answer after the cancel is not reported
+  }));
 }
 
 export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): Promise<UpdateOutcome> {
@@ -110,6 +127,8 @@ export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): P
     if (err instanceof AdoHttpError && isRevConflict(err)) {
       return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
     }
+    // The request may have been saved before its answer was lost.
+    if (isUnreachable(err)) return { kind: 'unconfirmed', reason: `TFS did not confirm the update, so it may or may not have saved it.${err instanceof AdoHttpError ? ` (${adoErrorCode(err)})` : ''}` };
     const rule = isRuleError(err);
     return { kind: 'failed', reason: failureText(err, rule ? ruleFields(err.body) : []), ...(rule ? { rule } : {}) };
   }

@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons/Icon';
 import { AlmChip } from './marks';
-import { ALM_WHY, countDictChanges, finalizeDictionary, isStalePair, pairForm, type Dict, type DictDraft } from './model';
+import { ALM_WHY, dictUnsaved, finalizeDictionary, isStalePair, pairForm, type Dict, type DictDraft } from './model';
 
 export interface DictField {
   field: string;
@@ -23,16 +23,23 @@ export interface DictField {
 }
 
 export type DictSaveResult = { ok: true; text: string } | { ok: false; text: string; conflict?: boolean };
+/** A save that failed (VCRM-E03), kept by the workspace so it outlives the drawer: the reason, and ADO's own words apart. */
+export interface DictFailure { text: string; detail?: string; conflict?: boolean }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const pairCount = (d: Dict) => Object.values(d).reduce((n, p) => n + Object.keys(p).length, 0);
 
-export function DictionaryDrawer({ project, fileName, fields, applied, state, setState, storeOff, onSave, onClose }: {
+export function DictionaryDrawer({ project, fileName, fields, applied, saved, failure, onDiscardSaved, state, setState, storeOff, onSave, onClose }: {
   project: string;
   fileName?: string;
   fields: DictField[];
   applied: Dict;
+  /** The project's last saved pairs; null when nothing is saved here (store off). */
+  saved: Dict | null;
+  /** The last save failed: the session uses pairs the project does not have. */
+  failure: DictFailure | null;
+  onDiscardSaved: () => void;
   state: DictDraft;
   setState: (s: DictDraft) => void;
   storeOff: boolean;
@@ -55,12 +62,17 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
   const [q, setQ] = useState('');
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<DictSaveResult | null>(null);
+  // DEC-102: the cell just edited takes the selection tint and lets it go (a new key replays it on the next edit).
+  const [edited, setEdited] = useState<{ at: string; n: number } | null>(null);
   const { draft, removed } = state;
-  const changes = countDictChanges(applied, state);
+  // After a failed save, unsaved means "not what the project has", not "not what this session uses" (VCRM-E03).
+  const { changes, failed } = dictUnsaved(applied, saved, !!failure, state);
+  const shown = failed ? failure : null;
   const term = q.trim().toLowerCase();
 
   const setPair = (field: string, code: string, to: string) => {
     setResult(null);
+    setEdited((e) => ({ at: `${field}|${code}`, n: (e?.n ?? 0) + 1 }));
     setState({ draft: { ...draft, [field]: { ...(draft[field] ?? {}), [code]: to } }, removed });
   };
   const toggleRemove = (field: string, code: string) => {
@@ -93,7 +105,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
       </header>
       <div className="dict">
         <div className="dict-tools">
-          <label className="search" htmlFor="dict-q"><Icon name="search" size={16} /><span className="sr">Search the dictionary</span><input id="dict-q" type="search" placeholder="Search codes or TFS values" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          <label className="search" htmlFor="dict-q"><span className="sr">Search </span><span className="search-what">Code or TFS value</span><span className="search-box"><Icon name="search" size={16} /><input id="dict-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} /></span></label>
           <span className="muted">{plural(pairCount(finalizeDictionary(draft, removed)), 'pair')} · {storeOff ? 'for this session' : `applies to every comparison in ${project}`}</span>
         </div>
         {!fields.length && <p className="note" role="status">No pairs yet. Codes your file uses that are not TFS values appear here once columns are paired; you can also add a pair below a field.</p>}
@@ -118,7 +130,9 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                       <tr key={code} className={!to ? 'unpaired' : gone ? 'dict-gone' : undefined}>
                         <td className="value-code"><b className="mono">{code}</b></td>
                         <td className="arrow" aria-hidden="true"><Icon name="arrow_right" size={16} /></td>
-                        <td>
+                        <td className="dict-to">
+                          {/* Only this layer is replaced to replay the mark, so the select keeps the focus. */}
+                          {edited?.at === `${f.field}|${code}` && <span key={edited.n} className="dict-flash" aria-hidden="true" />}
                           {f.allowed.length ? (
                             <select aria-label={`TFS value for ${code} in ${f.label}`} value={to ?? ''} disabled={gone} onChange={(e) => setPair(f.field, code, e.target.value)}>
                               {!to && <option value="">Not paired</option>}
@@ -130,7 +144,7 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
                         </td>
                         {f.usage && <td className="dict-use">{rows ? <span className={to ? 'muted' : 'warn-text'}>{plural(rows, 'row')}{to ? '' : ', not paired'}</span> : <span className="tag">not in this file</span>}</td>}
                         <td className="dict-act">
-                          {to && <button type="button" className="btn small" aria-label={`${gone ? 'Undo removing' : 'Remove'} ${code} → ${to}`} onClick={() => toggleRemove(f.field, code)}>{gone ? 'Undo' : 'Remove'}</button>}
+                          {to && <button type="button" className="btn small dict-undo" aria-label={`${gone ? 'Undo removing' : 'Remove'} ${code} → ${to}`} onClick={() => toggleRemove(f.field, code)}>{gone ? <><Icon name="arrow_undo" size={16} />Undo</> : 'Remove'}</button>}
                         </td>
                       </tr>
                     );
@@ -143,12 +157,17 @@ export function DictionaryDrawer({ project, fileName, fields, applied, state, se
         ))}
       </div>
       <div className="dict-save" role="status">
-        {result && !result.ok ? <span className="warn-text">{result.text}</span>
-          : changes ? <><b>{plural(changes, 'change')} not saved.</b> <span className="muted">{storeOff ? 'They apply to this session only: the VCRM Sync extension is not installed in this collection.' : `Saved for everyone comparing in ${project}.`}</span></>
-          : <span className="muted">{result?.ok ? result.text : 'All changes saved.'}</span>}
+        {shown ? (
+          <span className="dict-failed">
+            <span className="warn-text"><Icon name="warning" filled size={16} /> <b>{plural(changes, 'change')} not saved.</b> {shown.text}</span>
+            {shown.detail && <details className="dict-detail"><summary>Details</summary><span className="mono">{shown.detail}</span></details>}
+          </span>
+        ) : changes ? <><span className="tag dict-unsaved">Unsaved</span><b>{plural(changes, 'change')} not saved.</b> <span className="muted">{storeOff ? 'They apply to this session only: the VCRM Sync extension is not installed in this collection.' : `Saved for everyone comparing in ${project}.`}</span></>
+          : result?.ok ? <span className="dict-saved"><span className="fx-done"><Icon name="checkmark_circle" filled size={16} /></span>{result.text}</span>
+            : <span className="muted">All changes saved.</span>}
         <span className="spacer" />
-        {result && !result.ok && result.conflict && <button type="button" className="btn" disabled={saving} onClick={() => void save(true)}>Save mine anyway</button>}
-        <button type="button" className="btn" disabled={!changes || saving} onClick={() => { setResult(null); setState({ draft: applied, removed: {} }); }}>Discard</button>
+        {shown?.conflict && <button type="button" className="btn" disabled={saving} onClick={() => void save(true)}>Save mine anyway</button>}
+        <button type="button" className="btn" disabled={!changes || saving} onClick={() => { setResult(null); if (failed) onDiscardSaved(); else setState({ draft: applied, removed: {} }); }}>Discard</button>
         <button type="button" className="btn primary" disabled={!changes || saving} onClick={() => void save()}>{saving ? 'Saving…' : storeOff ? 'Use these pairs' : 'Save the dictionary'}</button>
       </div>
     </dialog>

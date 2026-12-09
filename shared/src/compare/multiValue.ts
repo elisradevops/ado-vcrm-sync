@@ -36,14 +36,44 @@ export interface MappedValue {
   rules: TextRule[];
 }
 
+// Lookups by comparison form, built once per dictionary and per allowed list and kept while that object lives: a lookup
+// is one normalization of the value instead of one per pair and allowed value. The first match wins, as a scan would.
+const pairIndex = new WeakMap<Record<string, string>, Map<string, string>>();
+const allowedIndex = new WeakMap<string[], Map<string, string>>();
+function indexOfPairs(pairs: Record<string, string>): Map<string, string> {
+  let m = pairIndex.get(pairs);
+  if (!m) {
+    m = new Map();
+    for (const k of Object.keys(pairs)) {
+      const f = comparisonForm(k).toLowerCase();
+      if (!m.has(f)) m.set(f, k);
+    }
+    pairIndex.set(pairs, m);
+  }
+  return m;
+}
+/** Comparison form to the allowed value it came from (the first, when two share a form). */
+export function indexOfAllowed(allowed: string[]): Map<string, string> {
+  let m = allowedIndex.get(allowed);
+  if (!m) {
+    m = new Map();
+    for (const a of allowed) {
+      const f = comparisonForm(a);
+      if (!m.has(f)) m.set(f, a);
+    }
+    allowedIndex.set(allowed, m);
+  }
+  return m;
+}
+
 /** Maps one customer value to the TFS vocabulary: dictionary pair first, then an allowed value with the same comparison form. */
 export function mapValue(value: string, mapping: ValueMapping): MappedValue {
   const form = comparisonForm(value);
   // Dictionary keys are codes the PM typed; they match regardless of case.
-  const pairKey = Object.keys(mapping.pairs ?? {}).find((k) => comparisonForm(k).toLowerCase() === form.toLowerCase());
+  const pairKey = mapping.pairs ? indexOfPairs(mapping.pairs).get(form.toLowerCase()) : undefined;
   if (pairKey !== undefined) return { original: value, mapped: mapping.pairs![pairKey], rules: [] };
   if (mapping.allowedValues) {
-    const allowed = mapping.allowedValues.find((a) => comparisonForm(a) === form);
+    const allowed = indexOfAllowed(mapping.allowedValues).get(form);
     if (allowed !== undefined) return { original: value, mapped: allowed, rules: compareText(value, allowed).rules };
     return { original: value, mapped: null, rules: [] }; // no valid mapping, open list or not (DEC-098)
   }

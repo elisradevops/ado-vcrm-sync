@@ -1,6 +1,6 @@
 // The last comparison, kept for this tab (DEC-096): sealed, restored, cleared.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { KeyStore } from '../session/sessionStore';
+import { seal, type KeyStore } from '../session/sessionStore';
 import { clearAllResults, createResultStore, type StoredResults } from './resultStore';
 
 const memoryKeys = (): KeyStore & { key: CryptoKey | null } => {
@@ -38,6 +38,19 @@ describe('createResultStore', () => {
     const store = createResultStore('p', memoryKeys(), sessionStorage);
     expect(await store.save(results(3000))).toBe(true);
     expect((await store.load())?.view.rows).toHaveLength(3000);
+  });
+  it('stores it gzipped: a fraction of the plain text (performance review #2)', async () => {
+    const store = createResultStore('p', memoryKeys(), sessionStorage);
+    const r = results(3000);
+    await store.save(r);
+    const kept = sessionStorage.getItem('vcrm-sync:results:p')!;
+    expect(JSON.parse(kept).z).toBe('gzip');
+    expect(kept.length).toBeLessThan(JSON.stringify(r).length / 3);
+  });
+  it('still opens a comparison kept by the previous build (sealed text, not gzipped)', async () => {
+    const keys = memoryKeys();
+    sessionStorage.setItem('vcrm-sync:results:p', JSON.stringify(await seal(keys, JSON.stringify(results()))));
+    expect((await createResultStore('p', keys, sessionStorage).load())?.view.rows).toHaveLength(results().view.rows.length);
   });
   it('keeps each project apart', async () => {
     const keys = memoryKeys();

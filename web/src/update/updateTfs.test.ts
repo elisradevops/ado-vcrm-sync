@@ -1,7 +1,7 @@
 // Updating TFS (DEC-084): one JSON Patch per item that tests the compared
 // revision first; a changed item is refused and reported, never overwritten.
 import { describe, expect, it } from 'vitest';
-import { AdoHttpError, type AdoRest } from '../probe/adoRest';
+import { AdoHttpError, AdoNetworkError, type AdoRest } from '../probe/adoRest';
 import { checkAll, checkOne, historyNote, patchFor, ruleFields, updateAll, updateOne, type UpdateItem } from './updateTfs';
 
 /** Work items with revisions; PATCH honors "test /rev" as ADO does (409 on a mismatch). */
@@ -94,15 +94,62 @@ describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
     const out = await checkOne(fakeAdo({ 7: { rev: 1, fields: {} } }, [7]), item('a', 7, 1), 'n');
     expect(out).toMatchObject({ kind: 'refused', rule: false, fields: [] });
   });
-  it('checks every item in order and stops when cancelled', async () => {
+  it('checks every item, counting as they land, and reports nothing after a cancel', async () => {
     const ado = fakeAdo({ 1: { rev: 1, fields: {} }, 2: { rev: 1, fields: {} }, 3: { rev: 1, fields: {} } }, [], [2]);
     const seen: string[] = [];
     await checkAll(ado, [item('a', 1, 1), item('b', 2, 1), item('c', 3, 1)], () => 'n', (k, o, done) => seen.push(`${done}:${k}:${o.kind}`));
-    expect(seen).toEqual(['1:a:ok', '2:b:refused', '3:c:ok']);
+    expect(seen.map((s) => s.slice(2)).sort()).toEqual(['a:ok', 'b:refused', 'c:ok']);
+    expect(seen.map((s) => s.split(':')[0])).toEqual(['1', '2', '3']);
     const ctl = new AbortController();
     const once: string[] = [];
     await checkAll(ado, [item('a', 1, 1), item('b', 2, 1)], () => 'n', (k) => { once.push(k); ctl.abort(); }, ctl.signal);
     expect(once).toEqual(['a']);
+  });
+  it('checks a few items at a time, never more than four (performance review #5)', async () => {
+    const ado = fakeAdo(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, { rev: 1, fields: {} }])), [], []);
+    let now = 0;
+    let most = 0;
+    const send = ado.send.bind(ado);
+    ado.send = async (...args: Parameters<typeof send>) => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 5));
+      now--;
+      return send(...args);
+    };
+    const seen: string[] = [];
+    await checkAll(ado, Array.from({ length: 10 }, (_, i) => item(String(i), i + 1, 1)), () => 'n', (k) => seen.push(k));
+    expect(seen).toHaveLength(10);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('TFS unreachable (UX review VCRM-01)', () => {
+  it('a network failure or a gateway error is "not checked", never a refusal', async () => {
+    for (const err of [new AdoNetworkError('https://tfs/x', new TypeError('Failed to fetch')), new AdoHttpError(502, 'x', 'Bad Gateway'), new AdoHttpError(504, 'x', '')]) {
+      const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+      ado.send = async () => { throw err; };
+      expect(await checkOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unreachable', reason: expect.stringMatching(/^Azure DevOps could not be reached\./) });
+    }
+  });
+  it('a bug in our own code (a plain TypeError) is not reported as an outage', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); };
+    expect(await checkOne(ado, item('a', 7, 1), 'n')).toMatchObject({ kind: 'refused', rule: false });
+  });
+  it('at write time a gateway error is unconfirmed, not "not updated": ADO may have saved it (VCRM-E01)', async () => {
+    for (const status of [502, 503, 504]) {
+      const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+      let sent = 0;
+      ado.send = async () => { sent++; throw new AdoHttpError(status, 'x', 'Gateway'); };
+      expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unconfirmed', reason: `TFS did not confirm the update, so it may or may not have saved it. (${status})` });
+      expect(sent).toBe(1); // never sent again by itself
+    }
+  });
+  it('at write time no answer at all is unconfirmed too: the request may have reached TFS', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new AdoNetworkError('https://tfs/x', new TypeError('Failed to fetch')); };
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unconfirmed', reason: 'TFS did not confirm the update, so it may or may not have saved it.' });
   });
 });
 

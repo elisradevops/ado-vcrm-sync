@@ -2,7 +2,7 @@
 // Customer ID (N-9), statuses (DEC-004), exceptions (EXC-1..3, DEC-045),
 // empty values (N-8, N-11) and run integrity (PF-04, R-001..R-004).
 import { customerIdKey } from './ids.js';
-import { byRuleNumber, compareMulti, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
+import { byRuleNumber, compareMulti, indexOfAllowed, mapValue, splitMulti, type MultiRule, type ValueMapping } from './multiValue.js';
 import { compareText, comparisonForm } from './text.js';
 import { allowedValuesFor, cascadedTargetFields, type CascadeManifest } from '../cascade.js';
 
@@ -139,6 +139,8 @@ export interface RunOutput {
   integrity: Integrity;
 }
 
+/** "29", "29 and 30", "4, 5 and 9". */
+const listWords = (xs: (string | number)[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
 const items = (n: number) => `${n} work item${n === 1 ? '' : 's'}`;
 
@@ -186,7 +188,7 @@ export function compareRun(input: RunInput): RunOutput {
   for (const row of input.customer) {
     const key = customerIdKey(row.id);
     if (key === null) {
-      exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared.` });
+      exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared. If it is a requirement, add its Customer ID in the file, then compare again; a section heading or a note can stay as it is.` });
       results.push(exceptionResult(`row:${row.row}`, [row], []));
       continue;
     }
@@ -215,7 +217,10 @@ export function compareRun(input: RunInput): RunOutput {
     const ids = items.map((t) => t.id);
 
     if (rows.length > 1 || items.length > 1) {
-      exceptions.push({ kind: 'duplicate-id', scope: 'row', rows: rowNums, tfsIds: ids, detail: `Customer ID ${rows[0]?.id ?? items[0].customerId} appears more than once, so none of its rows were compared.` });
+      // Where it repeats and what to do, so the PM can fix it without opening the report (UX review VCRM-08).
+      const where = [rows.length > 1 && `in rows ${listWords(rowNums)} of the customer file`, items.length > 1 && `on work items ${listWords(ids)} in TFS`].filter(Boolean).join(' and ');
+      const fix = [rows.length > 1 && 'give each requirement its own Customer ID in the file', items.length > 1 && 'keep the ID on one work item in TFS'].filter(Boolean).join(' and ');
+      exceptions.push({ kind: 'duplicate-id', scope: 'row', rows: rowNums, tfsIds: ids, detail: `Customer ID ${rows[0]?.id ?? items[0].customerId} appears more than once, ${where}, so none of them were compared. To compare it, ${fix}, then compare again.` });
       results.push(exceptionResult(key, rows, ids));
       continue;
     }
@@ -249,7 +254,7 @@ export function compareRun(input: RunInput): RunOutput {
       // One exception per cause (DEC-100): a value the list lacks, and one a cascade rule rules out for this item. One
       // entry per customer code (values[i] is what customerValues[i] pairs to), so two codes paired to the same value
       // are both named.
-      const onList = (v: string) => !!spec.allowedValues?.some((a) => comparisonForm(a) === comparisonForm(v));
+      const onList = (v: string) => !!spec.allowedValues && indexOfAllowed(spec.allowedValues).has(comparisonForm(v));
       const given = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
       const seen = new Set<string>();
       const refused = given
@@ -299,7 +304,7 @@ function compareField(spec: FieldSpec, c: string, t: string, allowed: string[] |
   const choice = spec.kind === 'single' || spec.kind === 'multi';
   const values = spec.kind === 'multi' ? splitMulti(c) : isEmpty(c) ? [] : [c.trim()];
   const notAllowed = choice && allowed
-    ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !allowed.some((a) => comparisonForm(a) === comparisonForm(m)))
+    ? values.map((v) => mapValue(v, spec).mapped).filter((m): m is string => m !== null && !indexOfAllowed(allowed).has(comparisonForm(m)))
     : [];
   if (isEmpty(c) || isEmpty(t)) {
     // An empty TFS field is exactly where a customer value would be written, so it is checked too.
