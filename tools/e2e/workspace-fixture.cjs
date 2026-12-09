@@ -1011,7 +1011,7 @@ let openBrowser = null;
     await dr.getByRole('button', { name: 'Update 3 work items', exact: true }).waitFor();
     const failList = await dr.locator('#check-fail').innerText();
     ok('The dry run finds the rule refusal before anything is sent: "Would fail" names it, with the ALM chip', failList.includes('51015') && failList.includes("TFS's rules refuse the value of State.") && (await dr.locator('#check-fail .alm-chip').count()) === 1, failList.replace(/\s+/g, ' ').slice(0, 200));
-    ok('When the check ends, the focus is on Update', (await dr.evaluate(() => document.activeElement?.textContent ?? '')).includes('Update 3 work items'));
+    ok('When the check ends, the focus is on its summary, so the lists are read before Update (owner, 2026-12-09)', await dr.evaluate(() => document.activeElement?.id === 'confirm-title' && document.activeElement.textContent === 'Update 3 work items in TFS?'));
     await axe(dr, 'confirmation after the dry run');
     await dr.locator('dialog[open]').screenshot({ path: `${OUT}/dry-run-confirm.png` });
     const dry = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
@@ -1033,6 +1033,97 @@ let openBrowser = null;
     dr.errors = dr.errors.filter((e) => !e.includes('status of 400') && !e.includes('404'));
     ok('No console or page errors (dry run)', dr.errors.length === 0, dr.errors.slice(0, 3).join(' | '));
     await dr.context().close();
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+  }
+
+  // The UX review (Codex, 2026-12-09, G-049): its findings VCRM-01 to VCRM-08, fixed.
+  {
+    await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
+    const ux = await setUp(browser, { width: 1024, height: 768 });
+    await fillSetup(ux);
+    await compare(ux);
+    // VCRM-05: the Customer ID stays in view when the ledger scrolls sideways (DEC-034).
+    await ux.fill('#q', 'FAL-2.1');
+    await ux.locator('[data-key="FAL-2.1"]').click();
+    await ux.locator('.scroller').evaluate((s) => { s.scrollLeft = s.scrollWidth; });
+    await ux.waitForTimeout(100);
+    const pin = await ux.evaluate(() => { const sc = document.querySelector('.scroller'); const s = sc.getBoundingClientRect(); const c = document.querySelector('[data-key="FAL-2.1"] .c.id').getBoundingClientRect(); return { scrolled: sc.scrollLeft > 0, visible: c.left >= s.left - 1 && c.right <= s.right + 1 }; });
+    ok('VCRM-05 The Customer ID stays in view when the ledger is scrolled to its right edge (1,024 px, details open)', pin.scrolled && pin.visible, JSON.stringify(pin));
+    await ux.screenshot({ path: `${OUT}/ux-pinned-id.png` });
+    await ux.locator('.scroller').evaluate((s) => { s.scrollLeft = 0; });
+    await ux.fill('#q', '');
+
+    // VCRM-01: ADO unreachable during the check is "not checked", with Check again; nothing is sent.
+    await fetch('http://localhost:8090/_stub/patches', { method: 'DELETE', headers: STUB_AUTH });
+    await fetch('http://localhost:8090/_stub/outage', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ on: true }) });
+    await ux.getByRole('button', { name: /^Update (all )?5 (Differs )?in TFS/ }).click(); // the short label at 1,024 px
+    await ux.waitForSelector('#check-unreached');
+    const down = await ux.locator('dialog[open]').innerText();
+    ok('VCRM-01 TFS unreachable: the dialog says it could not be reached and nothing was written, not "would refuse"', down.includes('TFS could not be reached') && down.includes('Nothing was written to TFS.') && down.includes('so the 5 work items could not be checked') && !down.includes('would refuse') && !down.includes('Would fail'), down.replace(/\s+/g, ' ').slice(0, 220));
+    const dlg = ux.locator('dialog[open]');
+    ok('VCRM-01 It offers Check again, not Update', (await dlg.getByRole('button', { name: 'Check again' }).count()) === 1 && (await dlg.getByRole('button', { name: /^Update/ }).count()) === 0);
+    ok('VCRM-01 The focus is on its summary', await ux.evaluate(() => document.activeElement?.id === 'confirm-title'), await ux.evaluate(() => `${document.activeElement?.tagName}#${document.activeElement?.id}`));
+    await axe(ux, 'confirmation with TFS unreachable');
+    await ux.locator('dialog[open]').screenshot({ path: `${OUT}/ux-tfs-unreachable.png` });
+    await fetch('http://localhost:8090/_stub/outage', { method: 'POST', headers: STUB_AUTH, body: JSON.stringify({ on: false }) });
+    await ux.getByRole('button', { name: 'Check again' }).click();
+    await ux.getByRole('button', { name: 'Update 5 work items', exact: true }).waitFor();
+    ok('VCRM-01 Once TFS answers, Check again checks them and offers the update', (await ux.locator('dialog[open]').innerText()).includes('Will be updated (5)'));
+    await ux.keyboard.press('Escape');
+    const sentDown = await (await fetch('http://localhost:8090/_stub/patches', { headers: STUB_AUTH })).json();
+    ok('VCRM-01 Nothing was written: only dry runs reached TFS', sentDown.length > 0 && sentDown.every((x) => x.validateOnly), JSON.stringify(sentDown));
+    ux.errors = ux.errors.filter((e) => !e.includes('status of 502'));
+
+    // VCRM-04: at 200% zoom (1,024 px is 512 CSS px) every summary action stays on screen, each label on one line.
+    await ux.setViewportSize({ width: 512, height: 384 });
+    await ux.waitForTimeout(300);
+    const zoom = await ux.evaluate(() => {
+      const off = [...document.querySelectorAll('.vcrm *')].filter((el) => !el.closest('.scroller') && getComputedStyle(el).visibility !== 'hidden').filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((el) => el.className);
+      const wrapped = [...document.querySelectorAll('.sum-actions .btn')].filter((b) => b.getBoundingClientRect().height > 44).length;
+      return { overflow: document.documentElement.scrollWidth - innerWidth, off: off.slice(0, 5), wrapped };
+    });
+    ok('VCRM-04 At 200% zoom no element crosses the window, and no action label wraps inside its button', zoom.overflow <= 0 && zoom.off.length === 0 && zoom.wrapped === 0, JSON.stringify(zoom));
+    await ux.screenshot({ path: `${OUT}/ux-zoom-200.png` });
+    await ux.setViewportSize({ width: 1024, height: 768 });
+
+    // VCRM-08: the duplicate ID's details name every row and the fix.
+    await ux.locator('[data-filter="exception"]').click();
+    await ux.locator('[data-key="FAL-4.3"]').click();
+    const dup = await ux.locator('#insp').innerText();
+    ok('VCRM-08 Duplicate ID details name every row and what to do', dup.includes('in rows 29 and 30 of the customer file') && dup.includes('then compare again'), dup.replace(/\s+/g, ' ').slice(0, 220));
+    await ux.locator('[data-filter="all"]').click();
+
+    // VCRM-07: Escape closes Help when the focus is outside it, and gives the focus back to Help.
+    await ux.locator('#help-button').click();
+    await ux.waitForSelector('#guide');
+    await ux.locator('#q').focus();
+    await ux.keyboard.press('Escape');
+    await ux.waitForTimeout(150);
+    ok('VCRM-07 Escape closes Help with the focus outside it, and the focus returns to Help', (await ux.locator('#guide').count()) === 0 && await ux.evaluate(() => document.activeElement?.id === 'help-button'));
+
+    // VCRM-06: "Take the tour again" from the results opens the setup and starts at the first step.
+    await ux.locator('#help-button').click();
+    await ux.waitForSelector('#guide');
+    await ux.locator('#tour-again').click();
+    await ux.waitForSelector('.tour-card');
+    const tourTitle = await ux.locator('#tour-title').innerText();
+    ok('VCRM-06 The tour from the results opens the setup and starts at step 1, the query', (await ux.locator('main.steps').count()) === 1 && /^1 of \d · The TFS query$/.test(tourTitle), tourTitle);
+    await ux.keyboard.press('Escape');
+
+    // VCRM-03: a text file named .xlsx is refused, and the current results stay.
+    await ux.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'Results' }).click();
+    await ux.waitForSelector('[data-key]');
+    await ux.locator('#new-comparison').click();
+    await ux.setInputFiles('#vcrm-file', { name: 'broken.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('This is not a spreadsheet') });
+    const err = ux.locator('.error[role="alert"]', { hasText: 'broken.xlsx' });
+    await err.waitFor();
+    ok('VCRM-03 A text file named .xlsx is refused with the cause', (await err.innerText()).includes('broken.xlsx is not an Excel workbook'));
+    ok('VCRM-03 The current results stay: the trail still offers them', (await ux.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'Results' }).count()) === 1);
+    await ux.getByRole('button', { name: 'Keep the current results' }).click();
+    await ux.waitForSelector('[data-key]');
+    ok('VCRM-03 Keep the current results brings back the same comparison', (await ux.locator('[data-filter="all"] .cnt').innerText()).trim() === '31');
+    ok('No console or page errors (UX review fixes)', ux.errors.length === 0, ux.errors.slice(0, 3).join(' | '));
+    await ux.context().close();
     await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
   }
 

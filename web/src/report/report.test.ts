@@ -126,6 +126,13 @@ describe('buildReport on the fixtures', () => {
     expect(v.length).toBeGreaterThan(1);
     expect(rows('Summary').find((r) => r[0] === 'Values to fix')?.[1]).toBe(`${v.length - 1} (ALM: 0)`);
   });
+  it('a filtered export whose rows have nothing to fix says so for those rows, and how many the full comparison has (VCRM-02)', () => {
+    const only = view.rows.filter((r) => r.status === 'matches').slice(0, 1);
+    const f = XLSX.read(writeXlsx(buildReport(view, { fileName: 'f.xlsx', sheetName: 'VCRM', queryPath: 'q', idField: 'Customer ID', valuePairs: 0, comparedAt: at }, { rows: only, filter: 'Matches' })));
+    const v = XLSX.utils.sheet_to_json<string[]>(f.Sheets['Values to fix (ALM)'], { header: 1, defval: '' });
+    const full = rows('Values to fix (ALM)').length - 1;
+    expect(v[1][1]).toBe(`No values to fix in the exported rows. The full comparison has ${full} value${full === 1 ? '' : 's'} to fix (ALM: 0). Export without a filter to list them all.`);
+  });
   it('names the file after the customer file and the date', () => {
     expect(reportFileName('Falcon VCRM (rev C).xlsx', at)).toBe('vcrm-comparison-Falcon-VCRM-rev-C-2026-12-07.xlsx');
   });

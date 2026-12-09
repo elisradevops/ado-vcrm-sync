@@ -721,3 +721,17 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .check-group .ic { display: inline-flex; color: var(--accent-ink); }
 .vcrm .check-group.check-fail, .vcrm .check-group.check-fail .ic { color: var(--neg-ink); }
 .vcrm .confirm-list .alm-chip { vertical-align: middle; }
+/* A check TFS could not run (unreachable): amber, as a warning, not the red of a refusal. */
+.vcrm .check-group.check-unreached, .vcrm .check-group.check-unreached .ic { color: var(--warn); }
+.vcrm .confirm-dialog h2[tabindex="-1"]:focus { outline: none; }
+.vcrm .confirm-dialog h2[tabindex="-1"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* At 200% zoom (1,024 px is then 512 CSS px) the summary's actions wrap onto more lines, each label on one line, and
+   none crosses the window's edge (UX review VCRM-04; WCAG 1.4.4, 1.4.10). */
+.vcrm .sum-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; min-width: 0; }
+.vcrm .sum-actions .btn { white-space: nowrap; }
+/* DEC-034: the Customer ID stays in view when the ledger scrolls sideways (UX review VCRM-05). The cell fills the row's
+   height and takes the row's background, so text never shows through; a hairline marks its edge. */
+.vcrm .hrow .c.id, .vcrm .drow .c.id { position: sticky; left: 0; z-index: 1; align-self: stretch; background: var(--surface); box-shadow: 1px 0 0 var(--rule); }
+.vcrm .drow:hover .c.id { background: var(--surface-2); }
+.vcrm.fx .drow:active .c.id { background: var(--select); }
+.vcrm .drow[aria-selected="true"] .c.id { background: var(--select); box-shadow: inset 3px 0 0 var(--brand), 1px 0 0 var(--rule); }

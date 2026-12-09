@@ -106,6 +106,21 @@ describe('checkOne / checkAll: ADO\'s dry run (DEC-100)', () => {
   });
 });
 
+describe('TFS unreachable (UX review VCRM-01)', () => {
+  it('a network failure or a gateway error is "not checked", never a refusal', async () => {
+    for (const err of [new TypeError('Failed to fetch'), new AdoHttpError(502, 'x', 'Bad Gateway'), new AdoHttpError(504, 'x', '')]) {
+      const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+      ado.send = async () => { throw err; };
+      expect(await checkOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unreachable', reason: expect.stringMatching(/^Azure DevOps could not be reached\./) });
+    }
+  });
+  it('at write time it says so too', async () => {
+    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+    ado.send = async () => { throw new AdoHttpError(502, 'x', 'Bad Gateway'); };
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'Azure DevOps could not be reached. (502)' });
+  });
+});
+
 describe('a 400 that is not a rule refusal (DEC-100)', () => {
   it('is refused, but not marked as the ALM team\'s', async () => {
     const ado = fakeAdo({ 7: { rev: 1, fields: {} } });

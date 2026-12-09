@@ -81,6 +81,8 @@ let rules = [];
 let fieldFlags = {};
 // Every work item PATCH as it arrives, dry runs included (GET /_stub/patches), so a test can prove what was sent.
 let patchLog = [];
+// An outage (POST /_stub/outage {"on":true}): every ADO route answers 502, as a gateway does when ADO is down.
+let outage = false;
 const ruleError = (field, name, flags) => ({
   $id: '1',
   innerException: null,
@@ -148,6 +150,11 @@ http
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
+      if (p === '/_stub/outage' && req.method === 'POST') {
+        outage = !!JSON.parse(body || '{}').on;
+        return send(res, 204, '');
+      }
+      if (outage && !p.startsWith('/_stub/')) return send(res, 502, 'Bad Gateway', 'text/plain');
       if (p === `${C}/_apis/connectionData`) return send(res, 200, { authenticatedUser: { providerDisplayName: 'Stub User' } });
       // Test hooks: put the fixture items back; make one item change "behind the user's back"; read the history notes.
       if (p === '/_stub/reset' && req.method === 'POST') {
@@ -158,6 +165,7 @@ http
         rules = [];
         fieldFlags = {};
         patchLog = [];
+        outage = false;
         return send(res, 204, '');
       }
       if (p === '/_stub/owui-key' && req.method === 'POST') {

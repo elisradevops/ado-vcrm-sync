@@ -39,6 +39,22 @@ function isContainer(b: Uint8Array): boolean {
 }
 
 /**
+ * Why a file's bytes are not what its name says (UX review VCRM-03), or null. Text in a file named .xlsx would
+ * otherwise be read as a one-column CSV. An .xlsx or .xlsm is a zip; an .xls is a binary workbook, or an HTML or XML
+ * spreadsheet as some tools save it. Other names (.csv, none) are read as they come.
+ */
+export function workbookFormatProblem(name: string, data: ArrayBuffer | Uint8Array): string | null {
+  const b = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+  const zip = b[0] === 0x50 && b[1] === 0x4b;
+  const ole = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0;
+  const markup = new TextDecoder().decode(b.subarray(0, 64)).replace(/^\uFEFF/, '').trimStart().startsWith('<');
+  if ((ext === 'xlsx' || ext === 'xlsm') && !zip) return `${name} is not an Excel workbook, though its name ends in .${ext}.`;
+  if (ext === 'xls' && !ole && !zip && !markup) return `${name} is not an Excel workbook, though its name ends in .xls.`;
+  return null;
+}
+
+/**
  * The encoding of a text file. UTF-8 when the bytes are valid UTF-8 (with or
  * without a BOM). Otherwise Windows-1255, as Excel on Hebrew Windows writes
  * "CSV", when most non-ASCII bytes are Hebrew letters there (0xE0-0xFA) in

@@ -73,19 +73,19 @@ describe('compareRun: empty values', () => {
 describe('compareRun: row-level exceptions', () => {
   it('EXC-1 a row without a Customer ID is an exception, not compared', () => {
     const out = compareRun(input({ customer: [cust(4, 'SYS-1'), cust(6, '  ')] }));
-    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'missing-id', scope: 'row', rows: [6] }));
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'missing-id', scope: 'row', rows: [6], detail: 'Row 6 has no Customer ID, so it was not compared. If it is a requirement, add its Customer ID in the file, then compare again; a section heading or a note can stay as it is.' }));
     expect(out.results.find((r) => r.customerRows.includes(6))!.status).toBe('exception');
   });
   it('EXC-2 a duplicated customer ID excludes every row that has it', () => {
     const out = compareRun(input({ customer: [cust(4, 'SYS-1'), cust(7, 'SYS-3'), cust(8, 'SYS-3')], tfs: [item(1, 'SYS-1'), item(3, 'SYS-3')] }));
-    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'duplicate-id', rows: [7, 8] }));
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'duplicate-id', rows: [7, 8], detail: 'Customer ID SYS-3 appears more than once, in rows 7 and 8 of the customer file, so none of them were compared. To compare it, give each requirement its own Customer ID in the file, then compare again.' }));
     const r = byKey(out, 'SYS-3');
     expect(r.status).toBe('exception');
     expect(r.fields).toEqual([]);
   });
   it('EXC-2 a customer ID held by two TFS items is also excluded', () => {
     const out = compareRun(input({ tfs: [item(1, 'SYS-1'), item(2, 'SYS-1')] }));
-    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'duplicate-id', tfsIds: [1, 2] }));
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'duplicate-id', tfsIds: [1, 2], detail: 'Customer ID SYS-1 appears more than once, on work items 1 and 2 in TFS, so none of them were compared. To compare it, keep the ID on one work item in TFS, then compare again.' }));
     expect(byKey(out, 'SYS-1').status).toBe('exception');
   });
   it('EXC-3 a single value with no pair is "not in dictionary"', () => {

@@ -1,0 +1,15 @@
+PASS When the check ends, the focus is on its summary, so the lists are read before Update (owner, 2026-12-09)
+PASS VCRM-05 The Customer ID stays in view when the ledger is scrolled to its right edge (1,024 px, details open): {"scrolled":true,"visible":true}
+PASS VCRM-01 TFS unreachable: the dialog says it could not be reached and nothing was written, not "would refuse": TFS could not be reached Nothing was written to TFS. Azure DevOps did not answer, so the 5 work items could not be checked. Check the connection, then check again. Update is available once every work item has been checke
+PASS VCRM-01 It offers Check again, not Update
+PASS VCRM-01 The focus is on its summary: H2#confirm-title
+PASS R-39/R-25 axe confirmation with TFS unreachable: 0 violations
+PASS VCRM-01 Once TFS answers, Check again checks them and offers the update
+PASS VCRM-01 Nothing was written: only dry runs reached TFS: [{"id":51014,"validateOnly":true},{"id":51015,"validateOnly":true},{"id":51016,"validateOnly":true},{"id":51017,"validateOnly":true},{"id":51018,"validateOnly":true}]
+PASS VCRM-04 At 200% zoom no element crosses the window, and no action label wraps inside its button: {"overflow":0,"off":[],"wrapped":0}
+PASS VCRM-08 Duplicate ID details name every row and what to do: Exception The system shall reject commands with an invalid checksum FAL-4.3 Row 29 in the customer file Work item 51023 Revision 2, 2026-11-08 12:15 Customer ID FAL-4.3 appears more than once, in rows 29 and 30 of the cu
+PASS VCRM-07 Escape closes Help with the focus outside it, and the focus returns to Help
+PASS VCRM-06 The tour from the results opens the setup and starts at step 1, the query: 1 of 5 · The TFS query
+PASS VCRM-03 A text file named .xlsx is refused with the cause
+PASS VCRM-03 The current results stay: the trail still offers them
+PASS VCRM-03 Keep the current results brings back the same comparison

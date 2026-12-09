@@ -139,6 +139,8 @@ export interface RunOutput {
   integrity: Integrity;
 }
 
+/** "29", "29 and 30", "4, 5 and 9". */
+const listWords = (xs: (string | number)[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
 const items = (n: number) => `${n} work item${n === 1 ? '' : 's'}`;
 
@@ -186,7 +188,7 @@ export function compareRun(input: RunInput): RunOutput {
   for (const row of input.customer) {
     const key = customerIdKey(row.id);
     if (key === null) {
-      exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared.` });
+      exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared. If it is a requirement, add its Customer ID in the file, then compare again; a section heading or a note can stay as it is.` });
       results.push(exceptionResult(`row:${row.row}`, [row], []));
       continue;
     }
@@ -215,7 +217,10 @@ export function compareRun(input: RunInput): RunOutput {
     const ids = items.map((t) => t.id);
 
     if (rows.length > 1 || items.length > 1) {
-      exceptions.push({ kind: 'duplicate-id', scope: 'row', rows: rowNums, tfsIds: ids, detail: `Customer ID ${rows[0]?.id ?? items[0].customerId} appears more than once, so none of its rows were compared.` });
+      // Where it repeats and what to do, so the PM can fix it without opening the report (UX review VCRM-08).
+      const where = [rows.length > 1 && `in rows ${listWords(rowNums)} of the customer file`, items.length > 1 && `on work items ${listWords(ids)} in TFS`].filter(Boolean).join(' and ');
+      const fix = [rows.length > 1 && 'give each requirement its own Customer ID in the file', items.length > 1 && 'keep the ID on one work item in TFS'].filter(Boolean).join(' and ');
+      exceptions.push({ kind: 'duplicate-id', scope: 'row', rows: rowNums, tfsIds: ids, detail: `Customer ID ${rows[0]?.id ?? items[0].customerId} appears more than once, ${where}, so none of them were compared. To compare it, ${fix}, then compare again.` });
       results.push(exceptionResult(key, rows, ids));
       continue;
     }

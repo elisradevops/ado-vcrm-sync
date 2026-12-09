@@ -87,12 +87,14 @@ const STEPS = [
 ];
 
 export function Tour({ onEnd }: { onEnd: () => void }) {
-  // Only the steps whose part is on the page (no AI chip where the server has no AI).
-  const [steps] = useState(() => STEPS.filter((s) => document.querySelector(s.target)));
+  // Only the steps whose part is on the page (no AI chip where the server has no AI). Read once the page around the tour
+  // is on screen: started from Results, the setup appears in the same update, so reading during render would miss it.
+  const [steps, setSteps] = useState<typeof STEPS | null>(null);
+  useLayoutEffect(() => setSteps(STEPS.filter((s) => document.querySelector(s.target))), []);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const step = steps[i];
+  const step = steps?.[i];
   const end = () => {
     markTourSeen();
     onEnd();
@@ -124,13 +126,13 @@ export function Tour({ onEnd }: { onEnd: () => void }) {
     <div className="tour">
       {rect && <div className="tour-ring" style={{ top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 }} aria-hidden="true" />}
       <div ref={card} className="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1} style={{ top, left }}>
-        <h2 id="tour-title">{i + 1} of {steps.length} · {step.title}</h2>
+        <h2 id="tour-title">{i + 1} of {steps!.length} · {step.title}</h2>
         <p id="tour-text">{step.text}</p>
         <div className="inline">
           <button type="button" className="btn small" onClick={end}>Skip the tour</button>
           <span className="spacer" />
           {i > 0 && <button type="button" className="btn small" onClick={() => setI(i - 1)}>Back</button>}
-          <button type="button" className="btn small primary" onClick={() => (i + 1 < steps.length ? setI(i + 1) : end())}>{i + 1 < steps.length ? 'Next' : 'Done'}</button>
+          <button type="button" className="btn small primary" onClick={() => (i + 1 < steps!.length ? setI(i + 1) : end())}>{i + 1 < steps!.length ? 'Next' : 'Done'}</button>
         </div>
       </div>
     </div>

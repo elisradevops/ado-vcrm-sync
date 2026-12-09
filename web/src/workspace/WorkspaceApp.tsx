@@ -5,7 +5,7 @@
 // (pairs and the dictionary) is saved on Compare (DEC-081); the dictionary
 // drawer saves the dictionary at once (DEC-087).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { applyMapping, compareRun, headersOf, readWorkbook, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
+import { applyMapping, compareRun, headersOf, readWorkbook, workbookFormatProblem, suggestColumnField, suggestHeaderRow, suggestIdColumn, suggestPairs, suggestValue, type CustomerWorkbook, type SheetGrid } from '@vcrm-sync/shared';
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
 import '@fontsource/manrope/latin-700.css';
@@ -247,6 +247,19 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   }), [aiAvailable, aiStatus, aiReading]);
   // Help (DEC-094): the guide for the screen in view, and the tour on the first visit in this browser.
   const [helpAt, setHelpAt] = useState<string | null>(null);
+  // Escape closes the open guide wherever the focus is (UX review VCRM-07), unless a dialog or the tour is above it.
+  // Captured first, so the same key does not also close the details panel underneath.
+  useEffect(() => {
+    if (helpAt === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open], .tour')) return;
+      if ((e.target as HTMLElement | null)?.closest?.('#guide')) return; // the guide's own handler closes it
+      e.stopPropagation();
+      setHelpAt(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [helpAt]);
   const [tourOn, setTourOn] = useState(() => !tourSeen());
   const [queryRef, setQueryRef] = useState('');
   const [query, setQuery] = useState<{ busy: boolean; data?: QueryData; error?: string }>({ busy: false });
@@ -430,8 +443,9 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   }
 
   async function loadFile(name: string, size: number, bytes: () => Promise<ArrayBuffer>, sp?: SpFile) {
+    // A file that can't be read leaves the current file and results as they are (UX review VCRM-03): only a file
+    // that reads replaces them.
     if (size === 0) {
-      setFile(null);
       setFileError(`${name} is empty. Choose the customer's VCRM file.`);
       return;
     }
@@ -440,7 +454,14 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     setFileReading({ name, now: big });
     if (big) await nextPaint();
     try {
-      const wb = readWorkbook(await bytes());
+      const data = await bytes();
+      const wrong = workbookFormatProblem(name, data);
+      if (wrong) {
+        setFileError(`${wrong} It may be damaged or another kind of file. Choose the customer's VCRM workbook.`);
+        setFileReading(null);
+        return;
+      }
+      const wb = readWorkbook(data);
       const sheet = wb.sheets[0];
       const grid = wb.grid(sheet);
       setFile({ name, wb, sheet, grid, sp });
@@ -450,7 +471,6 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       setLeftOut([]);
       suggest(grid);
     } catch (err) {
-      setFile(null);
       setFileError(`${name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
     }
     setFileReading(null);
@@ -1238,7 +1258,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         </m.div>
       </div>
       <AppFooter />
-      {helpAt !== null && <Guide at={helpAt} screen={helpScreen} onClose={() => setHelpAt(null)} onTour={() => { setHelpAt(null); setTourOn(true); }} />}
+      {helpAt !== null && <Guide at={helpAt} screen={helpScreen} onClose={() => setHelpAt(null)} onTour={() => { setHelpAt(null); if (helpScreen !== 'setup') openSetup(); setTourOn(true); }} />}
       {tourOn && helpScreen === 'setup' && aiKnown && !aiDialog && (!aiAvailable || aiStatus.state !== 'checking') && <Tour onEnd={() => setTourOn(false)} />}
     </div>
     </HelpContext.Provider>

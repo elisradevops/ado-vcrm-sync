@@ -632,29 +632,36 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
 /**
  * The confirmation (DEC-085, DEC-100). It opens by asking TFS to check each update without saving it (validateOnly):
  * then it lists what will be updated and what would fail, and only the items that pass are updated. An item TFS
- * refuses here is never sent for real.
+ * refuses here is never sent for real. An item that could not be checked (TFS unreachable) is not a refusal: the PM
+ * is told nothing was written and checks again; Update waits until every item has been checked.
  */
 function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: { items: UpdateItem[]; rows: ViewRow[]; fileName: string; onCheck?: CheckRunner; onCancel: () => void; onConfirm: (pass: UpdateItem[], refused: Refusal[]) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const updateRef = useRef<HTMLButtonElement>(null);
+  const headRef = useRef<HTMLHeadingElement>(null);
+  const run = useRef<AbortController | null>(null);
   const [checked, setChecked] = useState<Record<string, CheckOutcome>>(() => (onCheck ? {} : Object.fromEntries(items.map((i) => [i.key, { kind: 'ok' } as CheckOutcome]))));
   const done = Object.keys(checked).length;
   const checking = done < items.length;
+  /** Checks these items (all of them on opening; the ones not checked on "Check again"). */
+  const start = (list: UpdateItem[]) => {
+    if (!onCheck) return;
+    run.current?.abort();
+    const stop = new AbortController();
+    run.current = stop;
+    onCheck(list, (key, o) => { if (!stop.signal.aborted) setChecked((c) => ({ ...c, [key]: o })); }, stop.signal).catch((err: unknown) => {
+      // The check itself failed: what was not checked is not sent, and says why (never stuck on "Checking").
+      if (stop.signal.aborted) return;
+      const reason = `It could not be checked: ${err instanceof Error ? err.message : String(err)}`;
+      setChecked((c) => ({ ...Object.fromEntries(list.map((i) => [i.key, { kind: 'unreachable', reason } as CheckOutcome])), ...c }));
+    });
+  };
   useEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement as HTMLElement | null;
     if (dialog && !dialog.open) dialog.showModal();
-    const stop = new AbortController();
-    if (onCheck) {
-      onCheck(items, (key, o) => { if (!stop.signal.aborted) setChecked((c) => ({ ...c, [key]: o })); }, stop.signal).catch((err: unknown) => {
-        // The check itself failed: what was not checked is not sent, and says why (never stuck on "Checking").
-        if (stop.signal.aborted) return;
-        const reason = `TFS could not check it: ${err instanceof Error ? err.message : String(err)}`;
-        setChecked((c) => ({ ...Object.fromEntries(items.map((i) => [i.key, { kind: 'refused', reason, rule: false, fields: [] } as CheckOutcome])), ...c }));
-      });
-    }
+    start(items);
     return () => {
-      stop.abort();
+      run.current?.abort();
       // Close it first (the page behind a modal dialog is inert), then give focus back to the button that opened it.
       if (dialog?.open) dialog.close();
       requestAnimationFrame(() => opener?.focus());
@@ -662,21 +669,29 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
     // The check runs once, for the items the dialog opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // When the check ends, the choice is Update (the lists above it scroll, so they would take the focus first).
+  // When the check ends, the focus goes to its summary (owner, 2026-12-09): the PM reads the lists, then reaches Update.
   useEffect(() => {
-    if (!checking) updateRef.current?.focus();
+    if (!checking) headRef.current?.focus();
   }, [checking]);
   const pass = items.filter((i) => checked[i.key]?.kind === 'ok');
-  const fail = items.filter((i) => checked[i.key] && checked[i.key].kind !== 'ok');
+  const notChecked = items.filter((i) => checked[i.key]?.kind === 'unreachable');
+  const fail = items.filter((i) => checked[i.key] && checked[i.key].kind !== 'ok' && checked[i.key].kind !== 'unreachable');
   const fields = pass.reduce((n, i) => n + i.writes.length, 0);
   const many = (n: number) => (n === 1 ? 'work item' : 'work items');
   const rowOf = (i: UpdateItem) => rows.find((x) => x.key === i.key);
   const confirm = () => onConfirm(pass, fail.map((i) => ({ key: i.key, outcome: refusalOutcome(checked[i.key]) })));
+  const checkAgain = () => {
+    setChecked((c) => Object.fromEntries(Object.entries(c).filter(([, o]) => o.kind !== 'unreachable')));
+    start(notChecked);
+  };
+  const title = notChecked.length
+    ? notChecked.length === items.length ? 'TFS could not be reached' : `${fmt(notChecked.length)} of ${fmt(items.length)} work items could not be checked`
+    : pass.length ? `Update ${fmt(pass.length)} ${many(pass.length)} in TFS?` : `TFS would refuse ${items.length === 1 ? 'this work item' : `all ${fmt(items.length)} work items`}`;
   return (
     <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" aria-busy={checking} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
       {checking ? (
         <>
-          <h2 id="confirm-title">Checking {fmt(items.length)} {many(items.length)} with TFS…</h2>
+          <h2 id="confirm-title">Checking {fmt(items.length - done)} {many(items.length - done)} with TFS…</h2>
           <p>TFS checks each update against its rules, without saving anything. Then you choose whether to update.</p>
           <p className="callout info check-progress" role="status">
             <span className="bar" aria-hidden="true"><span style={{ width: `${(done / items.length) * 100}%` }} /></span>
@@ -685,11 +700,24 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
         </>
       ) : (
         <>
-          <h2 id="confirm-title">{pass.length ? `Update ${fmt(pass.length)} ${many(pass.length)} in TFS?` : `TFS would refuse ${items.length === 1 ? 'this work item' : `all ${fmt(items.length)} work items`}`}</h2>
-          <p>TFS checked each one without saving anything.{pass.length > 0 && ` ${plural(fields, 'field')} will get the customer's values. Each work item gets a new revision and a history note naming ${fileName}.`}</p>
+          <h2 id="confirm-title" ref={headRef} tabIndex={-1}>{title}</h2>
+          {notChecked.length > 0
+            ? <p id="check-unreached"><b>Nothing was written to TFS.</b> Azure DevOps did not answer, so {notChecked.length === items.length ? (items.length === 1 ? 'the work item' : `the ${fmt(items.length)} work items`) : 'the work items below'} could not be checked. Check the connection, then check again. Update is available once every work item has been checked.</p>
+            : <p>TFS checked each one without saving anything.{pass.length > 0 && ` ${plural(fields, 'field')} will get the customer's values. Each work item gets a new revision and a history note naming ${fileName}.`}</p>}
+          {notChecked.length > 0 && (
+            <>
+              <h3 className="check-group check-unreached"><Icon name="warning" filled size={16} />Not checked ({fmt(notChecked.length)})</h3>
+              <ul className="confirm-list" tabIndex={0} aria-label="Work items not checked" id="check-not-checked">
+                {notChecked.map((i) => {
+                  const o = checked[i.key];
+                  return <li key={i.key}><span className="mono">{i.workItem}</span> <bdi className="mono">{rowOf(i)?.customerId}</bdi>: {o.kind === 'unreachable' ? o.reason : ''}</li>;
+                })}
+              </ul>
+            </>
+          )}
           {pass.length > 0 && (
             <>
-              <h3 className="check-group"><Icon name="checkmark_circle" size={16} />Will be updated ({fmt(pass.length)})</h3>
+              <h3 className="check-group"><Icon name="checkmark_circle" size={16} />{notChecked.length ? 'Passed the check' : 'Will be updated'} ({fmt(pass.length)})</h3>
               <ul className="confirm-list" tabIndex={0} aria-label="Work items to update">
                 {pass.map((i) => {
                   const r = rowOf(i);
@@ -718,9 +746,13 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
       )}
       <div className="confirm-actions">
         <button type="button" className="btn" autoFocus={checking} onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn primary" ref={updateRef} disabled={checking || !pass.length} onClick={confirm}>
-          <Icon name="arrow_sync" />{checking ? 'Update work items' : `Update ${fmt(pass.length)} ${many(pass.length)}`}
-        </button>
+        {!checking && notChecked.length > 0 ? (
+          <button type="button" className="btn primary" onClick={checkAgain}><Icon name="arrow_clockwise" />Check again</button>
+        ) : (
+          <button type="button" className="btn primary" disabled={checking || !pass.length} onClick={confirm}>
+            <Icon name="arrow_sync" />{checking ? 'Update work items' : `Update ${fmt(pass.length)} ${many(pass.length)}`}
+          </button>
+        )}
       </div>
     </dialog>
   );
