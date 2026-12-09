@@ -119,15 +119,19 @@ describe('TFS unreachable (UX review VCRM-01)', () => {
     ado.send = async () => { throw new TypeError("Cannot read properties of undefined (reading 'x')"); };
     expect(await checkOne(ado, item('a', 7, 1), 'n')).toMatchObject({ kind: 'refused', rule: false });
   });
-  it('at write time a gateway error leaves the outcome unknown: ADO may have saved it', async () => {
-    const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
-    ado.send = async () => { throw new AdoHttpError(504, 'x', 'Gateway Timeout'); };
-    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'TFS did not confirm the update, so it may or may not have been saved. Compare again to see. (504)' });
+  it('at write time a gateway error is unconfirmed, not "not updated": ADO may have saved it (VCRM-E01)', async () => {
+    for (const status of [502, 503, 504]) {
+      const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
+      let sent = 0;
+      ado.send = async () => { sent++; throw new AdoHttpError(status, 'x', 'Gateway'); };
+      expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unconfirmed', reason: `TFS did not confirm the update, so it may or may not have saved it. (${status})` });
+      expect(sent).toBe(1); // never sent again by itself
+    }
   });
-  it('at write time no answer at all is "could not be reached"', async () => {
+  it('at write time no answer at all is unconfirmed too: the request may have reached TFS', async () => {
     const ado = fakeAdo({ 7: { rev: 1, fields: {} } });
     ado.send = async () => { throw new AdoNetworkError('https://tfs/x', new TypeError('Failed to fetch')); };
-    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'failed', reason: 'Azure DevOps could not be reached.' });
+    expect(await updateOne(ado, item('a', 7, 1), 'n')).toEqual({ kind: 'unconfirmed', reason: 'TFS did not confirm the update, so it may or may not have saved it.' });
   });
 });
 

@@ -1,7 +1,16 @@
 // Domain marks: the pair mark, field marks and the word diff (DESIGN.md).
-import { almNote, plain, STATUS_LABEL, type Mark, type ViewStatus } from './model';
+import { almNote, plain, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Mark, type ViewStatus } from './model';
 import { wordDiff, type Part } from './wordDiff';
 import { Icon, type IconName } from '../icons/Icon';
+
+/** A status with its own shape and its name (DEC-095): the same in the ledger, the details and the Help legend. */
+export function StatusPill({ status }: { status: ViewStatus }) {
+  return (
+    <span className={`pill ${status}`} title={STATUS_TIP[status]}>
+      <Icon name={STATUS_ICON[status]} size={16} />{STATUS_LABEL[status]}
+    </span>
+  );
+}
 
 const RELATION: Record<ViewStatus, string> = { matches: '=', differs: '≠', customer: '·', tfs: '·', exception: '!' };
 

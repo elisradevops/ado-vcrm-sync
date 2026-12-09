@@ -1,0 +1,48 @@
+PASS No sideways overflow, no button label spilling (a-light-1280): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-light-1280): 0 violations
+PASS No sideways overflow, no button label spilling (a-light-1024): {"overflow":0,"spill":[]}
+PASS No sideways overflow, no button label spilling (a-light-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-light-512): 0 violations
+PASS No sideways overflow, no button label spilling (a-dark-1280): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-dark-1280): 0 violations
+PASS No sideways overflow, no button label spilling (a-dark-1024): {"overflow":0,"spill":[]}
+PASS No sideways overflow, no button label spilling (a-dark-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (a-dark-512): 0 violations
+PASS No sideways overflow, no button label spilling (b-light-1280): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-light-1280): 0 violations
+PASS No sideways overflow, no button label spilling (b-light-1024): {"overflow":0,"spill":[]}
+PASS No sideways overflow, no button label spilling (b-light-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-light-512): 0 violations
+PASS No sideways overflow, no button label spilling (b-dark-1280): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-dark-1280): 0 violations
+PASS No sideways overflow, no button label spilling (b-dark-1024): {"overflow":0,"spill":[]}
+PASS No sideways overflow, no button label spilling (b-dark-512): {"overflow":0,"spill":[]}
+PASS R-39/R-25 axe (b-dark-512): 0 violations
+PASS 1 The confirmation's buttons do not move between Checking and Ready to update: 404 → 404
+PASS 1 The focus goes to the check's summary when it ends (owner's pick, G-049)
+PASS 1 Each group reveals with the product's fx-in: fx-in
+PASS 1 Writing shows per-item progress: Updating 1 of 4 work items…
+PASS 1 The result shows only after the write and the read: counts and "read again": 4 work items updated, 1 not updated. TFS was read again, so the results show them as they are now.
+PASS 1 B: the success mark pops (fx-pop)
+PASS 1 Unconfirmed keeps its words and warning, never the success mark
+PASS 1 TFS unreachable: "not checked", Check again, nothing written
+PASS 2 The edited cell is marked (m14-edited, 1.2 s)
+PASS 2 Remove becomes Undo in the same place and width, and keeps the focus: 394.34375,84 → 394.34375,84
+PASS 2 Unsaved shows with the count
+PASS 2 A failed save keeps "not saved" and says why
+PASS 2 A successful save is confirmed in the footer
+PASS 3 The count follows the filter at once and matches the action labels
+PASS 3 B: a filter click emphasises the count (400 ms)
+PASS 3 The focus stays on the filter
+PASS 3 Typing changes the count without replaying the emphasis, focus stays in the search: animation m14-emph (left from the click, not restarted)
+PASS 3 The screen reader hears the count once typing pauses: 31 of 31 shown → 2 of 31 shown
+PASS 4 Reading workbook shows beside the unchanged file name
+PASS 4 A non-workbook shows the error in words
+PASS 4 Compare moves the focus to the results heading
+PASS 5 Copy turns into a check named "Copied"
+PASS 5 The check goes back after 1.5 s
+PASS 5 A blocked copy stays as words
+PASS 5 The export names its scope
+PASS A: the result fades in without the pop
+PASS Reduced motion: nothing animates; the result keeps its words and mark: []
+PASS No console or page errors

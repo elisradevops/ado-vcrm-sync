@@ -4,6 +4,11 @@
    product bar of our own (DEC-074). */
 /* The workspace fills the frame; the ledger and the inspector scroll on their own. */
 html, body, #root { height: 100%; margin: 0; }
+/* VCD-07: the page's own colour scheme follows the theme, so even an overscroll shows the right side. */
+body:has(.vcrm) { background: transparent; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):has(.vcrm) { color-scheme: dark; } }
+:root[data-theme="dark"]:has(.vcrm) { color-scheme: dark; }
+:root[data-theme="light"]:has(.vcrm) { color-scheme: light; }
 .vcrm {
   --ui: "Manrope", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
@@ -15,7 +20,8 @@ html, body, #root { height: 100%; margin: 0; }
 }
 .vcrm *, .vcrm *::before, .vcrm *::after { box-sizing: border-box; }
 .vcrm button, .vcrm input, .vcrm select { font: inherit; color: inherit; }
-.vcrm button, .vcrm select, .vcrm summary, .vcrm .drop { cursor: pointer; }
+.vcrm button, .vcrm select, .vcrm summary, .vcrm .drop, .vcrm label[for], .vcrm input[type="checkbox"], .vcrm input[type="radio"] { cursor: pointer; } /* R-39 */
+.vcrm input:disabled, .vcrm input[type="checkbox"]:disabled { cursor: not-allowed; }
 .vcrm button:disabled { cursor: not-allowed; opacity: .55; }
 .vcrm :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .vcrm .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -131,9 +137,23 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm table.pairs td select { width: 100%; max-width: 300px; }
 .vcrm table.pairs .sample { color: var(--ink-2); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vcrm table.pairs tr.unpaired td:first-child b { color: var(--warn); }
+/* VCD-01: under 640 px of room, Paired by and Example fold under the TFS field. */
+.vcrm .pairs-box { container-type: inline-size; }
+.vcrm table.pairs .pair-meta { display: none; }
+@container (max-width: 640px) {
+  .vcrm table.pairs th:nth-child(4), .vcrm table.pairs th:nth-child(5), .vcrm table.pairs td.paired-by, .vcrm table.pairs td.sample { display: none; }
+  .vcrm table.pairs td:first-child { width: auto; overflow-wrap: break-word; }
+  .vcrm table.pairs td select { min-width: 160px; max-width: 100%; }
+  .vcrm table.pairs .pair-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; }
+  .vcrm table.pairs .sample-line { color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+}
 .vcrm .problems { margin: 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
 .vcrm .actionbar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 14px 0 20px; background: linear-gradient(transparent, var(--canvas) 30%); }
 .vcrm .actionbar .ready { color: var(--ink-2); font-size: 13px; }
+/* VCD-02: the status and the buttons wrap as units, labels on one line. */
+.vcrm .actionbar { flex-wrap: wrap; row-gap: 8px; }
+.vcrm .actionbar .ready { flex: 1 1 240px; min-width: 0; }
+.vcrm .actionbar .btn { white-space: nowrap; flex: none; }
 
 /* Results: one summary bar (sources and the beam), notices, filters */
 .vcrm .results { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px var(--gap); }
@@ -142,7 +162,7 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .src .k { font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
 .vcrm .src .v { font: 800 24px/1.1 var(--ui); font-variant-numeric: tabular-nums; }
 .vcrm .src.tfs .k, .vcrm .src.tfs .v { color: var(--accent-ink); }
-.vcrm .src .s { font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcrm .src .s { font-size: 12.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
 .vcrm .sum-beam { flex: 1 1 260px; display: grid; gap: 4px; }
 .vcrm .sum-beam .s { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vcrm .sum-actions { display: flex; gap: 8px; margin-left: auto; }
@@ -188,15 +208,18 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .seg .matches .cnt { color: var(--add-ink); }
 .vcrm .seg .exception .cnt { color: var(--warn); }
 .vcrm .field-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.vcrm .search { margin-left: auto; }
+.vcrm .search { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.vcrm .search .search-what { font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .vcrm .search input { width: 260px; }
+/* VCD-06: one hint colour for placeholders (5.79:1 light, 9.06:1 dark). */
+.vcrm ::placeholder { color: var(--ink-2); opacity: 1; }
 
 /* Work area: the ledger and the resizable inspector (PF-02) */
 .vcrm .work { flex: 1; min-height: 360px; display: grid; grid-template-columns: minmax(0, 1fr) 12px var(--insp, 400px); grid-template-rows: minmax(0, 1fr); }
 .vcrm .panel { position: relative; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; min-height: 0; }
 .vcrm .matrix { display: flex; overflow: hidden; }
 .vcrm .scroller { position: relative; flex: 1; min-height: 0; overflow: auto; }
-.vcrm .grid { position: relative; min-width: 820px; }
+.vcrm .grid { position: relative; width: max-content; min-width: 100%; } /* as wide as its columns, so a row's highlight and focus ring reach the last one at any scroll */
 .vcrm .hrow { position: sticky; top: 0; z-index: 3; display: flex; height: 40px; align-items: center; background: var(--surface); border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 700; letter-spacing: .03em; color: var(--ink-2); }
 .vcrm .drow { position: absolute; left: 0; right: 0; height: 56px; display: flex; align-items: center; border-bottom: 1px solid var(--surface-2); cursor: pointer; transition: background-color 110ms ease; }
 .vcrm .drow:hover { background: var(--surface-2); }
@@ -326,7 +349,6 @@ html, body, #root { height: 100%; margin: 0; }
   /* E1: only the work item number in the TFS column, so the ledger fits without sideways scrolling. */
   .vcrm .c.tfs { flex: 0 0 96px; }
   .vcrm .c.tfs .alt { display: none; }
-  .vcrm .grid { min-width: 0; }
 }
 @media (max-width: 1180px) {
   .vcrm .summary { gap: 10px 16px; }
@@ -401,7 +423,8 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .dict { display: grid; gap: 18px; flex: 1; align-content: start; }
 .vcrm .dict-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12.5px; }
 .vcrm .dict-tools .search { margin-left: 0; }
-.vcrm .dict-tools .search input { width: 280px; }
+.vcrm .dict-tools .search { flex-wrap: wrap; max-width: 100%; }
+.vcrm .dict-tools .search input { width: min(280px, 100%); }
 .vcrm .dict-field { display: grid; gap: 6px; }
 .vcrm .dict-fh { margin: 0; font-size: 14px; font-weight: 800; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .vcrm .dict-fh .muted { font-size: 12px; font-weight: 600; }
@@ -418,6 +441,12 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .dict-empty { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink-2); }
 .vcrm .dict-save { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; margin-top: 18px; border-top: 1px solid var(--rule); background: var(--canvas); font-size: 13px; }
 .vcrm .dict-save .spacer { flex: 1; }
+/* A failed save (VCRM-E03): ADO's own message stays behind Details. */
+.vcrm .dict-failed { display: grid; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.vcrm .dict-failed .warn-text { font-weight: 400; }
+.vcrm .dict-failed .warn-text svg { vertical-align: -3px; }
+.vcrm .dict-detail summary { cursor: pointer; color: var(--ink-2); width: max-content; }
+.vcrm .dict-detail .mono { display: block; overflow-wrap: anywhere; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
 .vcrm.fx .dict-drawer[open] { animation: dict-slide var(--fx-t4) var(--fx-in); }
 @keyframes dict-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -534,6 +563,13 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .tip { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 50; width: max-content; max-width: 280px; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--canvas); font: 500 12.5px/1.4 var(--ui); text-align: left; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 110ms ease, visibility 110ms; }
 .vcrm .tip-wrap:hover > .tip, .vcrm .tip-wrap:focus-within > .tip { opacity: 1; visibility: visible; transition-delay: 300ms; }
 .vcrm .tip-wrap.tip-hidden > .tip { opacity: 0; visibility: hidden; transition: none; }
+/* VCD-03 (WCAG 1.4.13): Tip shifts or flips it into the window; a strip over the gap keeps it open under the pointer. */
+.vcrm .tip { translate: var(--tip-dx, 0px) 0; }
+.vcrm .tip.tip-above { top: auto; bottom: calc(100% + 6px); }
+.vcrm .tip::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
+.vcrm .tip.tip-above::before { top: auto; bottom: -8px; }
+.vcrm .tip-wrap:hover > .tip, .vcrm .tip-wrap:focus-within > .tip { pointer-events: auto; }
+.vcrm .tip-wrap.tip-hidden > .tip { pointer-events: none; }
 .vcrm .step-title { display: flex; align-items: center; gap: 8px; }
 .vcrm .step-title h2 { margin: 0; }
 
@@ -624,6 +660,9 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .search:has(> .ic) { position: relative; }
 .vcrm .search > .ic { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
 .vcrm .search:has(> .ic) input { padding-left: 34px; }
+.vcrm .search-box { position: relative; display: inline-flex; }
+.vcrm .search-box > .ic { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
+.vcrm .search-box input { padding-left: 34px; }
 .vcrm .hrow .c > .ic { display: inline-flex; margin-right: 6px; vertical-align: -3px; }
 .vcrm .pill > .ic { margin-left: -3px; }
 .vcrm .chip.unpaired > .ic { display: inline-flex; margin-right: 3px; vertical-align: -3px; } /* inline, so the chips still end in an ellipsis */
@@ -737,3 +776,70 @@ html, body, #root { height: 100%; margin: 0; }
 .vcrm .drow[aria-selected="true"] .c.id { background: var(--select); box-shadow: inset 3px 0 0 var(--brand), 1px 0 0 var(--rule); }
 /* The row's focus ring is drawn under the pinned cell, so the cell draws its part of it (WCAG 2.4.7). */
 .vcrm .drow:focus-visible .c.id { box-shadow: inset 2px 0 0 var(--focus), inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus), 1px 0 0 var(--rule); }
+
+/* Standalone sign-in (DEC-101, mockup M13 B). */
+.vcrm .signin-state { font-size: 13px; opacity: .92; }
+.vcrm .signin-scroll { flex: 1; min-height: 0; overflow: auto; }
+.vcrm .signin-main { display: grid; justify-items: center; padding: 40px 16px 32px; }
+.vcrm .signin-main > * { width: 100%; max-width: 540px; }
+.vcrm .signin-card { display: grid; gap: 14px; padding: 24px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
+.vcrm .signin-card h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.vcrm .signin-sub { margin: -8px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.vcrm .signin-trail { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.vcrm .signin-trail .on { color: var(--accent-ink); }
+.vcrm .signin-trail .done { display: inline-flex; align-items: center; gap: 4px; color: var(--add-ink); }
+.vcrm .signin-form { display: grid; gap: 14px; }
+.vcrm .signin-field { display: grid; gap: 4px; min-width: 0; }
+.vcrm .signin-field > label { font-size: 13px; font-weight: 600; }
+.vcrm .signin-field input { width: 100%; height: 38px; }
+.vcrm .signin-field input[aria-invalid="true"] { border-color: var(--warn); }
+.vcrm .signin-hint { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.vcrm .signin-remember { display: grid; gap: 2px; }
+.vcrm .signin-remember label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.vcrm .signin-remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
+.vcrm .signin-remember .signin-hint { padding-left: 24px; }
+.vcrm .signin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vcrm .signin-actions .btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; white-space: nowrap; }
+.vcrm .signin-error, .vcrm .signin-note { align-items: flex-start; }
+.vcrm .signin-error .ic { color: var(--warn); flex: none; margin-top: 2px; }
+.vcrm .signin .qp-list li { grid-template-columns: minmax(0, 1fr); }
+
+/* Interaction feedback (DEC-102); the reduced-motion rule above turns all of it off. */
+/* Room for the result from the start, so the confirmation's buttons hold still. */
+.vcrm .confirm-body { min-height: calc(180px + var(--confirm-rows, 1) * 22px); }
+/* A result group fades in as the check decides it. */
+.vcrm.fx .confirm-dialog .check-group, .vcrm.fx .confirm-dialog .check-group + .confirm-list, .vcrm.fx .confirm-dialog #check-unreached { animation: fx-in var(--fx-t3) var(--fx-in) backwards; }
+/* A confirmed result: the mark pops once; the counts run up (Count). */
+.vcrm .fx-done { display: inline-flex; color: var(--add-ink); }
+.vcrm.fx .fx-done { animation: fx-pop var(--fx-t4) var(--fx-in) backwards; }
+.vcrm .outcome-line b { font-variant-numeric: tabular-nums; }
+/* The edited cell's tint fades over 1.2 s; Undo keeps Remove's width. */
+.vcrm .dict-to { position: relative; }
+.vcrm .dict-to > :not(.dict-flash) { position: relative; z-index: 1; }
+.vcrm .dict-flash { position: absolute; inset: 1px -4px 1px -4px; border-radius: var(--r-sm); background: transparent; pointer-events: none; }
+.vcrm.fx .dict-flash { animation: dict-flash 1200ms var(--fx-std) both; }
+@keyframes dict-flash { from { background: var(--select); } to { background: transparent; } }
+.vcrm .dict-undo { min-width: 84px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.vcrm .tag.dict-unsaved { margin: 0; color: var(--warn); border-color: var(--warn-edge); background: var(--warn-bg); font-weight: 700; }
+.vcrm .dict-saved { display: inline-flex; align-items: center; gap: 6px; }
+/* The shown count; only a filter click (not typing) emphasises it. */
+.vcrm .shown-count { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vcrm.fx .shown-count.emph { animation: shown-emph 400ms var(--fx-std); }
+@keyframes shown-emph { from { color: var(--accent-ink); } to { color: var(--ink); } }
+/* The file: its state beside its name. */
+.vcrm .file-state { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12.5px; font-weight: 600; vertical-align: -2px; }
+.vcrm .file-state.ok .ic { color: var(--add-ink); }
+.vcrm .file-state.warn, .vcrm .file-state.bad { color: var(--warn); }
+.vcrm.fx .file-state { animation: fx-in var(--fx-t3) var(--fx-in) backwards; }
+.vcrm .file-reading { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.vcrm .file-reading .file-state { color: var(--ink-2); font-weight: 600; }
+/* Copy: a check for 1.5 s once the clipboard took it. */
+.vcrm .icon-btn.copied { color: var(--add-ink); }
+.vcrm.fx .icon-btn.copied .ic { animation: fx-in var(--fx-t3) var(--fx-in); }
+.vcrm .copy-failed { margin: 0 16px; }
+/* A notice's button keeps its label on one line and wraps below the text whole. */
+.vcrm .results > .callout:has(> .btn) { flex-wrap: wrap; }
+.vcrm .results > .callout > .btn { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.vcrm .results > .callout:has(> .btn) > span:not(.ic) { flex: 1 1 220px; min-width: 0; } /* the text stays beside its icon; only the button wraps */
+/* The results heading is for screen readers; when it has keyboard focus (after Compare), the summary shows the ring. */
+.vcrm .results:has(#results-title:focus-visible) > .summary { outline: 2px solid var(--focus); outline-offset: 2px; }

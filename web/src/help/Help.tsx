@@ -20,11 +20,45 @@ export function HelpButton({ onBar }: { onBar?: boolean }) {
 export function Tip({ text, children }: { text: string; children: ReactElement<{ 'aria-describedby'?: string }> }) {
   const id = useId();
   const [hidden, setHidden] = useState(false);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  // VCD-03: measured while still invisible, then shifted or flipped to fit the window.
+  const place = () => {
+    const tip = tipRef.current;
+    const wrap = tip?.parentElement;
+    if (!tip || !wrap) return;
+    const m = 8;
+    tip.style.setProperty('--tip-dx', '0px');
+    tip.classList.remove('tip-above');
+    const r = tip.getBoundingClientRect();
+    const dx = r.left < m ? m - r.left : r.right > innerWidth - m ? innerWidth - m - r.right : 0;
+    tip.style.setProperty('--tip-dx', `${Math.round(dx)}px`);
+    if (r.bottom > innerHeight - m && wrap.getBoundingClientRect().top - r.height - 6 >= m) tip.classList.add('tip-above');
+  };
+  // Escape hides a hovered tooltip wherever the focus is (WCAG 1.4.13), before Help or a dialog takes the key.
+  const offEscape = useRef<(() => void) | null>(null);
+  const hoverOn = () => {
+    place();
+    offEscape.current?.();
+    const onKey = (e: KeyboardEvent) => {
+      const tip = tipRef.current;
+      if (e.key !== 'Escape' || !tip || getComputedStyle(tip).visibility !== 'visible') return;
+      e.stopPropagation();
+      setHidden(true);
+    };
+    window.addEventListener('keydown', onKey, true);
+    offEscape.current = () => window.removeEventListener('keydown', onKey, true);
+  };
+  const hoverOff = () => {
+    offEscape.current?.();
+    offEscape.current = null;
+    setHidden(false);
+  };
+  useEffect(() => () => offEscape.current?.(), []);
   return (
-    <span className={`tip-wrap${hidden ? ' tip-hidden' : ''}`} onMouseLeave={() => setHidden(false)} onBlur={() => setHidden(false)} onKeyDown={(e) => { if (e.key === 'Escape') setHidden(true); }}>
+    <span className={`tip-wrap${hidden ? ' tip-hidden' : ''}`} onMouseEnter={hoverOn} onFocus={place} onMouseLeave={hoverOff} onBlur={() => setHidden(false)} onKeyDown={(e) => { if (e.key === 'Escape') setHidden(true); }}>
       {cloneElement(children, { 'aria-describedby': id })}
       {/* Read through aria-describedby; hidden from the page text so it is not repeated in headings and table headers. */}
-      <span role="tooltip" id={id} className="tip" aria-hidden="true">{text}</span>
+      <span role="tooltip" id={id} className="tip" aria-hidden="true" ref={tipRef}>{text}</span>
     </span>
   );
 }

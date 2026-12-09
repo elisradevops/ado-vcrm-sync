@@ -136,6 +136,15 @@ export function countDictChanges(applied: Dict, { draft, removed }: DictDraft): 
   return n;
 }
 
+/**
+ * Unsaved changes in the dictionary drawer (VCRM-E03): measured against the session's pairs, or, after a failed save,
+ * against the project's last saved ones, so the failure stays visible until a save succeeds.
+ */
+export function dictUnsaved(applied: Dict, saved: Dict | null, failed: boolean, state: DictDraft): { changes: number; failed: boolean } {
+  const changes = countDictChanges(failed && saved ? saved : applied, state);
+  return { changes, failed: failed && changes > 0 };
+}
+
 /** A kept draft, reopened: pairs made elsewhere since (Values step, inspector) join it; the draft's own edits win. */
 export function rebaseDraft(applied: Dict, { draft, removed }: DictDraft): DictDraft {
   const next: Dict = { ...draft };

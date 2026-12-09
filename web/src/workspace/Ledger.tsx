@@ -9,12 +9,13 @@ import { Count } from '../fx/fx';
 import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
-import { AlmChip, AlmNote, FieldMark, ValuePair } from './marks';
+import { AlmChip, AlmNote, FieldMark, StatusPill, ValuePair } from './marks';
 import { ALM_WHY, applyFilter, countBy, countsSentence, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
 import type { CheckOutcome, UpdateItem, UpdateOutcome } from '../update/updateTfs';
+import { summarizeRun } from '../update/runOutcome';
 import { Info, Tip } from '../help/Help';
 import { Icon } from '../icons/Icon';
 import type { RunException } from '@vcrm-sync/shared';
@@ -41,10 +42,16 @@ export type CheckRunner = (items: UpdateItem[], onOutcome: (key: string, o: Chec
 export interface Refusal { key: string; outcome: UpdateOutcome }
 
 export interface UpdateRun {
-  items: { key: string; outcome: UpdateOutcome; workItem?: number; customerId: string }[];
+  /** known: refused by the dry run before you confirmed, so never sent (DEC-100); not a failure of the write. */
+  items: { key: string; outcome: UpdateOutcome; workItem?: number; customerId: string; known?: boolean }[];
   /** Stopped by the user before every item was written. */
   stopped: boolean;
+  /** The reread after the writes (VCRM-E02); absent while it runs or when nothing was written. */
+  refresh?: 'read' | 'failed';
 }
+
+/** Reading the query again, with nothing written (VCRM-E02, E04): the action, whether it runs, and why it last failed. */
+export interface ReadAgain { run: () => void; busy: boolean; error: string }
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -68,13 +75,14 @@ export interface Pairing {
   onAddPair: (field: string, value: string, to: string) => void;
 }
 
-export function Results({ view, report, onChangeSetup, onNewComparison, onCompareAgain, trail, stale, blocked, notice, pairing, savedText, updating, workItemUrl }: {
+export function Results({ view, report, onChangeSetup, onNewComparison, onCompareAgain, readAgain, trail, stale, blocked, notice, pairing, savedText, updating, workItemUrl }: {
   view: RunView;
   report: ReportMeta;
   onChangeSetup: () => void;
   /** DEC-096: the next customer file, keeping the query, column pairs and dictionary. */
   onNewComparison?: () => void;
   onCompareAgain?: () => void;
+  readAgain?: ReadAgain;
   /** "Setup › Results" (DEC-096). */
   trail?: React.ReactNode;
   /** DEC-096: the setup changed after this comparison; what changed, in words. */
@@ -97,7 +105,8 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       // The last update's rule refusals (dry run or write) go on the "Values to fix (ALM)" sheet (DEC-100).
       const refusals = updating?.ruleRefusals ?? [];
       downloadFile(writeXlsx(buildReport(view, report, filtered ? { rows, filter: filterText } : undefined, refusals)), name, XLSX_TYPE);
-      toast(`Exported ${name}`);
+      // DEC-102: the toast names the scope of the file made.
+      toast(`Exported ${filtered ? plural(rows.length, 'shown requirement') : `all ${plural(rows.length, 'requirement')}`} · ${name}`);
     } catch (err) {
       setExportError(`The report could not be created: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -109,6 +118,14 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
   const fieldOptions = useMemo(() => fieldFilterOptions(view.rows), [view]);
   const rows = useMemo(() => applyFilter(view.rows, filter, query, fieldFilter).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)), [view, filter, query, fieldFilter]);
   const filtered = filter !== 'all' || !!fieldFilter || !!query.trim();
+  // DEC-102: the count Export and Update act on; announced once typing pauses, emphasised only on a filter click.
+  const shownLine = `${fmt(rows.length)} of ${fmt(view.rows.length)} shown`;
+  const [shownSaid, setShownSaid] = useState('');
+  useEffect(() => {
+    const id = window.setTimeout(() => setShownSaid(shownLine), 500);
+    return () => window.clearTimeout(id);
+  }, [shownLine]);
+  const [shownPulse, setShownPulse] = useState(0);
   // Fields ticked per row for an update; by default every field the row would write.
   const [picks, setPicks] = useState<Record<string, string[]>>({});
   const [confirm, setConfirm] = useState<UpdateItem[] | null>(null);
@@ -183,18 +200,19 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
 
   return (
     <main className="results">
-      <h1 className="sr">Comparison results</h1>
+      <h1 className="sr" id="results-title" tabIndex={-1}>Comparison results</h1>
       {trail}
       <section className="summary" aria-label="Summary">
         <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
         <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.tfsItems} /></span><span className="s" title={queryPath}>items · {queryPath}</span></div>
-        <div className="sum-beam"><Beam counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
+        <div className="sum-beam"><Beam key={report.comparedAt.getTime()} counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
         <div className="sum-actions">
           {/* Out of date: Compare again is the one primary action (DEC-091, DEC-096); Export stays (owner, 2026-12-08). */}
           <button type="button" className={stale ? 'btn' : 'btn primary'} onClick={exportReport} disabled={rows.length === 0}>
             <Icon name="arrow_download" />
             <span className="lbl-long">{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</span>
-            <span className="lbl-short">Export</span>
+            {/* VCD-04: the short label keeps a filtered export's scope. */}
+            <span className="lbl-short">{filtered ? `Export ${fmt(rows.length)} shown` : 'Export'}</span>
           </button>
           {updating && (
             // The write is a deliberate step, not the default action (U7): a normal button, always visible.
@@ -203,7 +221,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
               {blocked ? blocked.label : updatable.length ? (
                 <>
                   <span className="lbl-long">{filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`}</span>
-                  <span className="lbl-short">{`Update ${fmt(updatable.length)} in TFS…`}</span>
+                  <span className="lbl-short">{filtered ? `Update ${fmt(updatable.length)} shown…` : `Update ${fmt(updatable.length)} in TFS…`}</span>
                 </>
               ) : 'No Differs left to update'}
             </button>
@@ -230,23 +248,25 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
           <button type="button" className="btn small" onClick={updating.onCancel}>Stop after this item</button>
         </div>
       )}
-      {updating?.comparing && <p className="callout info" role="status"><Spinner /> <span>Reading TFS again, so the results show the updated items as they are now…</span></p>}
-      {updating?.lastRun && !updating.progress && !updating.comparing && <Outcomes run={updating.lastRun} onDismiss={updating.onDismiss} />}
+      {updating?.comparing && <p className="callout info" role="status"><Spinner /> <span>Reading TFS again, so the results show it as it is now…</span></p>}
+      {updating?.lastRun && !updating.progress && !updating.comparing && <Outcomes run={updating.lastRun} readAgain={readAgain} onDismiss={updating.onDismiss} />}
       {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCheck={updating?.onCheck} onCancel={() => setConfirm(null)} onConfirm={(pass, refused) => { updating?.onUpdate(pass, refused); setConfirm(null); }} />}
 
       {!view.complete && (
         <p className="callout warn" role="alert">
           <Icon name="warning" filled size={16} />
-          <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.</span>
+          <span><b>{plural(view.unread, 'work item')} could not be read.</b> The comparison is incomplete: Customer only results are provisional until every item is read.{workItemList(view.runNotes.find((n) => n.kind === 'items-not-read')?.tfsIds)}{readAgain?.error && !readAgain.busy && <> Reading again failed: {readAgain.error}</>}</span>
+          {readAgain && <button type="button" className="btn small" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Retry TFS read</button>}
         </p>
       )}
-      {view.runNotes.map((n, i) => <p key={i} className="callout info"><Icon name="info" size={16} /> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
+      {/* The unread items are named in the incomplete-run warning above, so their note is not repeated. */}
+      {view.runNotes.filter((n) => view.complete || n.kind !== 'items-not-read').map((n, i) => <p key={i} className="callout info"><Icon name="info" size={16} /> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
 
       <div className="filters">
         <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>
           {(['all', ...ORDER] as Filter[]).map((f) => {
             const button = (
-              <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); }}>
+              <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); setShownPulse((n) => n + 1); }}>
                 {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
                 {f !== 'all' && <Icon name={STATUS_ICON[f]} size={16} filled={filter === f} />}<span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
               </button>
@@ -257,15 +277,18 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
         <Info topic="status" text="What each status means." />
         <label className="field-filter" htmlFor="field-filter">
           <Icon name="filter" size={16} /><span>Changed field</span>
-          <select id="field-filter" value={fieldFilter} onChange={(e) => setFieldFilter(e.target.value)}>
+          <select id="field-filter" value={fieldFilter} onChange={(e) => { setFieldFilter(e.target.value); setShownPulse((n) => n + 1); }}>
             <option value="">Any changed field</option>
             {fieldOptions.map((o) => <option key={o.field} value={o.field}>{o.label} ({fmt(o.count)})</option>)}
           </select>
         </label>
         <Info topic="field" text="Only the rows where this field differs." />
+        <span key={shownPulse} className={`shown-count${shownPulse ? ' emph' : ''}`} id="shown-count">{shownLine}</span>
+        <span className="sr" aria-live="polite">{shownSaid}</span>
         <label className="search" htmlFor="q">
-          <Icon name="search" size={16} /><span className="sr">Search</span>
-          <input id="q" type="search" placeholder="Search ID or title" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {/* VCD-06: what search takes stays visible while typing, not only as a placeholder. */}
+          <span className="sr">Search{' '}</span><span className="search-what">ID or title</span>
+          <span className="search-box"><Icon name="search" size={16} /><input id="q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
         </label>
       </div>
 
@@ -277,7 +300,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
         <aside ref={inspRef} className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && grid.current?.moveTo(selectedIndex)}>
           {selected ? (
-            <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]} workItemUrl={workItemUrl}
+            <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]} readFailed={updating?.lastRun?.refresh === 'failed'} workItemUrl={workItemUrl}
               onClose={() => { const key = selected.key; setSelectedKey(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()); }}
               update={canUpdate(selected) ? { picked: pickedOf(selected), busy, blocked: blocked?.reason, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
           ) : <p className="note">Select a requirement to see its fields side by side.</p>}
@@ -407,13 +430,6 @@ function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
   );
 }
 
-function StatusPill({ status }: { status: ViewStatus }) {
-  return (
-    <span className={`pill ${status}`} title={STATUS_TIP[status]}>
-      <Icon name={STATUS_ICON[status]} size={16} />{STATUS_LABEL[status]}
-    </span>
-  );
-}
 
 const titleDiffers = (r: ViewRow) => r.customerTitle !== null && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
 
@@ -450,11 +466,12 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
         <StatusPill status={r.status} />
         {r.provisional && <span className="tag">provisional</span>}
         {/* After an update the changed-field chips are out of date until the next comparison: show the outcome instead. */}
-        {outcome && <span className={`tag ${outcome.kind === 'updated' ? 'ok-tag' : 'warn-tag'}`}>{outcome.kind === 'updated' ? 'Updated' : 'Not updated'}</span>}
+        {outcome && <span className={`tag ${outcome.kind === 'updated' ? 'ok-tag' : 'warn-tag'}`}>{outcome.kind === 'updated' ? 'Updated' : outcome.kind === 'unconfirmed' ? 'Unconfirmed' : 'Not updated'}</span>}
         {!outcome && <Changes row={r} />}
       </div>
       <div role="gridcell" className="c tfs">
-        {r.workItem === undefined ? <span className="missing">Not in TFS</span> : <span className="mono wi">{r.workItem}</span>}
+        {/* Provisional (VCRM-E04): some items were not read, so "not in TFS" is not known. */}
+        {r.workItem === undefined ? <span className="missing">{r.provisional ? 'Not verified in TFS' : 'Not in TFS'}</span> : <span className="mono wi">{r.workItem}</span>}
         {r.tfsTitle !== null && (r.customerTitle === null || titleDiffers(r)) && <span dir="auto" className="alt" title={r.tfsTitle}>{r.tfsTitle}</span>}
       </div>
     </>
@@ -517,14 +534,35 @@ function PairValue({ field, value, pairing }: { field: string; value: string; pa
   );
 }
 
-function OutcomeLine({ row, outcome }: { row: ViewRow; outcome: UpdateOutcome }) {
+function OutcomeLine({ row, outcome, readFailed }: { row: ViewRow; outcome: UpdateOutcome; readFailed?: boolean }) {
+  // Unconfirmed (VCRM-E01): what TFS has now is shown on its own line; a match does not say which request wrote it.
+  if (outcome.kind === 'unconfirmed') {
+    return (
+      <div className="callout warn">
+        <Icon name="warning" filled size={16} />
+        <span><b>Unconfirmed:</b> {outcome.reason} Nothing was sent again.<br />
+          {readFailed ? 'TFS could not be read again, so what it has now is not known.' : `TFS now: revision ${row.rev}, ${STATUS_LABEL[row.status]}.`}</span>
+      </div>
+    );
+  }
   if (outcome.kind === 'updated') return <p className="callout info"><Icon name="checkmark_circle" filled size={16} /> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
   if (outcome.kind === 'changed') return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
   return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated{outcome.checked ? ', TFS\'s check refused it' : ''}: {outcome.reason}{outcome.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</span></p>;
 }
 
-function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
-  const toast = useToast();
+function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; readFailed?: boolean; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
+  // DEC-102: "Copied" for 1.5 s once the clipboard took it; a refused copy is said in words until the next try.
+  const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
+  const copyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  function copyId() {
+    window.clearTimeout(copyTimer.current);
+    const write = navigator.clipboard?.writeText(row.customerId) ?? Promise.reject(new Error('no clipboard'));
+    write.then(() => {
+      setCopied('done');
+      copyTimer.current = window.setTimeout(() => setCopied('idle'), 1500);
+    }, () => setCopied('failed'));
+  }
   const [quick] = useState(quickSuccession); // opened again right away (arrow keys): no entrance, so moving stays crisp
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
@@ -552,7 +590,7 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
           <span className="insp-tools">
             {row.customerId && (
               <Tip text="Copy the Customer ID">
-                <button type="button" className="icon-btn" aria-label="Copy the Customer ID" onClick={() => navigator.clipboard?.writeText(row.customerId).then(() => toast(`Copied ${row.customerId}`), () => toast('The Customer ID could not be copied'))}><Icon name="copy" /></button>
+                <button type="button" className={`icon-btn${copied === 'done' ? ' copied' : ''}`} aria-label={copied === 'done' ? 'Copied' : 'Copy the Customer ID'} onClick={copyId}><Icon name={copied === 'done' ? 'checkmark_circle' : 'copy'} filled={copied === 'done'} /></button>
               </Tip>
             )}
             {row.workItem !== undefined && workItemUrl && (
@@ -565,6 +603,8 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
             </Tip>
           </span>
         </div>
+        <span className="sr" aria-live="polite">{copied === 'done' ? `Copied ${row.customerId}` : ''}</span>
+        {copied === 'failed' && <p className="callout warn copy-failed" role="alert"><Icon name="warning" filled size={16} /><span>Could not copy: the browser did not allow it. Select the Customer ID below and copy it.</span></p>}
         <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.customerTitle ?? row.tfsTitle}</span></h2>
         <div className="meta">
           <span><bdi className="mono">{row.customerId}</bdi></span>
@@ -573,7 +613,7 @@ function Inspector({ row, pairing, outcome, update, workItemUrl, onClose }: { ro
           {row.rev !== undefined && <span className="with-ic" title="The latest revision, read when you compared"><Icon name="history" size={16} />{revisionText(row)}</span>}
         </div>
       </div>
-      {outcome && <OutcomeLine row={row} outcome={outcome} />}
+      {outcome && <OutcomeLine row={row} outcome={outcome} readFailed={readFailed} />}
       {update && (
         <section className="update-box" aria-labelledby="update-title">
           <h3 id="update-title">Update work item {row.workItem} in TFS</h3>
@@ -693,6 +733,8 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
     : pass.length ? `Update ${fmt(pass.length)} ${many(pass.length)} in TFS?` : `TFS would refuse ${items.length === 1 ? 'this work item' : `all ${fmt(items.length)} work items`}`;
   return (
     <dialog ref={ref} className="confirm-dialog" aria-labelledby="confirm-title" aria-busy={checking} onCancel={(e) => { e.preventDefault(); onCancel(); }}>
+      {/* DEC-102: room for the result from the start, so the buttons never move. */}
+      <div className="confirm-body" style={{ ['--confirm-rows' as string]: Math.min(items.length, 11) }}>
       {checking ? (
         <>
           <h2 id="confirm-title" ref={headRef} tabIndex={-1}>Checking {fmt(items.length - done)} {many(items.length - done)} with TFS…</h2>
@@ -748,6 +790,7 @@ function ConfirmUpdate({ items, rows, fileName, onCheck, onCancel, onConfirm }: 
           )}
         </>
       )}
+      </div>
       <div className="confirm-actions">
         <button type="button" className="btn" autoFocus={checking} onClick={onCancel}>Cancel</button>
         {!checking && notChecked.length > 0 ? (
@@ -767,28 +810,36 @@ function refusalOutcome(o: CheckOutcome): UpdateOutcome {
   return o.kind === 'changed' ? o : { kind: 'failed', reason: o.kind === 'refused' ? o.reason : '', rule: o.kind === 'refused' && o.rule, checked: true };
 }
 
-/** The last update, summed up (H5): one line, the refused items listed, every item on request. */
-function Outcomes({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void }) {
-  const updated = run.items.filter((i) => i.outcome.kind === 'updated');
-  const refused = run.items.filter((i) => i.outcome.kind !== 'updated');
+/** The last update, summed up (H5): one line, the items that need a look listed, every item on request. */
+function Outcomes({ run, readAgain, onDismiss }: { run: UpdateRun; readAgain?: ReadAgain; onDismiss: () => void }) {
+  const { updated, unconfirmed, refused, readFailed, attention, confirmed } = summarizeRun(run.items, run.refresh);
   const line = (i: UpdateRun['items'][number]) => {
     const o = i.outcome;
     return (
       <li key={i.key}>
         <span className="mono">{i.workItem}</span> <bdi className="mono">{i.customerId}</bdi>:{' '}
-        {o.kind === 'updated' ? `revision ${o.from} → ${o.to}` : o.kind === 'changed' ? `not updated, it changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}` : <>{`not updated${o.checked ? ', TFS\'s check refused it' : ''}: ${o.reason}`}{o.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</>}
+        {o.kind === 'updated' ? `revision ${o.from} → ${o.to}` : o.kind === 'unconfirmed' ? `unconfirmed: ${o.reason}` : o.kind === 'changed' ? `not updated, it changed in TFS after you compared${o.now ? ` (now revision ${o.now})` : ''}` : <>{`not updated${o.checked ? ', TFS\'s check refused it' : ''}: ${o.reason}`}{o.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</>}
       </li>
     );
   };
+  const sentence = (n: (v: number) => React.ReactNode) => (
+    <>
+      <b>{n(updated.length)} {updated.length === 1 ? 'work item' : 'work items'} updated</b>
+      {unconfirmed.length ? <>, <b>{fmt(unconfirmed.length)} unconfirmed</b></> : ''}
+      {refused.length ? <>, <b>{n(refused.length)} not updated</b></> : ''}
+      {run.stopped ? ', then stopped as you asked' : ''}.
+      {run.refresh === 'read' && ' TFS was read again, so the results show them as they are now.'}
+      {readFailed && <> TFS could not be read again, so the results show it from before the update.{readAgain?.error && ` ${readAgain.error}`}</>}
+    </>
+  );
   return (
-    <section className={`callout ${refused.length ? 'warn' : 'info'} outcomes`} role="status" aria-label="Update results" id="update-results">
-      <Icon name={refused.length ? 'warning' : 'checkmark_circle'} filled size={16} />
+    <section className={`callout ${attention ? 'warn' : 'info'} outcomes`} role="status" aria-label="Update results" id="update-results">
+      {attention ? <Icon name="warning" filled size={16} /> : <span className={confirmed ? 'fx-done' : undefined}><Icon name="checkmark_circle" filled size={16} /></span>}
       <div>
-        <p>
-          <b>{plural(updated.length, 'work item')} updated</b>
-          {refused.length ? <>, <b>{fmt(refused.length)} not updated</b></> : ''}
-          {run.stopped ? ', then stopped as you asked' : ''}. TFS was read again, so the results show them as they are now.
-        </p>
+        {/* The running counts are for the eye; a screen reader gets the sentence once, with the final numbers. */}
+        {confirmed ? <><p aria-hidden="true" className="outcome-line">{sentence((v) => <Count value={v} />)}</p><p className="sr">{sentence(fmt)}</p></> : <p>{sentence(fmt)}</p>}
+        {unconfirmed.length > 0 && <p>TFS did not answer, so it may or may not have saved {unconfirmed.length === 1 ? 'this update' : 'these updates'}. Nothing was sent again; check {unconfirmed.length === 1 ? 'the work item' : 'each work item'} in TFS before updating again.</p>}
+        {unconfirmed.length > 0 && <ul className="confirm-list" tabIndex={0} aria-label="Work items TFS did not confirm">{unconfirmed.map(line)}</ul>}
         {refused.length > 0 && <ul className="confirm-list" tabIndex={0} aria-label="Work items not updated">{refused.map(line)}</ul>}
         {updated.length > 0 && (
           <details>
@@ -797,6 +848,7 @@ function Outcomes({ run, onDismiss }: { run: UpdateRun; onDismiss: () => void })
           </details>
         )}
       </div>
+      {readFailed && readAgain && <button type="button" className="btn small primary" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Read TFS again</button>}
       <button type="button" className="btn small" onClick={onDismiss}>Dismiss</button>
     </section>
   );

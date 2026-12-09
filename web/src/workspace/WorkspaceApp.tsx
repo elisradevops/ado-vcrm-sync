@@ -13,7 +13,9 @@ import '@fontsource/manrope/latin-800.css';
 import './palette.css';
 import './workspace.css';
 import type { AdoRest } from '../probe/adoRest';
-import { AdoHttpError, describeError } from '../probe/adoRest';
+import { AdoHttpError, adoErrorCode, describeError } from '../probe/adoRest';
+import { isUnreachable } from '../update/updateTfs';
+import { afterReread } from '../update/runOutcome';
 import { toTfsItems } from '../compare/retrieve';
 import { Results } from './Ledger';
 import { Trail } from './Trail';
@@ -21,7 +23,7 @@ import { AppFooter } from './AppFooter';
 import { listWords, setupChanges, type SetupPart, type SetupSig } from './navState';
 import { createResultStore } from './resultStore';
 import { ALM_WHY, buildFieldSpecs, columnsNotCompared, countDictChanges, fieldsToAddToQuery, notComparedNote, rebaseDraft, toView, valueUsage, valuesNeedingPairs, type Dict, type DictDraft, type RunView, isStalePair } from './model';
-import { DictionaryDrawer, type DictField, type DictSaveResult } from './DictionaryDrawer';
+import { DictionaryDrawer, type DictFailure, type DictField, type DictSaveResult } from './DictionaryDrawer';
 import { SharePointSource, type SpAccess } from './SharePointSource';
 import type { SpFile } from '../source/sharepoint';
 import { loadQuery, type QueryData } from './pipeline';
@@ -276,6 +278,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const [spLink, setSpLink] = useState('');
   const [spAccess, setSpAccess] = useState<SpAccess>({ token: '', session: null });
   const [fileError, setFileError] = useState('');
+  // DEC-102: the name of a file that could not be read, shown where the file's state shows.
+  const [fileFailed, setFileFailed] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [headerRow, setHeaderRow] = useState(1);
   const [idColumn, setIdColumn] = useState('');
@@ -384,8 +388,13 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       const merged = mergeSetup(saved.current?.setup ?? null, run, new Date());
       const etag = await store.save(merged, saved.current?.etag || null);
       saved.current = { setup: merged, etag };
+      setDictFailure(null); // the dictionary went with it
       setSaveNote({ kind: 'ok', text: `Setup saved for ${ado.project}` }); // shown under the summary bar, so no toast
     } catch (err) {
+      // The pairs went unsaved too: the dictionary says so until a save succeeds (VCRM-E03).
+      if (!(err instanceof AdoHttpError && err.status === 404) && countDictChanges(saved.current?.setup.valuePairs ?? {}, { draft: dict, removed: {} })) {
+        setDictFailure({ text: `Azure DevOps did not save the setup, so these pairs apply to this session only. Save again to keep them for ${ado.project}.`, detail: describeError(err) });
+      }
       if (err instanceof SetupConflictError) setSaveNote({ kind: 'conflict', text: `${err.message} Your comparison ran; your setup was not saved.` });
       else if (err instanceof AdoHttpError && err.status === 404) {
         setStoreOff(true);
@@ -446,8 +455,10 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   async function loadFile(name: string, size: number, bytes: () => Promise<ArrayBuffer>, sp?: SpFile) {
     // A file that can't be read leaves the current file and results as they are (UX review VCRM-03): only a file
     // that reads replaces them.
+    setFileFailed('');
     if (size === 0) {
       setFileError(`${name} is empty. Choose the customer's VCRM file.`);
+      setFileFailed(name);
       return;
     }
     // A large workbook is parsed on this thread: say so first, and let that paint before the parse starts.
@@ -459,6 +470,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       const wrong = workbookFormatProblem(name, data);
       if (wrong) {
         setFileError(`${wrong} It may be damaged or another kind of file. Choose the customer's VCRM workbook.`);
+        setFileFailed(name);
         setFileReading(null);
         return;
       }
@@ -473,6 +485,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       suggest(grid);
     } catch (err) {
       setFileError(`${name} could not be read as an Excel workbook or CSV file. It may be damaged or in another format. (${describeError(err)})`);
+      setFileFailed(name);
     }
     setFileReading(null);
   }
@@ -565,6 +578,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     setSpLink('');
     setSource('upload');
   }
+  const layoutNeedsReview = !idColumn || !mapped?.customer.length || columnQuestions.length > 0;
   const nextStep = !query.data ? 'Next: choose the TFS query.' : !file ? 'Next: choose the customer file.' : !idColumn ? 'Next: choose the Customer ID column.'
     : !mapped?.customer.length ? 'The sheet has no rows under the header row.'
     : columnQuestions.length ? `Next: pair the ${columnQuestions[0].header} column, or leave it out.`
@@ -573,6 +587,15 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   // The dictionary drawer (task 6, DEC-087): every field with saved pairs or codes in the file that need one.
   const [dictOpen, setDictOpen] = useState(false);
   const [dictDraft, setDictDraft] = useState<DictDraft | null>(null);
+  // VCRM-E03: the session uses pairs the project does not have until a save succeeds, also across reopening.
+  const [dictFailure, setDictFailure] = useState<DictFailure | null>(null);
+  /** Discard after a failed save: back to the project's saved pairs, in the draft and in this session. */
+  function discardDictionary() {
+    const last = saved.current?.setup.valuePairs ?? {};
+    setDictionary(last);
+    setDictDraft({ draft: last, removed: {} });
+    setDictFailure(null);
+  }
   const dictFields = useMemo<DictField[]>(() => {
     const refs = [...new Set([...Object.keys(dictionary).filter((f) => Object.keys(dictionary[f]).length), ...Object.keys(pending)])];
     const specs = buildFieldSpecs(columns, refs, {});
@@ -604,15 +627,19 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       const next = withValuePairs(base, dict, new Date());
       const etag = await store.save(next, saved.current?.etag || null);
       saved.current = { setup: next, etag };
+      setDictFailure(null);
       toast(`Dictionary saved for ${ado.project}`);
       return { ok: true, text: `Dictionary saved for ${ado.project}.` };
     } catch (err) {
-      if (err instanceof SetupConflictError) return { ok: false, conflict: true, text: `${err.message} Your pairs apply to this session; they were not saved.` };
       if (err instanceof AdoHttpError && err.status === 404) {
         setStoreOff(true);
         return { ok: true, text: `Pairs applied for this session. ${STORE_OFF_TEXT}.` };
       }
-      return { ok: false, text: `The dictionary could not be saved; your pairs apply to this session. (${describeError(err).slice(0, 120)})` };
+      const failure: DictFailure = err instanceof SetupConflictError
+        ? { text: `${err.message} Your pairs apply to this session; they were not saved.`, conflict: true }
+        : { text: `${isUnreachable(err) ? 'Azure DevOps could not be reached.' : 'Azure DevOps did not save it.'} Your pairs apply to this session only. Save again to keep them for ${ado.project}.`, detail: describeError(err) };
+      setDictFailure(failure);
+      return { ok: false, ...failure };
     }
   }
 
@@ -624,14 +651,17 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
    */
   async function runCompare() {
     const heavy = (mapped?.customer.length ?? 0) + (query.data?.retrieval.items.length ?? 0) > 1000;
-    if (!heavy) return compare();
-    setComparingNow(true);
-    await nextPaint();
+    if (heavy) {
+      setComparingNow(true);
+      await nextPaint();
+    }
     try {
       compare();
     } finally {
-      setComparingNow(false);
+      if (heavy) setComparingNow(false);
     }
+    // DEC-102: after an explicit Compare the focus goes to the results heading (the beam acknowledges the run).
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('results-title')?.focus()));
   }
 
   function compare(dict = dictionary, data = query.data, keepUpdateRun = false) {
@@ -682,6 +712,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   }
   function newComparison() {
     setFileError('');
+    setFileFailed('');
     openSetup();
     setNewRun(true);
     setEditFile(true);
@@ -689,6 +720,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   }
   function keepResults() {
     setFileError('');
+    setFileFailed('');
     setNewRun(false);
     setEditFile(false);
     setShowSetup(false);
@@ -698,6 +730,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const [outcomes, setOutcomes] = useState<Record<string, UpdateOutcome>>({});
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [comparing, setComparing] = useState(false);
+  // Reading TFS again failed (VCRM-E02, E04): why, in a few words, shown beside the action that retries it.
+  const [readFail, setReadFail] = useState('');
+  // VCRM-E02: results from before a confirmed update; no writes from them until new query data arrives.
+  const [tfsOutdated, setTfsOutdated] = useState(false);
+  useEffect(() => setTfsOutdated(false), [query.data]);
   const [lastRun, setLastRun] = useState<UpdateRun | null>(null);
   // The rule refusals of the updates since this comparison (DEC-100): the report lists them even after the banner goes.
   const [ruleRefusals, setRuleRefusals] = useState<RuleRefusal[]>([]);
@@ -715,10 +752,10 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       return { key, outcome, workItem: row?.workItem, customerId: row?.customerId ?? key };
     };
     // What the dry run refused is listed with the results, and never sent.
-    const done: UpdateRun['items'] = refused.map((r) => entry(r.key, r.outcome));
+    const done: UpdateRun['items'] = refused.map((r) => ({ ...entry(r.key, r.outcome), known: true }));
     if (refused.length) setOutcomes((prev) => ({ ...prev, ...Object.fromEntries(refused.map((r) => [r.key, r.outcome])) }));
     if (!items.length) {
-      setLastRun({ items: done, stopped: false });
+      setLastRun({ items: done, stopped: false }); // nothing written, so nothing read again
       noteRuleRefusals(done);
       return;
     }
@@ -735,21 +772,40 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
     const updatedCount = done.filter((d) => d.outcome.kind === 'updated').length;
     if (updatedCount) toast(`${updatedCount} work item${updatedCount === 1 ? '' : 's'} updated in TFS`);
     // U6: read TFS again right away, so updated items show as they are now; refused items keep their outcome.
-    await compareAgain(true);
-    setOutcomes(Object.fromEntries(done.filter((d) => d.outcome.kind !== 'updated').map((d) => [d.key, d.outcome])));
+    // If that read fails, the write outcomes stand and the results are marked as from before the update (VCRM-E02).
+    const after = afterReread(done, await compareAgain(true));
+    if (after.outcomes) setOutcomes(after.outcomes);
+    if (after.tfsOutdated) setTfsOutdated(true);
+    setLastRun((r) => r && { ...r, refresh: after.refresh });
   }
-  /** Reads the query again and compares with the same setup, so the results show TFS as it is now. */
-  async function compareAgain(keepUpdateRun = false) {
+  /** After a fresh read: updated items now show as TFS has them, so only the other outcomes stay on their rows. */
+  function afterFreshRead() {
+    setOutcomes((prev) => Object.fromEntries(Object.entries(prev).filter(([, o]) => o.kind !== 'updated')));
+    setLastRun((r) => r && { ...r, refresh: 'read' });
+  }
+  /** Reads the query again and compares with the same setup, so the results show TFS as it is now. False when it failed. */
+  async function compareAgain(keepUpdateRun = false): Promise<boolean> {
     setComparing(true);
     try {
       const data = await loadQuery(ado, queryRef.trim());
       setQuery({ busy: false, data });
       compare(dictionary, data, keepUpdateRun);
+      setReadFail('');
+      return true;
     } catch (err) {
-      setSaveNote({ kind: 'error', text: `The query could not be read again: ${describeError(err)}` });
+      // loadQuery wraps ADO's error with its own explanation; a gateway or network failure gets the short form.
+      const cause = err instanceof Error && err.cause ? err.cause : err;
+      setReadFail(isUnreachable(cause) ? `Azure DevOps did not answer (${adoErrorCode(cause)}).` : describeError(err));
+      return false;
     } finally {
       setComparing(false);
     }
+  }
+  /** "Read TFS again" (VCRM-E02) and "Retry TFS read" (VCRM-E04): only reads, then compares with the same file and setup. */
+  async function readTfsAgain() {
+    if (!(await compareAgain(true))) return;
+    afterFreshRead();
+    requestAnimationFrame(() => document.getElementById('results-title')?.focus());
   }
 
   const [layoutKnown, setLayoutKnown] = useState(false);
@@ -913,10 +969,19 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           summary={file && !editFile && !fileReading ? (
             <>
               <p className="summary-line" role="status" id="file-status">
-                <span className="file-chip"><Icon name="document_table" size={16} />{fileKind(file.name)}</span><b>{file.name}</b> · {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
+                <span className="file-chip"><Icon name="document_table" size={16} />{fileKind(file.name)}</span><b>{file.name}</b>
+                {/* DEC-102: the file's state beside its name. */}
+                {layoutNeedsReview ? <span className="file-state warn"><Icon name="warning" filled size={16} />Needs review</span> : <span className="file-state ok"><Icon name="checkmark_circle" filled size={16} />Layout ready</span>}
+                {' '}· {plural(file.grid.rows.length, 'row')} on sheet {file.sheet}{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
               </p>
               {!file.grid.rows.some((r) => r.some((c) => c.trim())) && (
                 <p className="error" role="alert">The sheet {file.sheet} is empty.{file.wb.sheets.length > 1 ? ' Choose another sheet under File details.' : ' Choose another file.'}</p>
+              )}
+              {fileFailed && (
+                <>
+                  <p className="summary-line" id="file-failed"><span className="file-chip"><Icon name="document_table" size={16} />{fileKind(fileFailed)}</span><b>{fileFailed}</b><span className="file-state bad"><Icon name="warning" filled size={16} />Not read</span></p>
+                  {fileError && <p className="error" role="alert">{fileError}</p>}
+                </>
               )}
               <details className="more">
                 <summary>File details</summary>
@@ -965,7 +1030,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           <label className={`drop${dragOver ? ' over' : ''}${dropFile || fileReading ? '' : ' drop-empty'}`} htmlFor="vcrm-file" onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
             <input id="vcrm-file" className="sr" type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
             {!dropFile && !fileReading && <Icon name="vcrm-file" size={48} className="drop-ic" />}
-            {fileShown && fileReading ? <b><Spinner /> Reading {fileReading.name}…</b> : dropFile && file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
+            {fileShown && fileReading ? <b className="file-reading">{fileReading.name}<span className="file-state"><Spinner /> Reading workbook…</span></b> : fileFailed ? <b className="file-reading">{fileFailed}<span className="file-state bad"><Icon name="warning" filled size={16} />Not read</span></b> : dropFile && file ? <m.b key={file.name} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop}>{file.name}</m.b> : <b>Drop the VCRM workbook here or <u>choose a file</u></b>}
             <span>{dropFile && file ? `${fmt(file.grid.rows.length)} rows on this sheet${file.grid.hiddenRows.length ? `, ${file.grid.hiddenRows.length} hidden` : ''}${file.grid.warnings.length ? `, ${plural(file.grid.warnings.length, 'formula')} without a saved value` : ''}.${ENCODING_NOTE[file.wb.encoding ?? 'utf-8']} Choose another file to replace it.` : 'Excel workbook (.xlsx, .xls) or CSV. It is read in this browser and not uploaded anywhere.'}</span>
           </label>
           </>
@@ -1033,6 +1098,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
               {!query.data ? (
                 <p className="muted">Read the query to pair the other columns with its fields.</p>
               ) : (
+                // VCD-01: when narrow, the example and the pair's source fold under the TFS field (container query).
+                <div className="pairs-box">
                 <table className="pairs">
                   <caption className="sr">Column pairs</caption>
                   <thead><tr><th scope="col"><Icon name="side-customer" size={16} className="th-ic" />Customer column</th><th scope="col"><span className="sr">Pairs with</span></th><th scope="col"><Icon name="side-tfs" size={16} className="th-ic" />TFS field</th><th scope="col">Paired by <Info topic="pairs" text="Where each pair came from: AI, this project's saved setup, the header's name, or you." /></th><th scope="col">Example</th></tr></thead>
@@ -1046,6 +1113,10 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                             <option value="">Not compared</option>
                             {pairable.map((c) => <option key={c.referenceName} value={c.referenceName}>{c.name}</option>)}
                           </select>
+                          <span className="pair-meta">
+                            {pairs[h] && <PairedBy src={pairBy[h]} />}
+                            {sampleOf(h) && <span className="sample-line" dir="auto"><span className="muted">Example: </span>{sampleOf(h)}</span>}
+                          </span>
                         </td>
                         <td className="paired-by">{pairs[h] ? <PairedBy src={pairBy[h]} /> : null}</td>
                         <td className="sample" dir="auto" title={sampleOf(h)}>{sampleOf(h)}</td>
@@ -1053,6 +1124,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
               {query.data && (() => {
                 const left = columnsNotCompared(columns, pairList.map((p) => p.field), idField);
@@ -1146,7 +1218,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
         </>}
       </ol>}
       {dictOpen && dictDraft && (
-        <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
+        <DictionaryDrawer project={ado.project} fileName={file?.name} fields={dictFields} applied={dictionary} saved={storeOff ? null : saved.current?.setup.valuePairs ?? {}} failure={dictFailure} onDiscardSaved={discardDictionary} state={dictDraft} setState={setDictDraft} storeOff={storeOff} onSave={saveDictionary} onClose={() => setDictOpen(false)} />
       )}
       {!pickup && <div className="actionbar" id="compare-bar">
         <span className="ready" role="status">
@@ -1210,9 +1282,11 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             onChangeSetup={openSetup}
             onNewComparison={newComparison}
             onCompareAgain={() => void runCompare()}
+            readAgain={{ run: () => void readTfsAgain(), busy: comparing, error: readFail }}
             trail={<Trail at="results" results={stale ? 'stale' : 'current'} onSetup={() => setShowSetup(true)} onResults={() => undefined} />}
             stale={stale ? `${listWords(changes.map((c) => c.label))} changed` : undefined}
             blocked={stale ? { label: 'Compare again to update TFS', reason: 'Compare again first: these results use the earlier setup.' }
+              : tfsOutdated ? { label: 'Read TFS again to update', reason: 'Read TFS again first: these results show TFS from before the update.' }
               : restored ? { label: 'Add the file again to update TFS', reason: "Add the customer file again and compare: the file isn't kept after a reload." } : undefined}
             workItemUrl={(id) => `${ado.collectionUri}${encodeURIComponent(ado.project)}/_workitems/edit/${id}`}
             updating={{ outcomes, progress, comparing, lastRun, onUpdate: (items, refused) => void runUpdate(items, refused), onCheck: runCheck, ruleRefusals, onDismiss: () => setLastRun(null), onCancel: () => stopUpdate.current?.abort() }}

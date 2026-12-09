@@ -18,6 +18,8 @@ export interface UpdateItem {
 export type UpdateOutcome =
   | { kind: 'updated'; from: number; to: number }
   | { kind: 'changed'; compared: number; now?: number }
+  /** Sent, but ADO's answer never came (no response, or a gateway 502/503/504); never retried by itself. */
+  | { kind: 'unconfirmed'; reason: string }
   /** rule: TFS's rules refused a value (the ALM team's); checked: refused by the dry run, so never sent (DEC-100). */
   | { kind: 'failed'; reason: string; rule?: boolean; checked?: boolean };
 
@@ -120,9 +122,9 @@ export async function updateOne(ado: AdoRest, item: UpdateItem, note: string): P
     if (err instanceof AdoHttpError && isRevConflict(err)) {
       return { kind: 'changed', compared: item.rev, now: await currentRev(ado, item.workItem) };
     }
+    // The request may have been saved before its answer was lost.
+    if (isUnreachable(err)) return { kind: 'unconfirmed', reason: `TFS did not confirm the update, so it may or may not have saved it.${err instanceof AdoHttpError ? ` (${adoErrorCode(err)})` : ''}` };
     const rule = isRuleError(err);
-    // A gateway error on the real write may come after ADO saved it: say the outcome is unknown, not "not written".
-    if (err instanceof AdoHttpError && [502, 503, 504].includes(err.status)) return { kind: 'failed', reason: `TFS did not confirm the update, so it may or may not have been saved. Compare again to see. (${adoErrorCode(err)})` };
     return { kind: 'failed', reason: failureText(err, rule ? ruleFields(err.body) : []), ...(rule ? { rule } : {}) };
   }
 }
