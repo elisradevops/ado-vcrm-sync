@@ -470,7 +470,7 @@ export const STATUS_LABEL: Record<ViewStatus, string> = { matches: 'Matches', di
 export const STATUS_TIP: Record<ViewStatus, string> = {
   matches: 'On both sides, every compared field the same.',
   differs: 'On both sides, at least one field different.',
-  customer: 'In the customer file, with no work item for its Customer ID.',
+  customer: 'In the customer file, with no work item for its Customer ID in the selected query.',
   tfs: 'A work item in the query whose Customer ID is not in the file.',
   exception: 'Not compared cleanly: no Customer ID, a Customer ID used twice, or a value the dictionary does not cover.',
 };
