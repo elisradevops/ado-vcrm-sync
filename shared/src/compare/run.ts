@@ -102,6 +102,8 @@ export interface RunResult {
 
 export type ExceptionKind =
   | 'missing-id'
+  /** The Customer ID cell lists several IDs (a row that points at other requirements); it is not matched on that text. */
+  | 'several-ids'
   | 'items-without-customer-id'
   | 'formula-without-value'
   | 'duplicate-id'
@@ -145,11 +147,22 @@ export interface RunOutput {
   results: RunResult[];
   exceptions: RunException[];
   integrity: Integrity;
+  /**
+   * Sheet rows with no Customer ID and no data in any paired column (placeholders, spacing rows): not compared, not
+   * exceptions, counted once (owner, 2026-12-21). A row with no ID but some data is still the missing-id exception.
+   */
+  leftOut: number[];
 }
 
 /** "29", "29 and 30", "4, 5 and 9". */
 const listWords = (xs: (string | number)[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const isEmpty = (v: string | undefined) => v === undefined || v.trim() === '';
+/** The IDs a Customer ID cell lists when it holds more than one (separated by line breaks, ';' or ','); otherwise none. */
+const SEVERAL_IDS = /[\n\r;,]+/;
+export function idsListed(raw: string | null | undefined): string[] {
+  const parts = (raw ?? '').split(SEVERAL_IDS).map((p) => p.trim()).filter(Boolean);
+  return parts.length > 1 ? parts : [];
+}
 const items = (n: number) => `${n} work item${n === 1 ? '' : 's'}`;
 
 export function compareRun(input: RunInput): RunOutput {
@@ -193,8 +206,19 @@ export function compareRun(input: RunInput): RunOutput {
 
   // Group both sides by Customer ID key.
   const custByKey = new Map<string, CustomerRow[]>();
+  const leftOut: number[] = [];
   for (const row of input.customer) {
     const key = customerIdKey(row.id);
+    if (key === null && input.fields.every((spec) => isEmpty(row.values[spec.field]) && !row.noValue?.includes(spec.field))) {
+      leftOut.push(row.row);
+      continue;
+    }
+    const listed = key === null ? [] : idsListed(row.id);
+    if (listed.length) {
+      exceptions.push({ kind: 'several-ids', scope: 'row', rows: [row.row], values: listed, detail: `Row ${row.row} lists several Customer IDs (${listed.join(', ')}), so it was not compared. It usually points to other requirements; give it one Customer ID, or leave it as it is.` });
+      results.push(exceptionResult(`row:${row.row}`, [row], []));
+      continue;
+    }
     if (key === null) {
       exceptions.push({ kind: 'missing-id', scope: 'row', rows: [row.row], detail: `Row ${row.row} has no Customer ID, so it was not compared. If it is a requirement, add its Customer ID in the file, then compare again; a section heading or a note can stay as it is.` });
       results.push(exceptionResult(`row:${row.row}`, [row], []));
@@ -295,7 +319,7 @@ export function compareRun(input: RunInput): RunOutput {
     results.push({ key, status, provisional: false, hidden: isHidden(rows), customerRow: row.row, tfsId: item.id, customerRows: rowNums, tfsIds: ids, fields });
   }
 
-  return { results, exceptions, integrity };
+  return { results, exceptions, integrity, leftOut };
 }
 
 function exceptionResult(key: string, rows: CustomerRow[], ids: number[]): RunResult {

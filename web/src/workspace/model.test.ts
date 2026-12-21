@@ -326,8 +326,20 @@ describe('codeReviewRows (DEC-104, 5A)', () => {
     const out = codeReviewRows(rows(['M-B']), specs, {}, new Set(['Sample.Method|M-B']))['Sample.Method'];
     expect([out[0].source, out[0].state]).toEqual(['none', 'unresolved']);
   });
-  it('leaves out a field whose values are all TFS values, and rows with several values in a one-value field', () => {
-    expect(codeReviewRows(rows(['METHOD-A']), specs, {})).toEqual({});
+  it('a saved pair wins over a value that is also in TFS: the TFS value is a suggestion, not a lock (owner, 2026-12-21)', () => {
+    const out = codeReviewRows(rows(['METHOD-B', 'METHOD-A']), specs, { 'Sample.Method': { 'METHOD-B': 'METHOD-A' } })['Sample.Method'];
+    expect(out.map((r) => [r.code, r.source, r.state, r.to])).toEqual([
+      ['METHOD-A', 'exact', 'accepted', 'METHOD-A'],
+      ['METHOD-B', 'dictionary', 'accepted', 'METHOD-A'],
+    ]);
+  });
+  it('a pair that only repeats the TFS value is the same as no pair', () => {
+    const out = codeReviewRows(rows(['METHOD-B']), specs, { 'Sample.Method': { 'METHOD-B': 'METHOD-B' } })['Sample.Method'];
+    expect([out[0].source, out[0].to]).toEqual(['exact', 'METHOD-B']);
+  });
+  it('lists a field whose values are all TFS values, so one can be reassigned; skips rows with several values in a one-value field', () => {
+    const only = codeReviewRows(rows(['METHOD-A']), specs, {})['Sample.Method'];
+    expect(only.map((r) => [r.code, r.source, r.state])).toEqual([['METHOD-A', 'exact', 'accepted']]);
     const several = [{ row: 2, id: 'S-1', values: { 'Sample.Method': 'M-A\nM-B' }, several: { 'Sample.Method': ['M-A', 'M-B'] } }];
     expect(codeReviewRows(several, [spec('Sample.Method', 'single', ['METHOD-A'])], {})).toEqual({});
   });
@@ -343,7 +355,38 @@ describe('countsAccounting (DEC-104, 6A)', () => {
       r({ row: 7, status: 'exception', exceptions: [{ kind: 'duplicate-id', scope: 'row', rows: [7, 8], detail: '' }] }),
     ];
     const a = countsAccounting({ rows, customerRows: 7, tfsItems: 4, queryItems: 5 });
-    expect(a).toEqual({ fileRows: 7, fileIds: 5, noIdRows: 1, dupIds: 1, dupRows: 2, queryItems: 5, queryIds: 4, both: 3, bothBy: { matches: 1, differs: 1, exception: 1 }, customerOnly: 1, tfsOnly: 1, oneSideExceptions: 2, listRows: 7 });
+    expect(a).toEqual({ fileRows: 7, fileIds: 5, noIdRows: 1, severalIdRows: 0, leftOut: 0, dupIds: 1, dupRows: 2, queryItems: 5, queryIds: 4, both: 3, bothBy: { matches: 1, differs: 1, exception: 1 }, customerOnly: 1, tfsOnly: 1, oneSideExceptions: 2, listRows: 7 });
     expect(a.both + a.customerOnly + a.tfsOnly + a.oneSideExceptions).toBe(a.listRows);
+  });
+  it('counts rows with several IDs apart from IDs, and rows left out of the list', () => {
+    const rows = [
+      r({ row: 2, workItem: 1, status: 'matches' }),
+      r({ row: 3, status: 'exception', exceptions: [{ kind: 'several-ids', scope: 'row', rows: [3], detail: '' }] }),
+    ];
+    const a = countsAccounting({ rows, customerRows: 5, tfsItems: 1, queryItems: 1, leftOut: [4, 5] });
+    expect(a).toMatchObject({ fileRows: 5, fileIds: 1, severalIdRows: 1, leftOut: 2, listRows: 2, oneSideExceptions: 1 });
+  });
+  it('an old stored result has nothing left out', () => {
+    expect(countsAccounting({ rows: [], customerRows: 0, tfsItems: 0 }).leftOut).toBe(0);
+  });
+});
+
+describe('TFS only rows show the TFS requirement (owner, 2026-12-21)', () => {
+  const specs = buildFieldSpecs(columns, paired, expected.dictionary);
+  const out = compareRun({ customer: mapped.customer, tfs, fields: specs, retrieval: { requestedIds: tfs.map((t) => t.id), returnedIds: tfs.map((t) => t.id) }, availableFields: columns.map((c) => c.referenceName) });
+  const view = toView(out, mapped.customer, tfs, specs);
+  it('a TFS only row has the work item\'s own requirement text, Description first, then Title', () => {
+    const only = view.rows.find((r) => r.key === 'FAL-3.3')!;
+    expect(only.customerTitle).toBeNull();
+    expect(only.tfsRequirementText).toBeTruthy();
+    expect(only.tfsRequirementText).toBe(requirementTextOf(tfs.find((t) => t.customerId === 'FAL-3.3')!.values));
+  });
+  it('rows with a customer side have none', () => {
+    expect(view.rows.find((r) => r.key === 'FAL-2.1')!.tfsRequirementText).toBeNull();
+  });
+  it('search finds a TFS only row by its TFS text', () => {
+    const only = view.rows.find((r) => r.key === 'FAL-3.3')!;
+    const word = only.tfsRequirementText!.split(/\s+/).find((w) => w.length > 4)!;
+    expect(applyFilter(view.rows, 'tfs', word, '').map((r) => r.key)).toContain('FAL-3.3');
   });
 });

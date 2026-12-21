@@ -20,6 +20,8 @@ import {
   type TfsItem,
 } from '@vcrm-sync/shared';
 import type { Part } from './wordDiff';
+import type { DiffRow } from './lineDiff';
+import { choiceRows } from './valueRows';
 import type { IconName } from '../icons/iconSet';
 
 export interface ColumnInfo {
@@ -183,6 +185,8 @@ export interface FieldView {
    * Absent for text fields, which get a word diff.
    */
   parts?: { left: Part[]; right: Part[] };
+  /** For a choice field that differs, is not in the dictionary, or is equal through a pair: one aligned row per value, for the details dialog. */
+  choice?: DiffRow[];
 }
 
 /** One field an update would write (DEC-084): what TFS has now and the value it would get. */
@@ -283,6 +287,11 @@ export interface ViewRow {
    * search only: the title comparison keeps `customerTitle`.
    */
   requirementText: string | null;
+  /**
+   * The work item's own requirement text (Description, else Title), only on a row with no customer side: a TFS only
+   * row has no customer text, and the person needs the TFS data (owner, 2026-12-21). Null where a customer row exists.
+   */
+  tfsRequirementText: string | null;
   tfsTitle: string | null;
   row?: number;
   workItem?: number;
@@ -308,6 +317,8 @@ export interface RunView {
   /** The query returned the server's limit of results: items may be missing even with none unread (A6). */
   truncated?: boolean;
   customerRows: number;
+  /** Sheet rows with no Customer ID and no data in any paired column: left out of the list and counted once. Absent in results kept before 2026-12-21. */
+  leftOut?: number[];
   tfsItems: number;
   /** Every work item the query returned, with or without a Customer ID (DEC-104); absent in results kept by 0.1.1. */
   queryItems?: number;
@@ -389,6 +400,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         // E2: multi-values show "A; B", so a narrow column breaks between values, not inside one. Display only.
         tfs: t ? (s.kind === 'multi' ? (t.values[s.field] ?? '').replace(/\s*;\s*/g, '; ') : (t.values[s.field] ?? '')) : null,
         parts: fr?.outcome === 'differs' && c && t && (s.kind === 'single' || s.kind === 'multi') ? choiceDiff(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
+        choice: c && t && fr && (s.kind === 'single' || s.kind === 'multi') && (fr.outcome === 'differs' || fr.outcome === 'unpaired' || (fr.outcome === 'equal' && !!s.pairs && Object.keys(s.pairs).length > 0)) ? choiceRows(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
       };
     });
     return {
@@ -396,6 +408,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
       customerId: c?.id ?? t?.customerId ?? '(no Customer ID)',
       customerTitle: c ? (c.values['System.Title'] ?? '') : null,
       requirementText: c ? requirementTextOf(c.values) : null,
+      tfsRequirementText: !c && t ? requirementTextOf(t.values) : null,
       tfsTitle: t ? (t.values['System.Title'] ?? '') : null,
       row: c?.row,
       workItem: t?.id,
@@ -416,6 +429,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
     unread: out.integrity.unreadIds.length,
     ...(out.integrity.truncated ? { truncated: true } : {}),
     customerRows: customer.length,
+    ...(out.leftOut?.length ? { leftOut: out.leftOut } : {}),
     tfsItems: tfs.filter((t) => t.customerId).length,
     queryItems: tfs.length,
   };
@@ -476,7 +490,7 @@ export const STATUS_TIP: Record<ViewStatus, string> = {
   differs: 'On both sides, at least one field different.',
   customer: 'In the customer file, with no work item for its Customer ID in the selected query.',
   tfs: 'A work item in the query whose Customer ID is not in the file.',
-  exception: 'Not compared cleanly: no Customer ID, a Customer ID used twice, a value the dictionary does not cover, a cell not read yet, or several values in a one-value field.',
+  exception: 'Not compared cleanly: no Customer ID, several Customer IDs in one row, a Customer ID used twice, a value the dictionary does not cover, a cell not read yet, or several values in a one-value field.',
 };
 
 /** How the counts add up (DEC-104, 6A; spec #9): each number with its unit, from file rows and query items to the list. */
@@ -484,6 +498,10 @@ export interface Accounting {
   fileRows: number;
   fileIds: number;
   noIdRows: number;
+  /** Rows whose Customer ID cell lists several IDs (each an Exception, not matched). */
+  severalIdRows: number;
+  /** Rows with no Customer ID and no paired data, left out of the list. */
+  leftOut: number;
   /** Customer IDs on more than one row of the file, and the rows they take. */
   dupIds: number;
   dupRows: number;
@@ -498,17 +516,20 @@ export interface Accounting {
   oneSideExceptions: number;
   listRows: number;
 }
-export function countsAccounting(view: Pick<RunView, 'rows' | 'customerRows' | 'tfsItems' | 'queryItems'>): Accounting {
+export function countsAccounting(view: Pick<RunView, 'rows' | 'customerRows' | 'tfsItems' | 'queryItems' | 'leftOut'>): Accounting {
   const rows = view.rows;
   const both = rows.filter((r) => r.row !== undefined && r.workItem !== undefined);
   const noIdRows = rows.filter((r) => r.exceptions.some((e) => e.kind === 'missing-id')).length;
+  const severalIdRows = rows.filter((r) => r.exceptions.some((e) => e.kind === 'several-ids')).length;
   const dups = rows.map((r) => r.exceptions.find((e) => e.kind === 'duplicate-id' && (e.rows?.length ?? 0) > 1)).filter((e): e is RunException => !!e);
   const customerOnly = rows.filter((r) => r.status === 'customer').length;
   const tfsOnly = rows.filter((r) => r.status === 'tfs').length;
   return {
     fileRows: view.customerRows,
-    fileIds: rows.filter((r) => r.row !== undefined && !r.exceptions.some((e) => e.kind === 'missing-id')).length,
+    fileIds: rows.filter((r) => r.row !== undefined && !r.exceptions.some((e) => e.kind === 'missing-id' || e.kind === 'several-ids')).length,
     noIdRows,
+    severalIdRows,
+    leftOut: view.leftOut?.length ?? 0,
     dupIds: dups.length,
     dupRows: dups.reduce((n, e) => n + (e.rows?.length ?? 0), 0),
     queryItems: view.queryItems,
@@ -558,7 +579,7 @@ export function applyFilter(rows: ViewRow[], filter: Filter, query: string, fiel
     (r) =>
       (filter === 'all' || r.status === filter) &&
       (!field || changedFields(r).includes(field)) &&
-      (!q || r.customerId.toLowerCase().includes(q) || (r.requirementText ?? r.customerTitle ?? r.tfsTitle ?? '').toLowerCase().includes(q)),
+      (!q || r.customerId.toLowerCase().includes(q) || (r.requirementText ?? r.customerTitle ?? r.tfsRequirementText ?? r.tfsTitle ?? '').toLowerCase().includes(q)),
   );
 }
 
@@ -592,6 +613,8 @@ export interface CodeRow {
   to?: string;
   /** Stale: the saved pair TFS no longer accepts. */
   was?: string;
+  /** The code is itself a TFS value (this one): the default when no pair is saved. A saved pair can still override it. */
+  sameAs?: string;
   source: CodeSource;
   state: CodeState;
 }
@@ -621,18 +644,21 @@ export function codeReviewRows(customer: CustomerRow[], specs: FieldSpec[], dict
       }
     }
     const rows: CodeRow[] = [...seen.entries()].map(([key, { code, rows: n }]) => {
-      const base = { field: spec.field, code, rows: n };
       const exact = index.get(key);
-      if (exact !== undefined) return { ...base, to: exact, source: 'exact', state: 'accepted' };
+      const base = { field: spec.field, code, rows: n, ...(exact !== undefined ? { sameAs: exact } : {}) };
+      // A saved pair comes first, as in the comparison (mapValue): a code that is also a TFS value can be reassigned. The
+      // TFS value is only the default (owner, 2026-12-21). Pair keys match regardless of case, like mapValue.
       const pairs = dictionary[spec.field] ?? {};
-      const pairKey = pairs[code] !== undefined ? code : Object.keys(pairs).find((k) => comparisonForm(k) === key);
+      const pairKey = pairs[code] !== undefined ? code : Object.keys(pairs).find((k) => comparisonForm(k).toLowerCase() === key.toLowerCase());
       const pair = pairKey !== undefined ? pairs[pairKey] : undefined;
+      // A pair that only repeats the TFS value changes nothing: it reads as the default.
+      if (exact !== undefined && (!pair || comparisonForm(pair) === key)) return { ...base, to: exact, source: 'exact', state: 'accepted' };
       if (pair && !isStalePair(pair, list)) return { ...base, to: pair, source: 'dictionary', state: 'accepted' };
       if (pair) return { ...base, was: pair, source: 'stale', state: 'unresolved' };
       const to = rejected.has(`${spec.field}|${code}`) ? null : suggestValue(code, list);
       return to ? { ...base, to, source: 'rule', state: 'proposed' } : { ...base, source: 'none', state: 'unresolved' };
     });
-    if (rows.some((r) => r.source !== 'exact')) out[spec.field] = rows.sort((a, b) => rank[a.state] - rank[b.state] || b.rows - a.rows || a.code.localeCompare(b.code));
+    if (rows.length) out[spec.field] = rows.sort((a, b) => rank[a.state] - rank[b.state] || b.rows - a.rows || a.code.localeCompare(b.code));
   }
   return out;
 }

@@ -26,6 +26,7 @@ export interface ReportMeta {
 
 export const EXCEPTION_LABEL: Record<ExceptionKind, string> = {
   'missing-id': 'No Customer ID',
+  'several-ids': 'Several Customer IDs in one row',
   'duplicate-id': 'Customer ID used twice',
   'value-not-in-dictionary': 'Value not in the dictionary',
   'cell-not-read': 'Cell not read yet',
@@ -173,6 +174,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
     [{ text: 'Total', style: 'label' }, c.all],
     [],
     [{ text: 'Customer rows', style: 'label' }, view.customerRows],
+    ...(view.leftOut?.length ? [[{ text: 'Left out', style: 'label' } as Cell, `${view.leftOut.length} row${view.leftOut.length === 1 ? '' : 's'} with no Customer ID and no paired data (rows ${view.leftOut.join(', ')})`]] : []),
     [{ text: 'TFS work items', style: 'label' }, view.tfsItems],
     [],
     [{ text: 'Values to fix', style: 'label' }, almCount ? { runs: [{ text: `${allFixes.length} (ALM: ${almCount})`, color: RED, bold: true }] } : `${allFixes.length} (ALM: 0)`],
@@ -198,7 +200,7 @@ export function buildReport(view: RunView, meta: ReportMeta, scope?: ReportScope
 
   const oneSide: Cell[][] = [['Customer ID', 'Status', 'Title', 'Row in file', 'Work item', 'Revision', 'Changed', 'Note']];
   for (const r of shown.filter((x) => x.status === 'customer' || x.status === 'tfs'))
-    oneSide.push([r.customerId, statusCell(r), r.requirementText ?? r.customerTitle ?? r.tfsTitle ?? '', num(r.row), num(r.workItem), ...rev(r), r.provisional ? 'Provisional: some work items could not be read.' : r.hidden ? 'Hidden in Excel.' : '']);
+    oneSide.push([r.customerId, statusCell(r), r.requirementText ?? r.customerTitle ?? r.tfsRequirementText ?? r.tfsTitle ?? '', num(r.row), num(r.workItem), ...rev(r), r.provisional ? 'Provisional: some work items could not be read.' : r.hidden ? 'Hidden in Excel.' : '']);
 
   const exceptions: Cell[][] = [['Customer ID', 'Exception', 'Detail', 'Rows in file', 'Work items']];
   for (const { e, row } of rowExceptions(shown)) {

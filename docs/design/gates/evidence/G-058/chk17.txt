@@ -1,0 +1,24 @@
+PASS No sideways page scroll (he-a-dark): {"overflow":0}
+PASS axe (he-a-dark): 0 violations
+PASS No sideways page scroll (exc-b-light): {"overflow":0}
+PASS axe (exc-b-light): 0 violations
+PASS No sideways page scroll (tfs-a-light): {"overflow":0}
+PASS axe (tfs-a-light): 0 violations
+PASS No sideways page scroll (a-1000): {"overflow":0}
+PASS axe (a-1000): 0 violations
+PASS No sideways page scroll (b-512): {"overflow":0}
+PASS axe (b-512): 0 violations
+PASS No sideways page scroll (b-dark): {"overflow":0}
+PASS axe (b-dark): 0 violations
+PASS Starts on difference 1 of 3: Difference 1 of 3
+PASS N goes to the next difference: Difference 2 of 3
+PASS P goes back, and wraps to the last: Difference 3 of 3
+PASS The current difference is outlined and in view
+PASS A fold opens to its lines: 1 folds before
+PASS Show hidden characters shows spaces and line ends
+PASS All fields lists the equal fields too: 6
+PASS Picking a field shows it in the pane
+PASS ] moves to the next requirement: FAL-3.4
+PASS Hebrew text is right to left
+PASS The update bar lists the writable fields: 1
+PASS No console or page errors

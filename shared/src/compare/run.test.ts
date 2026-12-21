@@ -295,3 +295,38 @@ describe('compareRun: run notes read correctly for one and for several', () => {
     expect(two.detail).toBe('2 work items in the query have no Customer ID and were not compared.');
   });
 });
+
+describe('compareRun: several IDs in one cell, and rows left out (owner, 2026-12-21)', () => {
+  it('a Customer ID cell that lists several IDs is an Exception, never matched on its text', () => {
+    for (const cell of ['SYS-1\nSYS-2', 'SYS-1, SYS-2', 'SYS-1; SYS-2', 'SYS-1\r\nSYS-2\r\nSYS-3']) {
+      const out = compareRun(input({ customer: [cust(4, 'SYS-1'), cust(5, cell)], tfs: [item(1, 'SYS-1'), item(2, 'SYS-2')] }));
+      expect(byKey(out, 'row:5')).toMatchObject({ status: 'exception', customerRows: [5], tfsIds: [] });
+      expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'several-ids', scope: 'row', rows: [5], values: expect.arrayContaining(['SYS-1', 'SYS-2']) }));
+      expect(out.results.find((r) => r.key === cell)).toBeUndefined();
+      expect(byKey(out, 'SYS-1')).toMatchObject({ status: 'matches' }); // the single-ID row is untouched
+    }
+  });
+  it('one ID with a trailing line break or separator is still one ID, as written', () => {
+    const out = compareRun(input({ customer: [cust(4, 'SYS-1\n')], tfs: [item(1, 'SYS-1\n')] }));
+    expect(out.exceptions.filter((e) => e.kind === 'several-ids')).toEqual([]);
+    expect(byKey(out, 'SYS-1\n')).toMatchObject({ status: 'matches' });
+  });
+  it('a row with no Customer ID and every paired cell blank is left out, counted once, never an Exception', () => {
+    const blank = { 'System.Title': '', 'System.Description': ' ', 'Custom.Method': '', 'Custom.Phase': '\n' };
+    const out = compareRun(input({ customer: [cust(4, 'SYS-1'), cust(5, null, blank), cust(6, '  ', blank)], tfs: [item(1, 'SYS-1')] }));
+    expect(out.leftOut).toEqual([5, 6]);
+    expect(out.exceptions.filter((e) => e.kind === 'missing-id')).toEqual([]);
+    expect(out.results.flatMap((r) => r.customerRows)).toEqual([4]);
+  });
+  it('a row with no Customer ID but real paired data stays an Exception (EXC-1)', () => {
+    const out = compareRun(input({ customer: [cust(4, 'SYS-1'), cust(5, null, { 'System.Title': '', 'System.Description': '', 'Custom.Phase': '', 'Custom.Method': 'T' })], tfs: [item(1, 'SYS-1')] }));
+    expect(out.leftOut).toEqual([]);
+    expect(out.exceptions).toContainEqual(expect.objectContaining({ kind: 'missing-id', rows: [5] }));
+  });
+  it('a row with an ID and blank data is compared as before', () => {
+    const blank = { 'System.Title': '', 'System.Description': '', 'Custom.Method': '', 'Custom.Phase': '' };
+    const out = compareRun(input({ customer: [cust(4, 'SYS-1', blank)], tfs: [item(1, 'SYS-1')] }));
+    expect(out.leftOut).toEqual([]);
+    expect(byKey(out, 'SYS-1').customerRows).toEqual([4]);
+  });
+});

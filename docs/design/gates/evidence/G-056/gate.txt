@@ -1,0 +1,106 @@
+PASS No sideways page overflow, nothing clipped (a-light-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (a-light-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-light-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (a-light-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-light-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (a-light-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-light-512): 0 violations
+PASS No sideways page overflow, nothing clipped (a-dark-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (a-dark-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-dark-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (a-dark-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-dark-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (a-dark-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (a-dark-512): 0 violations
+PASS No sideways page overflow, nothing clipped (b-light-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (b-light-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-light-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (b-light-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-light-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (b-light-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-light-512): 0 violations
+PASS No sideways page overflow, nothing clipped (b-dark-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (b-dark-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-dark-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (b-dark-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-dark-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (b-dark-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (b-dark-512): 0 violations
+PASS No sideways page overflow, nothing clipped (c-light-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (c-light-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-light-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (c-light-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-light-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (c-light-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-light-512): 0 violations
+PASS No sideways page overflow, nothing clipped (c-dark-1600): {"overflow":0,"clipped":[]}
+PASS No sideways page overflow, nothing clipped (c-dark-1250): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-dark-1250): 0 violations
+PASS No sideways page overflow, nothing clipped (c-dark-1250at125): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-dark-1250at125): 0 violations
+PASS No sideways page overflow, nothing clipped (c-dark-512): {"overflow":0,"clipped":[]}
+PASS R-39/R-25 axe (c-dark-512): 0 violations
+PASS Every proposal leaves the table more rows than Now (1600, 720 px window, notice shown): {"now":4,"a":9,"b":9,"c":9}
+PASS Every proposal leaves the table more rows than Now (1250, 720 px window, notice shown): {"now":3,"a":8,"b":8,"c":9}
+PASS C: the toolbar is one line at 1,600 px (chips and actions on the same row): {"chip":213,"act":210.75}
+PASS Every proposal's top is shorter than Now's (1600; px above the table: {"now":394,"a":115,"b":118,"c":75}): {"now":394,"a":115,"b":118,"c":75}
+PASS C's top is no taller than A's (1600): {"now":394,"a":115,"b":118,"c":75}
+PASS Every proposal's top is shorter than Now's (1250; px above the table: {"now":437,"a":153,"b":147,"c":75}): {"now":437,"a":153,"b":147,"c":75}
+PASS C's top is no taller than A's (1250): {"now":437,"a":153,"b":147,"c":75}
+PASS C: the filter icon opens a menu with the changed-field select
+PASS C: Escape closes the menu, focus returns to the icon, and the icon says a field is chosen
+PASS A: dragging the Requirement border by 100 px widens the column by about 100 px: 420 → 520
+PASS A: the header and the rows share the new width: 520
+PASS A: the arrow keys move a focused border by 16 px: 552
+PASS A: Shift makes the step 48 px: 504
+PASS A: a column never goes below its minimum: 180
+PASS A: Home resets the focused column: 420
+PASS A: the Reset icon is on once a width changed, and resets every column
+PASS A: after Reset every column has its default
+PASS B: dragging the Requirement border by 100 px widens the column by about 100 px: 420 → 520
+PASS B: the header and the rows share the new width: 520
+PASS B: the arrow keys move a focused border by 16 px: 552
+PASS B: Shift makes the step 48 px: 504
+PASS B: a column never goes below its minimum: 180
+PASS B: Home resets the focused column: 420
+PASS B: the Reset icon is on once a width changed, and resets every column
+PASS B: after Reset every column has its default
+PASS C: dragging the Requirement border by 100 px widens the column by about 100 px: 420 → 520
+PASS C: the header and the rows share the new width: 520
+PASS C: the arrow keys move a focused border by 16 px: 552
+PASS C: Shift makes the step 48 px: 504
+PASS C: a column never goes below its minimum: 180
+PASS C: Home resets the focused column: 420
+PASS C: the Reset icon is on once a width changed, and resets every column
+PASS C: after Reset every column has its default
+PASS A: every action is an icon button with a name: Export all to Excel | Update 32 Differs in TFS… | New comparison | Change setup | Column widths are the default
+PASS A: Update names its count and shows it as a badge
+PASS A: hovering Export shows its tooltip
+PASS A: Escape hides the tooltip (WCAG 1.4.13)
+PASS A: keyboard focus shows a tooltip too
+PASS B: every action is an icon button with a name: Export all to Excel | Update 32 Differs in TFS… | New comparison | Change setup | Column widths are the default
+PASS B: Update names its count and shows it as a badge
+PASS B: hovering Export shows its tooltip
+PASS B: Escape hides the tooltip (WCAG 1.4.13)
+PASS B: keyboard focus shows a tooltip too
+PASS C: every action is an icon button with a name: Export all to Excel | Update 32 Differs in TFS… | New comparison | Change setup | Column widths are the default
+PASS C: Update names its count and shows it as a badge
+PASS C: hovering Export shows its tooltip
+PASS C: Escape hides the tooltip (WCAG 1.4.13)
+PASS C: keyboard focus shows a tooltip too
+PASS A: the Differs chip filters the table and the count line follows: 32 of 258 shown
+PASS A: a second click clears it
+PASS B: the Differs chip filters the table and the count line follows: 32 of 258 shown
+PASS B: a second click clears it
+PASS C: the Differs chip filters the table and the count line follows: 32 of 258 shown
+PASS C: a second click clears it
+PASS A: the info button opens the full accounting, as in 0.1.2 plus the left-out line
+PASS A: the popover stays inside the window: {"x":597.984375,"y":246.5,"width":640,"height":261}
+PASS A: Escape closes it and returns focus to the button
+PASS B: the info button opens the full accounting, as in 0.1.2 plus the left-out line
+PASS B: the popover stays inside the window: {"x":66,"y":318.75,"width":640,"height":261}
+PASS B: Escape closes it and returns focus to the button
+PASS C: the summary button opens totals, beam and the full accounting
+PASS C: opening the summary takes room from the table, closing gives it back
+PASS A: Tab goes through the mock bar, the chips, the info button, the actions, then the filters and the table: Follow systemLightDark > 600 px720 px900 px > m-n > Now (0.1.2) > A · One bar > B · Two-sided header, sm > C · Table first > Differs32 > Customer only3 > TFS only7 > Exception6 > Matches210 > How the counts add up: file rows, work items, left out > Export all to Excel > Update 32 Differs in TFS… > New comparison > Change setup > Any changed fieldVerific > m16-q > Resize the Customer ID column > Resize the Requirement column > Resize the Comparison column > Resize the In TFS column > SYS-3.1The system shall  > Mockup M16, not the prod > Follow systemLightDark > 600 px720 px900 px > m-n > Now (0.1.2) > A · One bar > B · Two-sided header, sm > C · Table first > Differs32 > Customer only3 > TFS only7 > Exception6 > Matches210 > How the counts add up: file rows, work items, left out > Export all to Excel > Update 32 Differs in TFS…
+PASS No console or page errors

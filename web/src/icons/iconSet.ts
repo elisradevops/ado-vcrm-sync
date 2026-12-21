@@ -9,7 +9,7 @@ export type IconName =
   | 'arrow_download' | 'arrow_sync' | 'edit' | 'question_circle' | 'info' | 'search' | 'dismiss' | 'copy' | 'open'
   | 'chevron_down' | 'filter' | 'arrow_undo' | 'arrow_clockwise' | 'text_bullet_list_tree'
   | 'document_table' | 'arrow_upload' | 'cloud' | 'book_letter' | 'checkmark_circle' | 'warning'
-  | 'history' | 'save' | 'arrow_right' | 'lightbulb' | 'arrow_swap';
+  | 'history' | 'save' | 'arrow_right' | 'lightbulb' | 'arrow_swap' | 'expand';
 
 export function iconSvg(name: IconName, filled = false): string {
   const v = filled ? 'filled' : 'regular';

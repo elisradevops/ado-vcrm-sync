@@ -1,0 +1,114 @@
+/* M16 only: the results dashboard (owner finding 2, 2026-12-21), on the product's tokens. Nothing here adds a colour, a
+   font or a motion of its own; the picked direction moves into workspace.css. */
+.m16 .m14-main { max-width: none; } /* the real screen has the whole window */
+.m16 .m16-views button { padding: 4px 10px; font-size: 12.5px; }
+.m16 .m16-stage { padding: 10px; }
+.m16 .m16-frame { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.m16 .m16-work { flex: 1; min-height: 0; }
+.m16 .m16-gap { width: 12px; }
+.m16 .m16-measure { margin: 0; font-size: 13px; color: var(--ink-2); }
+.m16 .m16-measure b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* The columns: the grid's template comes from the widths; header and rows share it. */
+.m16 .m16-grid { width: max-content; min-width: 100%; }
+.m16 .m16-grid .hrow, .m16 .m16-grid .drow { display: grid; grid-template-columns: var(--cols); position: relative; left: auto; right: auto; }
+.m16 .m16-grid .hrow { position: sticky; }
+.m16 .m16-grid .drow { height: 56px; }
+.m16 .m16-grid .c.id, .m16 .m16-grid .c.ctitle, .m16 .m16-grid .c.seam, .m16 .m16-grid .c.tfs { flex: none; min-width: 0; max-width: none; }
+.m16 .m16-hc { position: relative; }
+.m16 .m16-handle { position: absolute; top: 0; right: 0; bottom: 0; width: 10px; z-index: 4; display: block; cursor: col-resize; touch-action: none; background: linear-gradient(var(--rule), var(--rule)) right center / 1px 20px no-repeat; }
+.m16 .m16-handle:hover, .m16 .m16-handle:focus-visible { background: linear-gradient(var(--focus), var(--focus)) right center / 3px 100% no-repeat; outline: none; }
+.m16 .m16-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.m16 .m16-grid .c.seam { gap: 8px; }
+.m16 .m16-grid .c.seam .chips { flex: 1 1 0; }
+
+/* The actions: icon buttons in one group, each with a tooltip and a name. */
+.m16 .m16-actions { display: inline-flex; align-items: center; gap: 2px; }
+.m16 .m16-act { position: relative; }
+.m16 .m16-act.primary { background: var(--brand); color: var(--on-brand, #fff); border-color: var(--brand); }
+.m16 .m16-act.primary:hover { background: var(--brand-hover, var(--brand)); color: var(--on-brand, #fff); }
+.m16 .m16-act.on { background: var(--select); color: var(--ink); border-color: var(--rule); }
+.m16 .m16-act:disabled { opacity: .45; }
+.m16 .m16-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.m16 .m16-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--rule); }
+
+/* Tooltips: a hidden tooltip of a button near the window's right edge made the page scroll sideways (the tooltip is
+   positioned, hidden only by visibility). Here it takes no room until hovered or focused, and its 300 ms delay is an
+   animation instead of a transition. Same words, same keys (Escape still hides it). */
+.m16 .tip { display: none; }
+.m16 .tip-wrap:hover > .tip, .m16 .tip-wrap:focus-within > .tip { display: block; animation: m16-tip-in 90ms linear 300ms backwards; }
+@keyframes m16-tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .m16 .tip-wrap:hover > .tip, .m16 .tip-wrap:focus-within > .tip { animation: none; } }
+/* The actions sit at the window's right edge: their tooltips grow leftwards from the button's right edge. */
+.m16 .m16-actions .tip { left: auto; right: 0; transform: none; }
+
+/* The bars. */
+.m16 .m16-bar { display: grid; gap: 6px; padding: 0 0 6px; }
+.m16 .m16-bar > .beam { height: 6px; }
+.m16 .beam.m16-thin { height: 5px; }
+.m16 .m16-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.m16 .m16-grow { flex: 1 1 0; }
+.m16 .m16-line.second { font-size: 13px; }
+.m16 .m16-chips { flex-wrap: wrap; }
+.m16 .m16-chips button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; font-size: 13px; white-space: nowrap; }
+.m16 .m16-flow { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--ink-2); }
+.m16 .m16-side { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.m16 .m16-side b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.m16 .m16-side.cust .ic { color: var(--cust-accent); }
+.m16 .m16-side.tfs .ic { color: var(--tfs-accent); }
+.m16 .m16-find { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.m16 .m16-find .search { margin-left: 0; }
+.m16 .m16-find .search input { width: 200px; }
+.m16 .m16-find .field-filter select { max-width: 190px; }
+.m16 .m16-find .shown-count { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m16 .m16-notes { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+.m16 .m16-notes.warn { color: var(--warn); }
+.m16 .m16-notes .icon-btn { width: 24px; height: 24px; }
+
+/* B: the two totals flank the beam. */
+.m16 .m16-b-top { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto auto; align-items: center; gap: 6px 18px; }
+.m16 .m16-b-mid { display: grid; gap: 6px; min-width: 0; }
+.m16 .m16-b-mid .beam { height: 8px; }
+.m16 .m16-tot { display: grid; grid-template-columns: auto auto; grid-template-areas: "k k" "v s"; align-items: baseline; gap: 0 8px; }
+.m16 .m16-tot .k { grid-area: k; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.m16 .m16-tot .v { grid-area: v; font-size: 26px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.m16 .m16-tot .s { grid-area: s; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.m16 .m16-tot.cust .k .ic { color: var(--cust-accent); }
+.m16 .m16-tot.tfs .k .ic { color: var(--tfs-accent); }
+
+/* The info button's popover and C's drawer hold the full accounting. */
+.m16 .m16-pop { position: relative; display: inline-flex; }
+.m16 .m16-info { width: 28px; height: 28px; }
+/* While the popover is open its button's tooltip stays away, so one Escape closes the popover (not the tooltip first). */
+.m16 .m16-pop.open .tip { visibility: hidden !important; display: none !important; }
+.m16 .m16-popbox { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: min(640px, calc(100vw - 48px)); padding: 12px 14px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.m16 .m16-acct { max-width: none; }
+.m16 .m16-drawer { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; gap: 10px 18px; align-items: center; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); }
+.m16 .m16-drawer .m16-acct { grid-column: 1 / -1; }
+
+/* The pre-existing blocks keep their own spacing in "Now". */
+.m16 .m16-frame > .summary { flex: none; }
+
+/* The product's stacked window (up to 1,023 px wide): the page scrolls, so the frame is as tall as its content and the
+   table gets its own 60vh box, as in workspace.css. */
+@media (max-width: 1023px) {
+  .m16 .m16-frame { height: auto !important; overflow: visible; }
+  .m16 .m16-work { flex: none; grid-template-columns: 1fr; grid-template-rows: 60vh auto; gap: 10px; }
+  .m16 .m16-gap { display: none; }
+}
+/* A narrow window: the bar wraps, the table scrolls inside its own box, never the page (DEC-022). */
+@media (max-width: 760px) {
+  .m16 .m16-b-top { grid-template-columns: 1fr 1fr; }
+  .m16 .m16-b-mid { grid-column: 1 / -1; grid-row: 2; }
+  .m16 .m16-b-act { grid-column: 1 / -1; }
+}
+
+/* C: the toolbar is one line; the search shrinks before anything wraps. */
+.m16 .m16-c .m16-main { flex-wrap: nowrap; }
+.m16 .m16-c .m16-chips { flex-wrap: nowrap; flex: none; }
+.m16 .m16-search-c { margin-left: 0; flex: 0 1 200px; min-width: 130px; }
+.m16 .m16-search-c .search-box, .m16 .m16-search-c input { min-width: 0; width: 100%; }
+.m16 .m16-c .shown-count { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m16 .m16-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--surface); }
+.m16 .m16-small { width: auto; min-width: 240px; }
+@media (max-width: 1023px) { .m16 .m16-c .m16-main { flex-wrap: wrap; } .m16 .m16-c .m16-chips { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; } }

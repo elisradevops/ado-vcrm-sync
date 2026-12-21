@@ -111,15 +111,12 @@ export function CodeReview({ fields, cells, labels, listOf, multiOf, pairsOf, dr
         <th scope="row"><bdi className="mono" dir="auto">{r.code}</bdi></th>
         <td className="num">{fmt(r.rows)}</td>
         <td>
-          {r.source === 'exact' ? r.to : (
-            <>
-              <select id={id} aria-label={`TFS value for ${r.code}`} value={r.source === 'dictionary' ? r.to : ''} onChange={(e) => onPair(r.field, r.code, e.target.value)}>
-                <option value="">{r.source === 'rule' ? `Suggested: ${r.to}` : r.source === 'stale' ? `Not paired (${r.was} is no longer accepted)` : 'Not paired'}</option>
-                {listOf(r.field).map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
-              {r.source === 'stale' && <AlmChip why={ALM_WHY['not-in-tfs']} />}
-            </>
-          )}
+          {/* A TFS value is the default for a code that is one, never a lock: the select stays (owner, 2026-12-21). */}
+          <select id={id} aria-label={`TFS value for ${r.code}`} value={r.source === 'dictionary' ? r.to : ''} onChange={(e) => onPair(r.field, r.code, r.sameAs !== undefined && e.target.value === r.sameAs ? '' : e.target.value)}>
+            <option value="">{r.sameAs !== undefined ? `Same as TFS: ${r.sameAs}` : r.source === 'rule' ? `Suggested: ${r.to}` : r.source === 'stale' ? `Not paired (${r.was} is no longer accepted)` : 'Not paired'}</option>
+            {listOf(r.field).map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          {r.source === 'stale' && <AlmChip why={ALM_WHY['not-in-tfs']} />}
         </td>
         <td><span className={`code-src ${r.source}`}>{SOURCE[r.source]}</span>{r.source === 'rule' && <span className="muted code-reason">{RULE_REASON}</span>}</td>
         <td className="code-act">
