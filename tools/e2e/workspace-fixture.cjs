@@ -241,7 +241,7 @@ let openBrowser = null;
   ok('/ focuses search', await p.evaluate(() => document.activeElement.id === 'q'));
   await p.locator('[data-filter="differs"]').click();
   ok('Filter Differs shows only Differs rows', await p.evaluate(() => [...document.querySelectorAll('[data-key] .pill')].every((s) => s.textContent === 'Differs')));
-  await p.locator('[data-filter="all"]').click();
+  await p.locator('.tb-chips button[aria-pressed="true"]').click();
   await p.selectOption('#field-filter', 'Custom.TestPhase');
   const fkeys = await p.$$eval('[data-key]', (es) => es.map((e) => e.dataset.key));
   const [fdl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /^Export 1 shown to Excel$/ }).click()]);
@@ -269,7 +269,7 @@ let openBrowser = null;
   await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
   await p.getByRole('button', { name: 'Cancel' }).click();
   await p.waitForTimeout(100);
-  ok('Cancelling the update confirmation returns focus to the button that opened it', /^Update all 5 Differs in TFS/.test(await p.evaluate(() => document.activeElement?.textContent ?? '')));
+  ok('Cancelling the update confirmation returns focus to the button that opened it', /^Update all 5 Differs in TFS/.test(await p.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')));
   await p.getByRole('button', { name: /^Update all 5 Differs in TFS/ }).click();
   // DEC-100: TFS's dry run finds the item changed behind our back before anything is sent; only four are offered.
   await p.getByRole('button', { name: 'Update 4 work items', exact: true }).waitFor();
@@ -747,7 +747,9 @@ let openBrowser = null;
   await compare(h);
   await h.waitForTimeout(400);
   {
+    await h.locator('#counts-info').click();
     const acct = (await h.locator('#counts-line').innerText()).replace(/\s+/g, ' ');
+    await h.keyboard.press('Escape');
     ok('DEC-104: the counts are explained with their units, and the list adds up', acct.includes('Matched 24 IDs on both sides') && acct.includes('3 Customer only (not in the selected query), 3 TFS only') && acct.includes('In the list 31 rows = 24 + 3 + 3 + 1'), acct);
   }
   ok('No "Setup saved" toast: the summary says it once', (await h.locator('.fx-toast').allInnerTexts()).every((t) => !t.includes('Setup saved')));
@@ -761,7 +763,7 @@ let openBrowser = null;
   // class, since the stand-alone app always has its own bar.
   await h.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado'))); // the shell and the workspace
   await settle(h); // the class arrives mid-page here, so the panels' shadow transition runs once
-  const inAdo = await h.evaluate(() => { const v = [...document.querySelectorAll('.vcrm')].at(-1); return { font: getComputedStyle(v).fontFamily, shadow: getComputedStyle(document.querySelector('.summary')).boxShadow }; });
+  const inAdo = await h.evaluate(() => { const v = [...document.querySelectorAll('.vcrm')].at(-1); return { font: getComputedStyle(v).fontFamily, shadow: getComputedStyle(document.querySelector('.panel')).boxShadow }; });
   ok('Inside ADO: ADO\'s font and flat panels', inAdo.font.startsWith('"Segoe UI"') && inAdo.shadow === 'none', JSON.stringify(inAdo));
   await axe(h, 'results inside ADO (approximation) light');
   await h.emulateMedia({ colorScheme: 'dark' });
@@ -1115,11 +1117,13 @@ let openBrowser = null;
     ux.errors = ux.errors.filter((e) => !e.includes('status of 502'));
 
     // VCRM-04: at 200% zoom (1,024 px is 512 CSS px) every summary action stays on screen, each label on one line.
+    await ux.evaluate(() => document.activeElement?.blur()); // a tooltip placed at the wide window is re-placed on the next hover or focus
+    await ux.mouse.move(0, 0);
     await ux.setViewportSize({ width: 512, height: 384 });
     await ux.waitForTimeout(300);
     const zoom = await ux.evaluate(() => {
-      const off = [...document.querySelectorAll('.vcrm *')].filter((el) => !el.closest('.scroller') && getComputedStyle(el).visibility !== 'hidden').filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((el) => el.className);
-      const wrapped = [...document.querySelectorAll('.sum-actions .btn')].filter((b) => b.getBoundingClientRect().height > 44).length;
+      const off = [...document.querySelectorAll('.vcrm *')].filter((el) => !el.closest('.scroller') && getComputedStyle(el).visibility !== 'hidden').filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((el) => `${el.className} ${Math.round(el.getBoundingClientRect().left)}..${Math.round(el.getBoundingClientRect().right)} ${el.closest('.tip-wrap')?.querySelector('button')?.getAttribute('aria-label') ?? ''} ${el.textContent.slice(0, 30)}`);
+      const wrapped = [...document.querySelectorAll('.tb-actions .icon-btn')].filter((b) => b.getBoundingClientRect().height > 44 || b.getBoundingClientRect().right > innerWidth).length;
       return { overflow: document.documentElement.scrollWidth - innerWidth, off: off.slice(0, 5), wrapped };
     });
     ok('VCRM-04 At 200% zoom no element crosses the window, and no action label wraps inside its button', zoom.overflow <= 0 && zoom.off.length === 0 && zoom.wrapped === 0, JSON.stringify(zoom));
@@ -1131,7 +1135,7 @@ let openBrowser = null;
     await ux.locator('[data-key="FAL-4.3"]').click();
     const dup = await ux.locator('#insp').innerText();
     ok('VCRM-08 Duplicate ID details name every row and what to do', dup.includes('in rows 29 and 30 of the customer file') && dup.includes('then compare again'), dup.replace(/\s+/g, ' ').slice(0, 220));
-    await ux.locator('[data-filter="all"]').click();
+    await ux.locator('.tb-chips button[aria-pressed="true"]').click();
 
     // VCRM-07: Escape closes Help when the focus is outside it, and gives the focus back to Help.
     await ux.locator('#help-button').click();
@@ -1161,7 +1165,7 @@ let openBrowser = null;
     ok('VCRM-03 The current results stay: the trail still offers them', (await ux.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'Results' }).count()) === 1);
     await ux.getByRole('button', { name: 'Keep the current results' }).click();
     await ux.waitForSelector('[data-key]');
-    ok('VCRM-03 Keep the current results brings back the same comparison', (await ux.locator('[data-filter="all"] .cnt').innerText()).trim() === '31');
+    ok('VCRM-03 Keep the current results brings back the same comparison', (await ux.locator('#shown-count').innerText()).trim() === '31 of 31 shown');
     ok('No console or page errors (UX review fixes)', ux.errors.length === 0, ux.errors.slice(0, 3).join(' | '));
     await ux.context().close();
     await fetch('http://localhost:8090/_stub/reset', { method: 'POST', headers: STUB_AUTH });
@@ -1312,7 +1316,7 @@ let openBrowser = null;
       ok('VCRM-E04 The incomplete-run warning offers Retry TFS read', (await warn.getByRole('button', { name: 'Retry TFS read' }).count()) === 1);
       await pg.screenshot({ path: `${OUT}/err-e04-partial.png` });
       await axe(pg, 'incomplete run');
-      const customerTotal = (await pg.locator('.summary .src .v').first().innerText()).trim();
+      const customerTotal = (await pg.locator('.tb-side.cust b').first().innerText()).trim();
       const batches = pg.seen.filter((r) => r.url.startsWith('wit/workitemsbatch')).length;
       await fault({});
       await warn.getByRole('button', { name: 'Retry TFS read' }).click();
@@ -1322,7 +1326,7 @@ let openBrowser = null;
       await pg.fill('#q', 'FAL-2.1');
       const after = flat(await pg.locator('[data-key="FAL-2.1"] .c.tfs').innerText());
       ok('VCRM-E04 Retry reads TFS again (a new batch read) and the comparison is complete', pg.seen.filter((r) => r.url.startsWith('wit/workitemsbatch')).length > batches && after.includes('51014'), after);
-      ok('VCRM-E04 Retry keeps the file: the customer total is unchanged', (await pg.locator('.summary .src .v').first().innerText()).trim() === customerTotal, customerTotal);
+      ok('VCRM-E04 Retry keeps the file: the customer total is unchanged', (await pg.locator('.tb-side.cust b').first().innerText()).trim() === customerTotal, customerTotal);
       ok('VCRM-E04 The focus goes to the results heading after the retry', focusAfter === 'results-title', focusAfter);
       ok('VCRM-E04 PATCHes: none', (await (await fetch(`${STUB}/_stub/patches`, { headers: STUB_AUTH })).json()).length === 0);
       pg.errors = pg.errors.filter((e) => !e.includes('status of 404'));
@@ -1342,20 +1346,22 @@ let openBrowser = null;
       await compare(cp);
       const at = `1,024 px, ${scheme}`;
 
-      // VCD-04: a filtered comparison keeps its scope in the compact labels, shown and named.
+      // VCD-04: a filtered comparison keeps its scope in the action names (icon buttons since 2026-12-21), shown in their tooltips.
       await cp.selectOption('#field-filter', 'Custom.TestPhase');
-      const acts = await cp.evaluate(() => [...document.querySelectorAll('.sum-actions .btn')].slice(0, 2).map((b) => b.innerText.trim()));
-      const exportName = await cp.getByRole('button', { name: /^Export 1 shown$/ }).count();
-      ok(`VCD-04 Filtered, the compact labels keep the scope: "Export 1 shown", "Update 1 shown…" (${at})`, acts[0] === 'Export 1 shown' && acts[1] === 'Update 1 shown…' && exportName === 1, acts.join(' | '));
+      const exportName = await cp.getByRole('button', { name: /^Export 1 shown to Excel$/ }).count();
+      const updateName = await cp.getByRole('button', { name: /^Update 1 shown requirement in TFS…$/ }).count();
+      ok(`VCD-04 Filtered, the actions keep the scope in their names: "Export 1 shown to Excel", "Update 1 shown requirement in TFS…" (${at})`, exportName === 1 && updateName === 1, `${exportName} ${updateName}`);
       const dl = cp.waitForEvent('download');
-      await cp.getByRole('button', { name: /^Export 1 shown$/ }).click();
+      await cp.getByRole('button', { name: /^Export 1 shown to Excel$/ }).click();
       const wb = XLSX.readFile(await (await dl).path());
       ok(`VCD-04 "Export 1 shown" exports the one shown requirement (${at})`, XLSX.utils.sheet_to_json(wb.Sheets.Differences).length === 1, String(XLSX.utils.sheet_to_json(wb.Sheets.Differences).length));
       await cp.selectOption('#field-filter', '');
 
-      // VCD-05: the file name and the query path are on screen in full, not behind a hover hint.
-      const src = await cp.evaluate(() => [...document.querySelectorAll('.summary .src .s')].map((e) => ({ text: e.innerText, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })));
+      // VCD-05: the file name and the query path are on screen in full (now in the counts popover, not behind a hover hint).
+      await cp.locator('#counts-info').click();
+      const src = await cp.evaluate(() => [...document.querySelectorAll('#tb-facts .tb-src span[dir]')].map((e) => ({ text: e.innerText, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })));
       ok(`VCD-05 The file name and query path show in full (${at})`, src.length === 2 && src.every((x) => !x.cut) && src[0].text.includes('falcon-rev-c.xlsx') && src[1].text.includes('Shared Queries/VCRM Falcon'), JSON.stringify(src));
+      await cp.keyboard.press('Escape');
 
       // VCD-06: the search says what it takes, visibly and in its name; hint text measures 4.5:1 or more.
       const search = await cp.evaluate(() => {
@@ -1494,9 +1500,9 @@ let openBrowser = null;
     const countEl = await fb.locator('#shown-count').elementHandle();
     await fb.locator('#q').pressSequentially('FAL-2.1', { delay: 30 });
     ok('DEC-102 Typing changes the count without replaying the emphasis; the focus stays in the search', (await fb.locator('#shown-count').innerText()) === '1 of 31 shown' && await countEl.evaluate((e) => e.isConnected) && await fb.evaluate(() => document.activeElement?.id === 'q'));
-    const saidNow = await fb.locator('.filters [aria-live="polite"]').innerText();
+    const saidNow = await fb.locator('.topbar [aria-live="polite"]').innerText();
     await fb.waitForTimeout(650);
-    ok('DEC-102 The screen reader hears the count once typing pauses', saidNow !== '1 of 31 shown' && (await fb.locator('.filters [aria-live="polite"]').innerText()) === '1 of 31 shown', `${saidNow} → 1 of 31 shown`);
+    ok('DEC-102 The screen reader hears the count once typing pauses', saidNow !== '1 of 31 shown' && (await fb.locator('.topbar [aria-live="polite"]').innerText()) === '1 of 31 shown', `${saidNow} → 1 of 31 shown`);
 
     // Copy: a check named "Copied" for 1.5 s; a refused copy in words. Export names its scope.
     await fb.locator('[data-key="FAL-2.1"]').click();
@@ -1514,7 +1520,7 @@ let openBrowser = null;
     await fb.locator('.fx-toast', { hasText: 'Exported' }).waitFor();
     ok('DEC-102 The export names its scope', /Exported 1 shown requirement · vcrm-comparison-/.test(await fb.locator('.fx-toast', { hasText: 'Exported' }).innerText()));
     await fb.fill('#q', '');
-    await fb.locator('[data-filter="all"]').click();
+    await fb.locator('.tb-chips button[aria-pressed="true"]').click();
 
     // The confirmation holds still while TFS checks; groups reveal; a confirmed result pops and counts up.
     await fault({ checkDelay: 400 });
@@ -1606,13 +1612,13 @@ let openBrowser = null;
     await g.keyboard.press('Enter');
     await g.waitForSelector('[data-key]');
     await g.waitForTimeout(150);
-    const ringKey = await g.locator('.results > .summary').evaluate((e) => getComputedStyle(e).outlineStyle);
+    const ringKey = await g.locator('.results > .topbar').evaluate((e) => getComputedStyle(e).outlineStyle);
     ok('Gap 5: after a keyboard Compare the focus is on the results heading and the summary shows the focus ring', await g.evaluate(() => document.activeElement?.id === 'results-title') && ringKey === 'solid', ringKey);
     await g.getByRole('button', { name: 'Change setup' }).click();
     await g.getByRole('button', { name: /^Compare/ }).last().click();
     await g.waitForSelector('[data-key]');
     await g.waitForTimeout(150);
-    ok('Gap 5: after a mouse Compare there is no ring on the summary', (await g.locator('.results > .summary').evaluate((e) => getComputedStyle(e).outlineStyle)) === 'none');
+    ok('Gap 5: after a mouse Compare there is no ring on the summary', (await g.locator('.results > .topbar').evaluate((e) => getComputedStyle(e).outlineStyle)) === 'none');
 
     // Gap 3: a file that cannot be read shows its name and "Not read" in the collapsed step too; the results stay.
     await g.getByRole('button', { name: 'Change setup' }).click();
@@ -1798,8 +1804,8 @@ let openBrowser = null;
     const before = shapes[1];
     await ic.locator('.seg button.differs').click();
     ok('The pressed filter\'s shape is filled', (await ic.locator('.seg button.differs svg').innerHTML()) !== before);
-    ok('Pills and legend carry the shapes', (await ic.locator('[data-key] .pill svg').count()) > 0 && (await ic.locator('.beam-legend .st svg').count()) === 5);
-    await ic.locator('.seg button[data-filter="all"]').click();
+    ok('Pills and legend carry the shapes', (await ic.locator('[data-key] .pill svg').count()) > 0 && (await ic.locator('.tb-chips button svg').count()) === 5);
+    await ic.locator('.tb-chips button[aria-pressed="true"]').click();
     await ic.locator('[data-key="FAL-2.1"]').click();
     await ic.waitForTimeout(300);
     const tools = await ic.evaluate(() => [...document.querySelectorAll('#insp .icon-btn')].map((b) => ({ name: b.getAttribute('aria-label'), tip: document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent, text: b.textContent })));
@@ -1900,7 +1906,9 @@ let openBrowser = null;
 
     await sr.getByRole('button', { name: /^Compare \d+ rows/ }).click();
     await sr.waitForSelector('[data-key]');
+    await sr.locator('#counts-info').click();
     await sr.locator('#counts-line').screenshot({ path: `${OUT}/dec104-counts.png` });
+    await sr.keyboard.press('Escape');
     const s6 = sr.locator('[data-key="S-6"]');
     ok('A5/A6: a Customer only row shows its requirement text (the Description column) and says it is not in the selected query', (await s6.locator('.ctitle').textContent()).includes('The unit shall limit the output rate.') && (await s6.locator('.tfs').textContent()).includes('Not in the selected query'));
     await sr.locator('[data-key="S-3"]').click();
@@ -1941,13 +1949,52 @@ let openBrowser = null;
     await compare(of);
     const several = of.locator('[data-key="row:34"]');
     ok('Owner 2026-12-21: a row that lists several Customer IDs is an Exception, named as such', (await several.count()) === 1 && (await several.textContent()).includes('Several Customer IDs') && (await several.textContent()).includes('Exception'), await several.count() ? await several.textContent() : 'no row');
+    await of.locator('#counts-info').click();
     const acct = (await of.locator('#counts-line').textContent()).replace(/\s+/g, ' ');
+    await of.keyboard.press('Escape');
     ok('Owner 2026-12-21: the row with no ID and no paired data is left out, counted once, with its row number', acct.includes('Left out') && acct.includes('1 row with no Customer ID and no data in any paired column') && acct.includes('Row numbers35') && acct.includes('1 row listing several IDs'), acct);
     ok('Owner 2026-12-21: the left-out row is not a ledger row and not an Exception', (await of.locator('[data-key="row:35"]').count()) === 0 && (await of.locator('[data-key^="row:"]').count()) === 2); // the section row without an ID, and the several-ID row
     await of.getByRole('button', { name: /TFS only/ }).click();
     const tfsOnly = await of.locator('#view [role="row"].tfs, #view .drow.tfs').allTextContents();
     ok('Owner 2026-12-21: TFS only rows show the work item\'s text, tagged from TFS, never "Not in the customer file"', tfsOnly.length > 0 && tfsOnly.every((t) => t.includes('from TFS') && !t.includes('Not in the customer file')), tfsOnly.join(' | ').slice(0, 300));
     await of.screenshot({ path: `${OUT}/owner-findings-results.png` });
+    // Owner finding 2 (mockup M16, direction A, DEC-109): one bar over the table, icon actions, the counts behind an info
+    // button, and column borders that move and are kept.
+    await of.locator('.tb-chips button[aria-pressed="true"]').click(); // the TFS only filter of the check above
+    const bar = await of.evaluate(() => ({ top: Math.round(document.querySelector('.topbar').getBoundingClientRect().height), table: Math.round(document.querySelector('.matrix').getBoundingClientRect().top) }));
+    ok('Owner finding 2: the top of the results is one short bar, and the table starts high on the screen (1,440 x 900)', bar.top <= 120 && bar.table <= 260, JSON.stringify(bar));
+    const names = await of.locator('.tb-actions button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    ok('Owner finding 2: the actions are icon buttons, each with its name', names.length === 5 && names.every(Boolean) && names.includes('Export to Excel') && names.includes('New comparison') && names.includes('Change setup'), names.join(' | '));
+    await of.getByRole('button', { name: 'Export to Excel' }).hover();
+    await of.locator('[role=tooltip]', { hasText: 'Export to Excel' }).first().waitFor({ state: 'visible', timeout: 2000 }).catch(() => undefined);
+    ok('Owner finding 2: an action shows its name in a tooltip', await of.locator('[role=tooltip]', { hasText: 'Export to Excel' }).first().isVisible());
+    await of.mouse.move(700, 600);
+    await of.locator('#counts-info').click();
+    ok('Owner finding 2: the info button holds the accounting, the file and the query in full', (await of.locator('#tb-facts').innerText()).includes('In the list') && (await of.locator('#tb-facts').innerText()).includes('falcon-owner-findings.xlsx'));
+    await of.keyboard.press('Escape');
+    ok('Owner finding 2: one Escape closes the counts and returns the focus to the info button', !(await of.locator('#tb-facts').count()) && (await of.evaluate(() => document.activeElement?.id)) === 'counts-info');
+    const handle = of.getByRole('separator', { name: 'Resize the Requirement column' });
+    const widthNow = async () => Number(await handle.getAttribute('aria-valuenow'));
+    const w0 = await widthNow();
+    const hb = await handle.boundingBox();
+    await of.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await of.mouse.down(); await of.mouse.move(hb.x + hb.width / 2 + 100, hb.y + 8, { steps: 6 }); await of.mouse.up();
+    ok('Owner finding 2: dragging a column border by 100 px widens the column by 100 px, header and rows alike', Math.abs((await widthNow()) - w0 - 100) <= 3 && await of.evaluate(() => Math.abs(document.querySelector('.hrow .c.ctitle').getBoundingClientRect().width - document.querySelector('.drow .c.ctitle').getBoundingClientRect().width) < 1), `${w0} -> ${await widthNow()}`);
+    await handle.focus(); await of.keyboard.press('ArrowRight');
+    ok('Owner finding 2: the arrow keys move a focused border by 16 px', Math.abs((await widthNow()) - w0 - 116) <= 3, String(await widthNow()));
+    ok('Owner finding 2: the new width is kept in this browser', (await of.evaluate(() => JSON.parse(localStorage.getItem('vcrm-sync:ledger-columns')).req)) === (await widthNow()));
+    await of.getByRole('button', { name: 'Reset column widths' }).click();
+    ok('Owner finding 2: Reset gives every column its default width back', (await widthNow()) === w0 && await of.getByRole('button', { name: 'Column widths are the default' }).isDisabled());
+    // The gate's evidence: the results at four widths, light and dark, each with axe and no sideways page scroll.
+    for (const [tag, w, h, scheme] of [['1600', 1600, 900, 'light'], ['1250', 1250, 900, 'light'], ['1000', 1000, 800, 'light'], ['512', 512, 800, 'light'], ['1600-dark', 1600, 900, 'dark'], ['1250-dark', 1250, 900, 'dark']]) {
+      await of.emulateMedia({ colorScheme: scheme });
+      await of.setViewportSize({ width: w, height: h });
+      await of.waitForTimeout(350);
+      const lay = await of.evaluate(() => ({ overflow: document.documentElement.scrollWidth - innerWidth }));
+      ok(`Owner finding 2: no sideways page scroll (${tag})`, lay.overflow <= 0, JSON.stringify(lay));
+      await axe(of, `results top bar ${tag}`);
+      await of.screenshot({ path: `${OUT}/owner-b-${tag}.png`, fullPage: true });
+    }
+    await of.emulateMedia({ colorScheme: 'light' });
     of.errors = of.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
     ok('No console or page errors (owner findings 2026-12-21)', of.errors.length === 0, of.errors.join(' | '));
     await of.context().close();

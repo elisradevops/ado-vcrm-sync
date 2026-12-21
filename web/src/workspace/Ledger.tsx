@@ -10,13 +10,15 @@ import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
 import { AlmChip, AlmNote, FieldMark, StatusPill, ValuePair } from './marks';
-import { ALM_WHY, applyFilter, countBy, countsAccounting, fieldFilterOptions, plain, revisionText, STATUS_ICON, STATUS_LABEL, STATUS_TIP, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
+import { ALM_WHY, applyFilter, countBy, fieldFilterOptions, plain, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
 import { writeXlsx } from '../report/xlsx';
 import type { CheckOutcome, UpdateItem, UpdateOutcome } from '../update/updateTfs';
 import { summarizeRun } from '../update/runOutcome';
-import { Info, Tip } from '../help/Help';
+import { Tip } from '../help/Help';
+import { ColumnHandle, COLUMNS, gridTemplate, useColumns, type Columns } from './columns';
+import { ORDER, TopBar } from './TopBar';
 import { Icon } from '../icons/Icon';
 import type { RunException } from '@vcrm-sync/shared';
 
@@ -59,8 +61,6 @@ const ROW = 56;
 const HEAD = 40;
 const INSP_MIN = 320;
 const INSP_MAX = 720;
-/** Rows are listed with what needs a look first. */
-const ORDER: ViewStatus[] = ['differs', 'customer', 'tfs', 'exception', 'matches'];
 const NO_OUTCOMES: Record<string, UpdateOutcome> = {};
 const fmt = (n: number) => n.toLocaleString('en-US');
 /** The work items a run note is about, named on screen (task 7); the report lists them all. */
@@ -166,6 +166,13 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     if (!to.width) return;
     bg.animate([{ transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})` }, { transform: 'none' }], { duration: T.mod2 * 1000, easing: `cubic-bezier(${EASE.standard.join(',')})` });
   }, [filter]);
+  // A chip filters; the one already on shows everything again.
+  const pickFilter = (f: ViewStatus) => {
+    segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null;
+    setFilter(filter === f ? 'all' : f);
+    setShownPulse((n) => n + 1);
+  };
+  const cols = useColumns();
   const showAll = useCallback(() => { setFilter('all'); setQuery(''); setFieldFilter(''); }, []);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -202,35 +209,19 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     <main className="results">
       <h1 className="sr" id="results-title" tabIndex={-1}>Comparison results</h1>
       {trail}
-      <section className="summary" aria-label="Summary">
-        <div className="src"><span className="k"><Icon name="side-customer" size={16} />Customer file</span><span className="v"><Count value={view.customerRows} /></span><span className="s" title={fileName}>rows · {fileName}</span></div>
-        <div className="src tfs"><span className="k"><Icon name="side-tfs" size={16} />TFS query</span><span className="v"><Count value={view.queryItems ?? view.tfsItems} /></span><span className="s" title={queryPath}>{view.queryItems === undefined ? 'items' : 'work items'} · {queryPath}</span></div>
-        <div className="sum-beam"><Beam key={report.comparedAt.getTime()} counts={counts} /><BeamLegend counts={counts} /><span className="s" role="status">{savedText && <span id="save-note" title={savedText.startsWith('Setup saved') ? "Value pairs, column pairs, the query and this file's layout" : 'The VCRM Sync extension is not installed in this collection, so setups are not saved'}><Icon name="save" size={16} />{savedText}</span>}</span></div>
-        <div className="sum-actions">
-          {/* Out of date: Compare again is the one primary action (DEC-091, DEC-096); Export stays (owner, 2026-12-08). */}
-          <button type="button" className={stale ? 'btn' : 'btn primary'} onClick={exportReport} disabled={rows.length === 0}>
-            <Icon name="arrow_download" />
-            <span className="lbl-long">{filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel'}</span>
-            {/* VCD-04: the short label keeps a filtered export's scope. */}
-            <span className="lbl-short">{filtered ? `Export ${fmt(rows.length)} shown` : 'Export'}</span>
-          </button>
-          {updating && (
-            // The write is a deliberate step, not the default action (U7): a normal button, always visible.
-            <button type="button" className="btn" disabled={!updatable.length || busy} onClick={() => setConfirm(updatable.map((r) => itemOf(r, r.writes.map((w) => w.field))))}>
-              <Icon name="arrow_sync" />
-              {blocked ? blocked.label : updatable.length ? (
-                <>
-                  <span className="lbl-long">{filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`}</span>
-                  <span className="lbl-short">{filtered ? `Update ${fmt(updatable.length)} shown…` : `Update ${fmt(updatable.length)} in TFS…`}</span>
-                </>
-              ) : 'No Differs left to update'}
-            </button>
-          )}
-          {onNewComparison && <button type="button" className="btn" id="new-comparison" onClick={onNewComparison}><Icon name="vcrm-file" />New comparison</button>}
-          <button type="button" className="btn" onClick={onChangeSetup}><Icon name="edit" />Change setup</button>
-        </div>
-      </section>
-      <Accounting view={view} />
+      <TopBar
+        view={view} fileName={fileName} queryPath={queryPath} comparedAt={report.comparedAt} counts={counts} filter={filter}
+        segRef={segRef} onPickFilter={pickFilter} query={query} onQuery={setQuery} fieldFilter={fieldFilter} onField={(v) => { setFieldFilter(v); setShownPulse((n) => n + 1); }}
+        fieldOptions={fieldOptions} shownLine={shownLine} shownSaid={shownSaid} shownPulse={shownPulse} savedText={savedText} stale={!!stale}
+        exportAction={{ label: filtered ? `Export ${fmt(rows.length)} shown to Excel` : 'Export to Excel', disabled: rows.length === 0, onClick: exportReport }}
+        update={updating ? {
+          // The write is a deliberate step, not the default action (U7): never the filled button, always visible.
+          label: blocked ? blocked.label : updatable.length ? (filtered ? `Update ${plural(updatable.length, 'shown requirement')} in TFS…` : `Update all ${fmt(updatable.length)} Differs in TFS…`) : 'No Differs left to update',
+          count: blocked ? 0 : updatable.length, disabled: !updatable.length || busy,
+          onClick: () => setConfirm(updatable.map((r) => itemOf(r, r.writes.map((w) => w.field)))),
+        } : undefined}
+        onNewComparison={onNewComparison} onChangeSetup={onChangeSetup} cols={cols}
+      />
       {stale && (
         <p className="callout warn" role="status" id="stale-note">
           <Icon name="warning" filled size={16} />
@@ -264,40 +255,10 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       {/* The unread items are named in the incomplete-run warning above, so their note is not repeated. */}
       {view.runNotes.filter((n) => view.complete || n.kind !== 'items-not-read').map((n, i) => <p key={i} className="callout info"><Icon name="info" size={16} /> <span>{n.detail}{workItemList(n.tfsIds)}</span></p>)}
 
-      <div className="filters">
-        <div className="seg" role="group" aria-label="Filter by status" ref={segRef}>
-          {(['all', ...ORDER] as Filter[]).map((f) => {
-            const button = (
-              <button key={f} type="button" aria-pressed={filter === f} data-filter={f} className={f} onClick={() => { segFrom.current = segRef.current?.querySelector('.fx-seg-bg')?.getBoundingClientRect() ?? null; setFilter(f); setShownPulse((n) => n + 1); }}>
-                {filter === f && <span className="fx-seg-bg" aria-hidden="true" />}
-                {f !== 'all' && <Icon name={STATUS_ICON[f]} size={16} filled={filter === f} />}<span>{f === 'all' ? 'All' : STATUS_LABEL[f]}</span><span className="cnt">{fmt(counts[f])}</span>
-              </button>
-            );
-            return f === 'all' ? button : <Tip key={f} text={STATUS_TIP[f]}>{button}</Tip>;
-          })}
-        </div>
-        <Info topic="status" text="What each status means." />
-        <label className="field-filter" htmlFor="field-filter">
-          <Icon name="filter" size={16} /><span>Changed field</span>
-          <select id="field-filter" value={fieldFilter} onChange={(e) => { setFieldFilter(e.target.value); setShownPulse((n) => n + 1); }}>
-            <option value="">Any changed field</option>
-            {fieldOptions.map((o) => <option key={o.field} value={o.field}>{o.label} ({fmt(o.count)})</option>)}
-          </select>
-        </label>
-        <Info topic="field" text="Only the rows where this field differs." />
-        <span key={shownPulse} className={`shown-count${shownPulse ? ' emph' : ''}`} id="shown-count">{shownLine}</span>
-        <span className="sr" aria-live="polite">{shownSaid}</span>
-        <label className="search" htmlFor="q">
-          {/* VCD-06: what search takes stays visible while typing, not only as a placeholder. */}
-          <span className="sr">Search{' '}</span><span className="search-what">ID or title</span>
-          <span className="search-box"><Icon name="search" size={16} /><input id="q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
-        </label>
-      </div>
-
       <div className="work" style={{ ['--insp' as string]: `${inspWidth}px` }}>
         <section className="matrix panel" aria-label="Requirements">
           {updating?.comparing && <WorkingBar />}
-          <LedgerGrid apiRef={grid} rows={rows} outcomes={outcomes} selectedKey={selectedKey} onSelect={setSelectedKey} onShowAll={showAll} />
+          <LedgerGrid apiRef={grid} rows={rows} cols={cols} outcomes={outcomes} selectedKey={selectedKey} onSelect={setSelectedKey} onShowAll={showAll} />
         </section>
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
         <aside ref={inspRef} className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && grid.current?.moveTo(selectedIndex)}>
@@ -322,7 +283,7 @@ export interface GridApi {
  * its own data changes. Clicks are read from the row's index, so rows take
  * no callbacks.
  */
-const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, outcomes, selectedKey, onSelect, onShowAll }: { apiRef: RefObject<GridApi | null>; rows: ViewRow[]; outcomes: Record<string, UpdateOutcome>; selectedKey: string | null; onSelect: (key: string) => void; onShowAll: () => void }) {
+const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, cols, outcomes, selectedKey, onSelect, onShowAll }: { apiRef: RefObject<GridApi | null>; rows: ViewRow[]; cols: Columns; outcomes: Record<string, UpdateOutcome>; selectedKey: string | null; onSelect: (key: string) => void; onShowAll: () => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW, overscan: 12, scrollPaddingStart: HEAD });
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
@@ -371,12 +332,14 @@ const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, outcomes, selectedKe
           <button className="btn" type="button" onClick={onShowAll}>Show all requirements</button>
         </div>
       ) : (
-        <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD }} onKeyDown={onGridKey} onClick={onGridClick}>
+        <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD, ['--cols' as string]: gridTemplate(cols.w) }} onKeyDown={onGridKey} onClick={onGridClick}>
           <div className="hrow" role="row" aria-rowindex={1}>
-            <div role="columnheader" className="c id">Customer ID</div>
-            <div role="columnheader" className="c ctitle"><Icon name="side-customer" size={16} />Requirement</div>
-            <div role="columnheader" className="c seam">Comparison</div>
-            <div role="columnheader" className="c tfs"><Icon name="side-tfs" size={16} />In TFS</div>
+            {COLUMNS.map((c) => (
+              <div key={c.key} role="columnheader" className={`c ${c.key === 'req' ? 'ctitle' : c.key === 'cmp' ? 'seam' : c.key}`}>
+                {c.icon && <Icon name={c.icon} size={16} />}{c.label}
+                <ColumnHandle col={c} cols={cols} />
+              </div>
+            ))}
           </div>
           {virtualizer.getVirtualItems().map((v) => {
             const r = rows[v.index];
@@ -395,43 +358,6 @@ const LedgerRow = memo(function LedgerRow({ r, index, top, selected, tabbable, o
     </div>
   );
 });
-
-function Beam({ counts }: { counts: Record<Filter, number> }) {
-  const both = counts.all - counts.customer - counts.tfs;
-  // The segments start empty and grow into place by CSS (--fx-t5) once the first frame is painted.
-  const [grown, setGrown] = useState(false);
-  useEffect(() => {
-    if (grown) return;
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setGrown(true)));
-    return () => cancelAnimationFrame(id);
-  }, [grown]);
-  const g = (n: number) => ({ flexGrow: grown ? n : 0 });
-  return (
-    // The legend below says the same in words, so the bar itself is not read out.
-    <div className="beam" aria-hidden="true">
-      <span className="b-cust" style={g(counts.customer)} />
-      <span className="b-both" style={g(both)}>
-        <span className="b-diff" style={g(counts.differs)} />
-        <span className="b-exc" style={g(counts.exception)} />
-        <span className="b-match" style={g(counts.matches)} />
-      </span>
-      <span className="b-tfs" style={g(counts.tfs)} />
-    </div>
-  );
-}
-
-/** The bar's key, in the bar's order and with the filters' names; a status with no rows has no segment, so no entry. */
-const BEAM_ORDER: ViewStatus[] = ['customer', 'differs', 'exception', 'matches', 'tfs'];
-function BeamLegend({ counts }: { counts: Record<Filter, number> }) {
-  return (
-    <ul className="beam-legend" aria-label="Rows by status">
-      {BEAM_ORDER.filter((s) => counts[s] > 0).map((s) => (
-        <li key={s}><span className={`st ${s}`}><Icon name={STATUS_ICON[s]} size={16} /></span>{STATUS_LABEL[s]} <b>{fmt(counts[s])}</b></li>
-      ))}
-    </ul>
-  );
-}
-
 
 // An empty customer title means the file gives none (no Title column): not a difference, as the update flow agrees (A5).
 const titleDiffers = (r: ViewRow) => !!r.customerTitle?.trim() && r.tfsTitle !== null && r.customerTitle !== r.tfsTitle;
@@ -857,24 +783,5 @@ function Outcomes({ run, readAgain, onDismiss }: { run: UpdateRun; readAgain?: R
       {readFailed && readAgain && <button type="button" className="btn small primary" disabled={readAgain.busy} onClick={readAgain.run}><Icon name="arrow_sync" size={16} />Read TFS again</button>}
       <button type="button" className="btn small" onClick={onDismiss}>Dismiss</button>
     </section>
-  );
-}
-
-/** How the counts add up (DEC-104, 6A): each number with its unit, and the sum of the list written out. */
-function Accounting({ view }: { view: RunView }) {
-  const a = countsAccounting(view);
-  const why: string[] = [];
-  if (a.noIdRows) why.push(`${plural(a.noIdRows, 'row')} without an ID`);
-  if (a.dupIds) why.push(`${plural(a.dupIds, 'ID')} on ${plural(a.dupRows, 'row')}`);
-  const noIdItems = a.queryItems === undefined ? 0 : a.queryItems - a.queryIds;
-  const sum = [a.both, a.customerOnly, a.tfsOnly, ...(a.oneSideExceptions ? [a.oneSideExceptions] : [])].map(fmt).join(' + ');
-  return (
-    <dl className="acct" id="counts-line" aria-label="How the counts add up">
-      <div><dt>Customer file</dt><dd><b>{plural(a.fileRows, 'row')}</b> → <b>{plural(a.fileIds, 'Customer ID')}</b>{why.length > 0 && <span className="muted"> ({why.join(', ')}; each an Exception)</span>}</dd></div>
-      <div><dt>TFS query</dt><dd>{a.queryItems !== undefined ? <><b>{plural(a.queryItems, 'work item')}</b> → </> : null}<b>{plural(a.queryIds, 'Customer ID')}</b>{noIdItems > 0 && <span className="muted"> ({plural(noIdItems, 'item')} without a Customer ID: a run note, not a row)</span>}</dd></div>
-      <div><dt>Matched</dt><dd><b>{plural(a.both, 'ID')}</b> on both sides: {fmt(a.bothBy.matches)} Matches, {fmt(a.bothBy.differs)} Differs, {plural(a.bothBy.exception, 'Exception')}</dd></div>
-      <div><dt>One side</dt><dd><b>{fmt(a.customerOnly)}</b> Customer only (not in the selected query), <b>{fmt(a.tfsOnly)}</b> TFS only</dd></div>
-      <div className="total"><dt>In the list</dt><dd><b>{plural(a.listRows, 'row')}</b> = {sum} <Info topic="counts" text="Why the file, query and All counts differ." /></dd></div>
-    </dl>
   );
 }
