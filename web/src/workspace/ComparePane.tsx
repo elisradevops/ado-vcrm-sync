@@ -9,7 +9,7 @@ const MARK: Record<DiffKind, string> = { same: '', rules: '≈', changed: '≠',
 const WORDS: Record<DiffKind, string> = { same: 'Same', rules: 'Same after rules', changed: 'Changed', left: 'Only in the customer file', right: 'Only in TFS' };
 
 /** Spaces, tabs and non-breaking spaces made visible, as a compare tool's "show whitespace" does. */
-export const visible = (s: string) => s.replace(/ /g, '·').replace(/ /g, '°').replace(/\t/g, '→');
+export const visible = (s: string) => s.replace(/ /g, '·').replace(/\u00a0/g, '°').replace(/\t/g, '→');
 
 type Item = { row: DiffRow; i: number; block: number } | { fold: [number, number]; key: string };
 

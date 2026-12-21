@@ -10,7 +10,7 @@ const MARK_WORDS: Record<DiffRow['kind'], string> = { same: 'Same', rules: 'Same
 const isDiff = (k: DiffRow['kind']) => k === 'changed' || k === 'left' || k === 'right';
 
 /** Spaces, tabs and non-breaking spaces made visible, as Beyond Compare's "show whitespace" does. */
-export const visible = (s: string) => s.replace(/ /g, '·').replace(/ /g, '°').replace(/\t/g, '→');
+export const visible = (s: string) => s.replace(/ /g, '·').replace(/\u00a0/g, '°').replace(/\t/g, '→');
 
 /** The number of difference blocks (a run of changed rows is one difference). */
 export function blocksOf(rows: DiffRow[]): number {
