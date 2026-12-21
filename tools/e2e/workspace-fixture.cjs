@@ -530,11 +530,14 @@ let openBrowser = null;
   await cs.getByRole('button', { name: 'Pair with Description' }).click();
   const codeCounts = async () => (await cs.locator('#code-counts').textContent()).replace(/\s+/g, ' ');
   const firstOpt = async (id) => (await cs.locator(`[id="${id}"] option`).first().textContent());
-  ok('DEC-104: likely value pairs are proposed, not applied; the counts add up (ATP: no first-letter guess)', (await codeCounts()).includes('7 values in paired choice columns: 0 accepted 5 proposed 2 unresolved') && (await firstOpt('val-Custom.VerificationMethod-A')) === 'Suggested: Analysis' && (await firstOpt('val-Custom.TestPhase-QT')) === 'Suggested: Qualification' && (await firstOpt('val-Custom.TestPhase-ATP')) === 'Not paired' && (await cs.locator('.actionbar .ready').textContent()).includes('5 suggested value pairs'), await codeCounts());
+  ok('DEC-104: likely value pairs are proposed, not applied; the counts add up (ATP: no first-letter guess)', (await codeCounts()).includes('10 values in paired choice columns: 3 accepted 5 proposed 2 unresolved') && (await firstOpt('val-Custom.VerificationMethod-A')) === 'Suggested: Analysis' && (await firstOpt('val-Custom.TestPhase-QT')) === 'Suggested: Qualification' && (await firstOpt('val-Custom.TestPhase-ATP')) === 'Not paired' && (await cs.locator('.actionbar .ready').textContent()).includes('5 suggested value pairs'), await codeCounts());
   ok('DEC-104: each value says where its TFS value comes from', (await cs.locator('#code-review tr', { has: cs.locator('[id="val-Custom.VerificationMethod-A"]') }).textContent()).includes('Matching rule') && (await cs.locator('#code-review tr', { has: cs.locator('[id="val-Custom.VerificationMethod-Sim"]') }).textContent()).includes('No match'));
   await axe(cs, 'code review table');
   await cs.locator('#accept-proposed').click();
-  ok('DEC-104: Accept all takes the proposed pairs; the unmatched stay unresolved', (await codeCounts()).includes('5 accepted 0 proposed 2 unresolved') && (await cs.inputValue('[id="val-Custom.VerificationMethod-A"]')) === 'Analysis', await codeCounts());
+  ok('DEC-104: Accept all takes the proposed pairs; the unmatched stay unresolved', (await codeCounts()).includes('8 accepted 0 proposed 2 unresolved') && (await cs.inputValue('[id="val-Custom.VerificationMethod-A"]')) === 'Analysis', await codeCounts());
+  // Owner, 2026-12-21: a code that is already a TFS value is a default, not a lock: it has a select and can be reassigned.
+  const exactSelects = cs.locator('#code-review tr', { hasText: 'Already a TFS value' }).locator('select');
+  ok('Owner 2026-12-21: a code that is already a TFS value keeps a select whose default is "Same as TFS"', (await exactSelects.count()) === 3 && (await exactSelects.first().locator('option').first().textContent()).startsWith('Same as TFS: '), String(await exactSelects.count()));
   await cs.selectOption('[id="val-Custom.VerificationMethod-Sim"]', 'Test');
   await cs.selectOption('[id="val-Custom.TestPhase-ATP"]', 'Acceptance');
   ok('Calm: with nothing left to decide, Compare is the one primary action', (await codeCounts()).includes('0 unresolved') && (await cs.locator('.actionbar .btn.primary').textContent()).startsWith('Compare'));
@@ -1882,9 +1885,9 @@ let openBrowser = null;
 
     const review = sr.locator('#code-review');
     const values = (await review.locator('tbody th').allTextContents()).join('|');
-    ok('A2/DEC-104: only code-shaped values and the unread cell are listed; notes and sentences never appear as codes', values === 'M-B\nSample design review|M-A|M-B|METHOD-B' && !/See|Sample review|Example note/.test(values), values);
+    ok('A2/DEC-104: only code-shaped values and the unread cell are listed; notes and sentences never appear as codes', values === 'M-B\nSample design review|M-A|M-B|METHOD-B|STAGE-A|STAGE-B' && !/See|Sample review|Example note/.test(values), values);
     const counts = async () => (await sr.locator('#code-counts').textContent()).replace(/\s+/g, ' ');
-    ok('DEC-104: the counts add up to the rows', (await counts()).includes('4 values in paired choice columns: 1 accepted 2 proposed 1 unresolved'), await counts());
+    ok('DEC-104: the counts add up to the rows', (await counts()).includes('6 values in paired choice columns: 3 accepted 2 proposed 1 unresolved'), await counts());
     await axe(sr, 'code review with a cell to read');
     await review.screenshot({ path: `${OUT}/dec104-code-review.png` });
     await sr.locator('#accept-proposed').click();
@@ -1912,6 +1915,42 @@ let openBrowser = null;
     sr.errors = sr.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
     ok('No console or page errors (mapping integrity)', sr.errors.length === 0, sr.errors.join(' | '));
     await sr.context().close();
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  }
+
+  // Owner findings, 2026-12-21: a row listing several Customer IDs is an Exception, a row with no ID and no paired data is
+  // left out and counted once, and a TFS only row shows the work item's own text instead of "Not in the customer file".
+  {
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+    const wb = XLSX.read(fs.readFileSync(path.join(FIX, 'vcrm/falcon-rev-c.xlsx')));
+    const sheet = wb.Sheets.VCRM;
+    const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+    grid[2][6] = 'Notes';
+    grid.push(['FAL-9.1\nFAL-9.2', 'See Requirements', 'See Requirements: FAL-9.1, FAL-9.2', '', '', '', '']);
+    grid.push(['', '', '', '', '', '', '—']);
+    wb.Sheets.VCRM = XLSX.utils.aoa_to_sheet(grid);
+    const file = path.join(OUT, 'falcon-owner-findings.xlsx');
+    XLSX.writeFile(wb, file);
+    const of = await setUp(browser);
+    await of.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+    await of.getByRole('button', { name: 'Read the query' }).click();
+    await of.waitForSelector('#id-field');
+    await of.setInputFiles('#vcrm-file', file);
+    await chooseVcrmSheet(of);
+    await of.waitForSelector('#header-row');
+    await compare(of);
+    const several = of.locator('[data-key="row:34"]');
+    ok('Owner 2026-12-21: a row that lists several Customer IDs is an Exception, named as such', (await several.count()) === 1 && (await several.textContent()).includes('Several Customer IDs') && (await several.textContent()).includes('Exception'), await several.count() ? await several.textContent() : 'no row');
+    const acct = (await of.locator('#counts-line').textContent()).replace(/\s+/g, ' ');
+    ok('Owner 2026-12-21: the row with no ID and no paired data is left out, counted once, with its row number', acct.includes('Left out') && acct.includes('1 row with no Customer ID and no data in any paired column') && acct.includes('Row numbers35') && acct.includes('1 row listing several IDs'), acct);
+    ok('Owner 2026-12-21: the left-out row is not a ledger row and not an Exception', (await of.locator('[data-key="row:35"]').count()) === 0 && (await of.locator('[data-key^="row:"]').count()) === 2); // the section row without an ID, and the several-ID row
+    await of.getByRole('button', { name: /TFS only/ }).click();
+    const tfsOnly = await of.locator('#view [role="row"].tfs, #view .drow.tfs').allTextContents();
+    ok('Owner 2026-12-21: TFS only rows show the work item\'s text, tagged from TFS, never "Not in the customer file"', tfsOnly.length > 0 && tfsOnly.every((t) => t.includes('from TFS') && !t.includes('Not in the customer file')), tfsOnly.join(' | ').slice(0, 300));
+    await of.screenshot({ path: `${OUT}/owner-findings-results.png` });
+    of.errors = of.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
+    ok('No console or page errors (owner findings 2026-12-21)', of.errors.length === 0, of.errors.join(' | '));
+    await of.context().close();
     await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
   }
 

@@ -83,4 +83,23 @@ describe('CodeReview (DEC-104, 5A)', () => {
     render(<CodeReview {...base} />);
     expect(screen.queryByRole('button', { name: /Ask AI/ })).toBeNull();
   });
+
+  it('a code that is already a TFS value can be reassigned; choosing the default removes the pair', () => {
+    const paired: string[] = [];
+    const list: CodeRow[] = [
+      { field: F, code: 'METHOD-B', rows: 3, to: 'METHOD-B', sameAs: 'METHOD-B', source: 'exact', state: 'accepted' },
+      { field: F, code: 'METHOD-A', rows: 2, to: 'METHOD-B', sameAs: 'METHOD-A', source: 'dictionary', state: 'accepted' },
+    ];
+    render(<CodeReview {...base} cells={[]} fields={{ [F]: list }} onPair={(_f, c, t) => { paired.push(`${c}=${t}`); return true; }} />);
+    const locked = screen.getByRole('combobox', { name: 'TFS value for METHOD-B' });
+    expect((locked as HTMLSelectElement).value).toBe('');
+    expect(within(locked).getByRole('option', { name: 'Same as TFS: METHOD-B' })).toBeTruthy();
+    fireEvent.change(locked, { target: { value: 'METHOD-A' } });
+    // A pair that reassigns a TFS value, then going back to the default: the pair is removed.
+    const reassigned = screen.getByRole('combobox', { name: 'TFS value for METHOD-A' });
+    expect((reassigned as HTMLSelectElement).value).toBe('METHOD-B');
+    fireEvent.change(reassigned, { target: { value: '' } });
+    fireEvent.change(reassigned, { target: { value: 'METHOD-A' } });
+    expect(paired).toEqual(['METHOD-B=METHOD-A', 'METHOD-A=', 'METHOD-A=']);
+  });
 });

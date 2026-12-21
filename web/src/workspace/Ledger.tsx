@@ -438,7 +438,7 @@ const titleDiffers = (r: ViewRow) => !!r.customerTitle?.trim() && r.tfsTitle !==
 
 function shortReason(row: ViewRow): string {
   const k = row.exceptions[0]?.kind;
-  return k === 'missing-id' ? 'No Customer ID' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : k === 'cell-not-read' ? 'Cell not read yet' : k === 'several-values' ? 'Several values' : 'Needs a look';
+  return k === 'missing-id' ? 'No Customer ID' : k === 'several-ids' ? 'Several Customer IDs' : k === 'duplicate-id' ? 'Customer ID used twice' : k === 'same-id-different-requirement' ? 'Different requirement' : k === 'value-not-in-dictionary' ? 'Value not in the dictionary' : k === 'value-not-allowed' ? 'Value not allowed' : k === 'cell-not-read' ? 'Cell not read yet' : k === 'several-values' ? 'Several values' : 'Needs a look';
 }
 
 /** The fields that differ, as chips; for an exception with nothing to list, its reason. */
@@ -462,7 +462,7 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
     <>
       <div role="gridcell" className="c id"><bdi className="mono" title={r.customerId}>{r.customerId}</bdi></div>
       <div role="gridcell" className="c ctitle">
-        {r.customerTitle === null ? <span className="missing">Not in the customer file</span> : (r.requirementText ?? r.customerTitle) ? <span dir="auto" title={r.requirementText ?? r.customerTitle}>{r.requirementText ?? r.customerTitle}</span> : <span className="missing">No requirement text</span>}
+        {r.customerTitle === null ? (r.tfsRequirementText ?? r.tfsTitle) ? <><span dir="auto" title={r.tfsRequirementText ?? r.tfsTitle ?? undefined}>{r.tfsRequirementText ?? r.tfsTitle}</span><span className="tag" title="This text is the work item's; the customer file has no row for it">from TFS</span></> : <span className="missing">No requirement text in TFS</span> : (r.requirementText ?? r.customerTitle) ? <span dir="auto" title={r.requirementText ?? r.customerTitle}>{r.requirementText ?? r.customerTitle}</span> : <span className="missing">No requirement text</span>}
         {r.hidden && <span className="tag is-hidden" title="This row is hidden in Excel">hidden</span>}
       </div>
       <div role="gridcell" className="c seam">
@@ -609,7 +609,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         </div>
         <span className="sr" aria-live="polite">{copied === 'done' ? `Copied ${row.customerId}` : ''}</span>
         {copied === 'failed' && <p className="callout warn copy-failed" role="alert"><Icon name="warning" filled size={16} /><span>Could not copy: the browser did not allow it. Select the Customer ID below and copy it.</span></p>}
-        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.requirementText ?? row.customerTitle ?? row.tfsTitle}</span></h2>
+        <h2 id="insp-title" tabIndex={-1}><span dir="auto">{row.requirementText ?? row.customerTitle ?? row.tfsRequirementText ?? row.tfsTitle}</span></h2>
         <div className="meta">
           <span><bdi className="mono">{row.customerId}</bdi></span>
           {row.row !== undefined && <span>Row {row.row} in the customer file{row.hidden ? ', hidden in Excel' : ''}</span>}

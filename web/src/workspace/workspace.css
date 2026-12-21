@@ -239,6 +239,7 @@ body:has(.vcrm) { background: transparent; }
 .vcrm .c.tfs .alt { color: var(--ink-2); }
 .vcrm .missing { color: var(--ink-2); font-style: italic; }
 .vcrm .tag { margin-left: 4px; font-size: 11px; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; }
+.vcrm .c.ctitle .tag { white-space: nowrap; flex: none; align-self: center; }
 .vcrm .empty { padding: 32px; display: grid; gap: 10px; justify-items: start; color: var(--ink-2); }
 .vcrm [role="separator"] { cursor: col-resize; background: linear-gradient(var(--rule), var(--rule)) center / 2px 48px no-repeat; }
 .vcrm [role="separator"]:hover, .vcrm [role="separator"]:focus-visible { background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
