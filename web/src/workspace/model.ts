@@ -20,6 +20,8 @@ import {
   type TfsItem,
 } from '@vcrm-sync/shared';
 import type { Part } from './wordDiff';
+import type { DiffRow } from './lineDiff';
+import { choiceRows } from './valueRows';
 import type { IconName } from '../icons/iconSet';
 
 export interface ColumnInfo {
@@ -183,6 +185,8 @@ export interface FieldView {
    * Absent for text fields, which get a word diff.
    */
   parts?: { left: Part[]; right: Part[] };
+  /** For a choice field that differs, is not in the dictionary, or is equal through a pair: one aligned row per value, for the details dialog. */
+  choice?: DiffRow[];
 }
 
 /** One field an update would write (DEC-084): what TFS has now and the value it would get. */
@@ -396,6 +400,7 @@ export function toView(out: RunOutput, customer: CustomerRow[], tfs: TfsItem[], 
         // E2: multi-values show "A; B", so a narrow column breaks between values, not inside one. Display only.
         tfs: t ? (s.kind === 'multi' ? (t.values[s.field] ?? '').replace(/\s*;\s*/g, '; ') : (t.values[s.field] ?? '')) : null,
         parts: fr?.outcome === 'differs' && c && t && (s.kind === 'single' || s.kind === 'multi') ? choiceDiff(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
+        choice: c && t && fr && (s.kind === 'single' || s.kind === 'multi') && (fr.outcome === 'differs' || fr.outcome === 'unpaired' || (fr.outcome === 'equal' && !!s.pairs && Object.keys(s.pairs).length > 0)) ? choiceRows(c.values[s.field] ?? '', t.values[s.field] ?? '', s) : undefined,
       };
     });
     return {

@@ -23,5 +23,6 @@ Drawn on Fluent's 20 px grid (live area 2 to 18, 1 px strokes, round caps and jo
 | `column-pair` | A column paired with a TFS field | a column, an arrow, a field tag |
 | `ai-read` | AI reading the layout | a sheet with a scan line across it and scan corners |
 | `alm-stop` | A value TFS lacks: the ALM team's to settle (DEC-100) | an octagon with a bar, apart from the circles and the diamond of the statuses |
+| `expand` | Open the details in a window | two corners pulled apart along a diagonal |
 
 The filled `vcrm-file` and `ai-read` cut their inner lines out with an SVG mask; `Icon` gives each mask an id unique on the page (the `__ID__` placeholder). The filled `side-tfs` cuts its colour bar out of the card with an even-odd path, and the filled `alm-stop` its bar out of the octagon.

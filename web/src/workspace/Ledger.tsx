@@ -9,7 +9,7 @@ import { Count } from '../fx/fx';
 import { useToast } from '../fx/toast';
 import { EASE, quickSuccession, T } from '../fx/motion';
 import { Spinner, WorkingBar } from '../fx/busy';
-import { AlmChip, AlmNote, FieldMark, StatusPill, ValuePair } from './marks';
+import { AlmChip, FieldMark, StatusPill, ValuePair } from './marks';
 import { ALM_WHY, applyFilter, countBy, fieldFilterOptions, plain, revisionText, STATUS_LABEL, type Filter, type RunView, type ViewRow, type ViewStatus } from './model';
 import { downloadFile } from '../report/download';
 import { buildReport, reportFileName, type ReportMeta, type RuleRefusal } from '../report/report';
@@ -18,9 +18,11 @@ import type { CheckOutcome, UpdateItem, UpdateOutcome } from '../update/updateTf
 import { summarizeRun } from '../update/runOutcome';
 import { Tip } from '../help/Help';
 import { ColumnHandle, COLUMNS, gridTemplate, useColumns, type Columns } from './columns';
+import { Attention, OutcomeLine, Skipped, useCopyId, type Pairing } from './detailsParts';
+import { DetailsDialog } from './DetailsDialog';
+export type { Pairing } from './detailsParts';
 import { ORDER, TopBar } from './TopBar';
 import { Icon } from '../icons/Icon';
-import type { RunException } from '@vcrm-sync/shared';
 
 /** Updating TFS from the results (DEC-084, DEC-085: from the inspector, plus "update all"). */
 export interface Updating {
@@ -67,13 +69,6 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const workItemList = (ids?: number[]) =>
   !ids?.length ? '' : ` ${ids.length === 1 ? 'Work item' : 'Work items'} ${ids.slice(0, 20).join(', ')}${ids.length > 20 ? `, and ${fmt(ids.length - 20)} more (all in the Excel report)` : ''}.`;
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
-
-/** Pairing a customer value from the inspector (task 9): the TFS values each field allows, and what to do with a new pair. */
-export interface Pairing {
-  allowed: Record<string, string[]>;
-  labels: Record<string, string>;
-  onAddPair: (field: string, value: string, to: string) => void;
-}
 
 export function Results({ view, report, onChangeSetup, onNewComparison, onCompareAgain, readAgain, trail, stale, blocked, notice, pairing, savedText, updating, workItemUrl }: {
   view: RunView;
@@ -143,6 +138,9 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     query.trim() && `search "${query.trim()}"`,
   ].filter(Boolean).join('; ');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The details window (owner request 2026-12-21): the selected requirement in a dialog with room to compare.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const openDetails = useCallback(() => setDetailsOpen(true), []);
   const [inspWidth, setInspWidth] = useState(() => Math.max(INSP_MIN, Math.min(600, Math.round(window.innerWidth * 0.28)))) // H3: wide screens give the room to the side-by-side values;
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
   const selected = selectedIndex >= 0 ? rows[selectedIndex] : null;
@@ -152,6 +150,7 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
     if (inspRef.current) inspRef.current.scrollTop = 0; // each requirement opens at its top: status, outcome, update box
   }, [selectedKey, selectedOutcome]);
   const grid = useRef<GridApi>(null);
+  const updateOf = (r: ViewRow) => canUpdate(r) ? { picked: pickedOf(r), busy, blocked: blocked?.reason, onToggle: (f: string) => setPicks((p) => { const cur = pickedOf(r); return { ...p, [r.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(r)]) } : undefined;
   // The pressed filter's background glides from the old filter to the new one
   // (FLIP: the old box is read at the click, the new one after the change).
   // Nothing is measured when the results first appear.
@@ -241,6 +240,10 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       )}
       {updating?.comparing && <p className="callout info" role="status"><Spinner /> <span>Reading TFS again, so the results show it as it is now…</span></p>}
       {updating?.lastRun && !updating.progress && !updating.comparing && <Outcomes run={updating.lastRun} readAgain={readAgain} onDismiss={updating.onDismiss} />}
+      {detailsOpen && selected && (
+        <DetailsDialog row={selected} index={selectedIndex} total={rows.length} pairing={pairing} outcome={outcomes[selected.key]} readFailed={updating?.lastRun?.refresh === 'failed'} workItemUrl={workItemUrl} update={updateOf(selected)}
+          onStep={(d) => grid.current?.moveTo((selectedIndex + d + rows.length) % rows.length)} onClose={() => setDetailsOpen(false)} />
+      )}
       {confirm && <ConfirmUpdate items={confirm} rows={view.rows} fileName={fileName} onCheck={updating?.onCheck} onCancel={() => setConfirm(null)} onConfirm={(pass, refused) => { updating?.onUpdate(pass, refused); setConfirm(null); }} />}
 
       {!view.complete && (
@@ -258,14 +261,14 @@ export function Results({ view, report, onChangeSetup, onNewComparison, onCompar
       <div className="work" style={{ ['--insp' as string]: `${inspWidth}px` }}>
         <section className="matrix panel" aria-label="Requirements">
           {updating?.comparing && <WorkingBar />}
-          <LedgerGrid apiRef={grid} rows={rows} cols={cols} outcomes={outcomes} selectedKey={selectedKey} onSelect={setSelectedKey} onShowAll={showAll} />
+          <LedgerGrid apiRef={grid} rows={rows} cols={cols} onExpand={openDetails} outcomes={outcomes} selectedKey={selectedKey} onSelect={setSelectedKey} onShowAll={showAll} />
         </section>
         <div role="separator" id="sep" tabIndex={0} aria-orientation="vertical" aria-label="Resize details panel" aria-valuemin={INSP_MIN} aria-valuemax={INSP_MAX} aria-valuenow={inspWidth} onKeyDown={onSepKey} onPointerDown={onSepDrag} />
         <aside ref={inspRef} className="insp panel" id="insp" aria-label="Requirement details" onKeyDown={(e) => e.key === 'Escape' && selected && grid.current?.moveTo(selectedIndex)}>
           {selected ? (
             <Inspector key={selected.key} row={selected} pairing={pairing} outcome={outcomes[selected.key]} readFailed={updating?.lastRun?.refresh === 'failed'} workItemUrl={workItemUrl}
               onClose={() => { const key = selected.key; setSelectedKey(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()); }}
-              update={canUpdate(selected) ? { picked: pickedOf(selected), busy, blocked: blocked?.reason, onToggle: (f) => setPicks((p) => { const cur = pickedOf(selected); return { ...p, [selected.key]: cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f] }; }), onUpdate: () => setConfirm([itemOf(selected)]) } : undefined} />
+              update={updateOf(selected)} onExpand={openDetails} />
           ) : <p className="note">Select a requirement to see its fields side by side.</p>}
         </aside>
       </div>
@@ -283,7 +286,7 @@ export interface GridApi {
  * its own data changes. Clicks are read from the row's index, so rows take
  * no callbacks.
  */
-const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, cols, outcomes, selectedKey, onSelect, onShowAll }: { apiRef: RefObject<GridApi | null>; rows: ViewRow[]; cols: Columns; outcomes: Record<string, UpdateOutcome>; selectedKey: string | null; onSelect: (key: string) => void; onShowAll: () => void }) {
+const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, cols, onExpand, outcomes, selectedKey, onSelect, onShowAll }: { apiRef: RefObject<GridApi | null>; rows: ViewRow[]; cols: Columns; onExpand: () => void; outcomes: Record<string, UpdateOutcome>; selectedKey: string | null; onSelect: (key: string) => void; onShowAll: () => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW, overscan: 12, scrollPaddingStart: HEAD });
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
@@ -315,10 +318,19 @@ const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, cols, outcomes, sele
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       moveTo(e.key === 'Home' ? 0 : rows.length - 1);
+    } else if (e.key === 'e' && selectedIndex >= 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      onExpand();
     } else if (e.key === 'Enter' && selectedIndex >= 0) {
       e.preventDefault();
       document.getElementById('insp-title')?.focus();
     }
+  }
+  function onGridDoubleClick(e: RMouseEvent<HTMLDivElement>) {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
+    if (!row) return;
+    moveTo(Number(row.dataset.index));
+    onExpand();
   }
   function onGridClick(e: RMouseEvent<HTMLDivElement>) {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
@@ -332,7 +344,7 @@ const LedgerGrid = memo(function LedgerGrid({ apiRef, rows, cols, outcomes, sele
           <button className="btn" type="button" onClick={onShowAll}>Show all requirements</button>
         </div>
       ) : (
-        <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD, ['--cols' as string]: gridTemplate(cols.w) }} onKeyDown={onGridKey} onClick={onGridClick}>
+        <div className="grid" role="grid" aria-label="Requirements" aria-rowcount={rows.length + 1} style={{ height: virtualizer.getTotalSize() + HEAD, ['--cols' as string]: gridTemplate(cols.w) }} onKeyDown={onGridKey} onClick={onGridClick} onDoubleClick={onGridDoubleClick}>
           <div className="hrow" role="row" aria-rowindex={1}>
             {COLUMNS.map((c) => (
               <div key={c.key} role="columnheader" className={`c ${c.key === 'req' ? 'ctitle' : c.key === 'cmp' ? 'seam' : c.key}`}>
@@ -407,91 +419,8 @@ function LedgerCells({ r, outcome }: { r: ViewRow; outcome?: UpdateOutcome }) {
   );
 }
 
-/** Fields of a Differs row left out of the update because TFS would refuse the value (DEC-100), each with its reason. */
-function Skipped({ row }: { row: ViewRow }) {
-  if (!row.skipped.length) return null;
-  return (
-    <ul className="skipped-list" aria-label="Not written to TFS">
-      {row.skipped.map((s) => <li key={s.field}><Icon name="info" size={16} /><span><b>{s.label}</b> is not written: {s.reason}</span></li>)}
-    </ul>
-  );
-}
-
-/** A value the ALM team must settle (DEC-100): the chip and its note, what happened in words, and what to ask for. */
-function AlmBlock({ e, row }: { e: RunException; row: ViewRow }) {
-  const label = row.fields.find((f) => f.field === e.field)?.label ?? e.field ?? 'this field';
-  const rowNo = e.rows?.[0];
-  return (
-    <div className="alm-block">
-      <p className="alm-head"><AlmNote why={ALM_WHY[e.cause!]} /></p>
-      {(e.values ?? []).map((v, n) => {
-        const from = e.customerValues?.[n] ?? v;
-        const paired = from !== v;
-        const what = e.cause === 'cascade'
-          ? <><b>{v}</b> is on {label}'s list, but a cascade rule does not allow it for this requirement.</>
-          : paired ? <>The dictionary pairs <b>{from}</b> with <b>{v}</b>, and {label}'s list in TFS does not have {v}.</>
-          : <>{label}'s list in TFS does not have <b>{v}</b>.</>;
-        const ask = e.cause === 'cascade'
-          ? 'Ask the ALM team to review the cascade rule, or check this requirement\'s other fields.'
-          : paired ? `Ask the ALM team to add ${v} to the list, or pair ${from} with another value in the Dictionary.` : `Ask the ALM team to add ${v} to the list.`;
-        return (
-          <Fragment key={`${from}\u0000${n}`}>
-            <p>{rowNo !== undefined && <>Row {rowNo}: </>}{what}</p>
-            <p className="note">{ask}</p>
-          </Fragment>
-        );
-      })}
-    </div>
-  );
-}
-
-/** "Pair Sim with [TFS value]": one line per customer value the dictionary does not cover. */
-function PairValue({ field, value, pairing }: { field: string; value: string; pairing: Pairing }) {
-  const [to, setTo] = useState('');
-  const id = `pair-from-${field}-${value}`;
-  const options = pairing.allowed[field] ?? [];
-  if (!options.length) return null;
-  return (
-    <div className="pair-value">
-      <label htmlFor={id}>Pair <b>{value}</b> in {pairing.labels[field] ?? field} with</label>
-      <select id={id} value={to} onChange={(e) => setTo(e.target.value)}>
-        <option value="">Choose a TFS value</option>
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-      <button type="button" className="btn small" disabled={!to} onClick={() => pairing.onAddPair(field, value, to)}>Add pair and compare again</button>
-    </div>
-  );
-}
-
-function OutcomeLine({ row, outcome, readFailed }: { row: ViewRow; outcome: UpdateOutcome; readFailed?: boolean }) {
-  // Unconfirmed (VCRM-E01): what TFS has now is shown on its own line; a match does not say which request wrote it.
-  if (outcome.kind === 'unconfirmed') {
-    return (
-      <div className="callout warn">
-        <Icon name="warning" filled size={16} />
-        <span><b>Unconfirmed:</b> {outcome.reason} Nothing was sent again.<br />
-          {readFailed ? 'TFS could not be read again, so what it has now is not known.' : `TFS now: revision ${row.rev}, ${STATUS_LABEL[row.status]}.`}</span>
-      </div>
-    );
-  }
-  if (outcome.kind === 'updated') return <p className="callout info"><Icon name="checkmark_circle" filled size={16} /> <span>Updated work item {row.workItem}: revision {outcome.from} → {outcome.to}. Compare again to see it as TFS has it now.</span></p>;
-  if (outcome.kind === 'changed') return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated: work item {row.workItem} changed in TFS after you compared (revision {outcome.compared}{outcome.now ? `, now ${outcome.now}` : ''}). Nothing was written to it. Compare again to see the change.</span></p>;
-  return <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Not updated{outcome.checked ? ', TFS\'s check refused it' : ''}: {outcome.reason}{outcome.rule && <> <AlmChip why="A rule in TFS refuses it" /></>}</span></p>;
-}
-
-function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onClose }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; readFailed?: boolean; workItemUrl?: (id: number) => string; onClose: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
-  // DEC-102: "Copied" for 1.5 s once the clipboard took it; a refused copy is said in words until the next try.
-  const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
-  const copyTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-  function copyId() {
-    window.clearTimeout(copyTimer.current);
-    const write = navigator.clipboard?.writeText(row.customerId) ?? Promise.reject(new Error('no clipboard'));
-    write.then(() => {
-      setCopied('done');
-      copyTimer.current = window.setTimeout(() => setCopied('idle'), 1500);
-    }, () => setCopied('failed'));
-  }
+function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onClose, onExpand }: { row: ViewRow; pairing?: Pairing; outcome?: UpdateOutcome; readFailed?: boolean; workItemUrl?: (id: number) => string; onClose: () => void; onExpand: () => void; update?: { picked: string[]; busy: boolean; blocked?: string; onToggle: (field: string) => void; onUpdate: () => void } }) {
+  const { copied, copyId } = useCopyId(row.customerId);
   const [quick] = useState(quickSuccession); // opened again right away (arrow keys): no entrance, so moving stays crisp
   const differing = row.fields.filter((f) => f.mark === 'differs' || f.mark === 'unpaired');
   const rest = row.fields.filter((f) => !differing.includes(f));
@@ -528,6 +457,9 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
                 <a className="icon-btn" href={workItemUrl(row.workItem)} target="_blank" rel="noopener noreferrer" aria-label={`Open work item ${row.workItem} in TFS`}><Icon name="open" /></a>
               </Tip>
             )}
+            <Tip text="Open the details in a window">
+              <button type="button" id="expand-details" className="icon-btn" aria-label="Open the details in a window" onClick={onExpand}><Icon name="expand" /></button>
+            </Tip>
             <Tip text="Close the details">
               <button type="button" className="icon-btn" aria-label="Close the details" onClick={onClose}><Icon name="dismiss" /></button>
             </Tip>
@@ -563,13 +495,7 @@ function Inspector({ row, pairing, outcome, readFailed, update, workItemUrl, onC
         </section>
       )}
       {!update && !outcome && row.skipped.length > 0 && <Skipped row={row} />}
-      {row.provisional && <p className="callout warn"><Icon name="warning" filled size={16} /> <span>Provisional: some work items could not be read, so this item may exist in TFS.</span></p>}
-      {row.exceptions.map((e, i) => e.kind === 'value-not-allowed' && e.cause ? <AlmBlock key={i} e={e} row={row} /> : (
-        <div key={i} className="exc-block">
-          <p className="callout warn"><Icon name="warning" filled size={16} /> <span>{e.detail}{e.kind === 'value-not-in-dictionary' && ' Pair it in the dictionary; if TFS has no such value, contact the ALM team.'}</span></p>
-          {pairing && e.kind === 'value-not-in-dictionary' && e.field && (e.values ?? []).map((v) => <PairValue key={v} field={e.field!} value={v} pairing={pairing} />)}
-        </div>
-      ))}
+      <Attention row={row} pairing={pairing} />
       {oneSide ? (
         // U3: a requirement found on one side only (or not compared at all) shows that side's values as one list.
         <section aria-label={oneSide === 'customer' ? 'In the customer file' : 'In TFS'}>

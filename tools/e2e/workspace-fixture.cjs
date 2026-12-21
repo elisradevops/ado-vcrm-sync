@@ -1809,7 +1809,7 @@ let openBrowser = null;
     await ic.locator('[data-key="FAL-2.1"]').click();
     await ic.waitForTimeout(300);
     const tools = await ic.evaluate(() => [...document.querySelectorAll('#insp .icon-btn')].map((b) => ({ name: b.getAttribute('aria-label'), tip: document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent, text: b.textContent })));
-    ok('Icon-only controls (DEC-095) are only copy, open in TFS and close, each named, its tooltip in the same words', tools.length === 3 && tools.every((t) => t.name && t.name === t.tip && t.text === ''), JSON.stringify(tools));
+    ok('Icon-only controls (DEC-095, and the expand button of 2026-12-21) are only copy, open in TFS, open the details in a window and close, each named, its tooltip in the same words', tools.length === 4 && tools.map((t) => t.name).join('|') === `Copy the Customer ID|${tools[1].name}|Open the details in a window|Close the details` && tools.every((t) => t.name && t.name === t.tip && t.text === ''), JSON.stringify(tools));
     ok('Open in TFS links to the work item', (await ic.locator('#insp a.icon-btn').getAttribute('href')) === 'http://localhost:8090/DefaultCollection/Falcon/_workitems/edit/51014');
     await ic.getByRole('button', { name: 'Copy the Customer ID' }).click();
     await ic.waitForTimeout(200);
@@ -1984,6 +1984,81 @@ let openBrowser = null;
     ok('Owner finding 2: the new width is kept in this browser', (await of.evaluate(() => JSON.parse(localStorage.getItem('vcrm-sync:ledger-columns')).req)) === (await widthNow()));
     await of.getByRole('button', { name: 'Reset column widths' }).click();
     ok('Owner finding 2: Reset gives every column its default width back', (await widthNow()) === w0 && await of.getByRole('button', { name: 'Column widths are the default' }).isDisabled());
+    // The details window (owner request 2026-12-21; mockup M17, direction A, DEC-110).
+    {
+      const dd = of.locator('dialog.details-dialog[open]');
+      const ddId = async () => (await dd.locator('.dd-id').textContent()).trim();
+      await of.locator('[data-key="FAL-2.1"]').click();
+      await of.getByRole('button', { name: 'Open the details in a window' }).click();
+      await dd.waitFor();
+      ok('Details window: the expand button opens it on the selected requirement', (await ddId()) === 'FAL-2.1' && (await dd.locator('.dd-head h2').textContent()).length > 10);
+      const pane = dd.locator('.dd-pane');
+      ok('Details window: the first differing field is compared, Customer left and TFS right, line by line', (await dd.locator('.dd-main h3').textContent()).trim() !== '' && (await pane.locator('.dd-row').count()) >= 1 && (await pane.locator('.dd-colhead').textContent()).includes('Customer file') && (await pane.locator('.dd-colhead').textContent()).includes('TFS'));
+      ok('Details window: the changed words are marked on each side', (await pane.locator('del').count()) >= 1 && (await pane.locator('ins').count()) >= 1, `${await pane.locator('del').count()} / ${await pane.locator('ins').count()}`);
+      await of.keyboard.press('Escape');
+      await of.waitForTimeout(150); // the focus is given back one frame after the window closes
+      ok('Details window: Escape closes it and the focus returns to the expand button', !(await dd.count()) && (await of.evaluate(() => document.activeElement?.id)) === 'expand-details');
+      await of.locator('[data-key="FAL-2.1"]').dblclick();
+      await dd.waitFor();
+      ok('Details window: double-clicking a row opens it', (await ddId()) === 'FAL-2.1');
+      await of.keyboard.press('Escape');
+      await of.waitForTimeout(150); // the focus is given back one frame after the window closes
+      ok('Details window: after a double-click, Escape returns the focus to the row', await of.evaluate(() => document.activeElement?.getAttribute('data-key') === 'FAL-2.1'));
+      await of.locator('[data-key="FAL-2.1"]').focus();
+      await of.keyboard.press('e');
+      await dd.waitFor();
+      ok('Details window: E on a focused row opens it', (await ddId()) === 'FAL-2.1');
+      // The window and the ledger say the same: for each of the first six (Differs) rows, the fields marked as differing are the changed-field chips.
+      const seen = [];
+      for (let i = 0; i < 6; i++) {
+        const id = await ddId();
+        const marks = (await dd.locator('.dd-frow:has(.fm.differs, .fm.unpaired) .dd-fname').allTextContents()).map((t) => t.trim()).sort();
+        const chips = ((await of.locator(`[data-key="${id}"] .chips`).first().getAttribute('title').catch(() => null)) ?? '').split(', ').filter(Boolean).sort();
+        seen.push(marks.join(',') === chips.join(',') ? null : `${id}: window ${marks} / ledger ${chips}`);
+        await of.keyboard.press(']');
+        await of.waitForTimeout(80);
+      }
+      ok('Details window: for each Differs row, the fields it marks as differing are the ledger\'s changed-field chips', seen.every((x) => x === null), seen.filter(Boolean).join(' | '));
+      const pos = await dd.locator('.dd-pos').textContent();
+      ok('Details window: [ and ] step through the ledger\'s own list, with the position shown', /^7 of 32$/.test(pos.trim()), pos);
+      await of.keyboard.press('[');
+      ok('Details window: [ steps back', /^6 of 32$/.test((await dd.locator('.dd-pos').textContent()).trim()));
+      await of.keyboard.press('Escape');
+      await of.waitForTimeout(150); // the focus is given back one frame after the window closes
+      ok('Details window: after stepping, Escape puts the focus on the row now selected', await of.evaluate((k) => document.activeElement?.getAttribute('data-key') === k, await of.locator('[data-key][aria-selected="true"]').first().getAttribute('data-key')));
+      // N and P, the fold, hidden characters.
+      await of.locator('[data-key="FAL-2.1"]').click();
+      await of.keyboard.press('e');
+      await dd.waitFor();
+      const count = async () => (await dd.locator('.dd-count').textContent()).trim();
+      const first = await count();
+      const total = Number(first.replace(/^Difference 1 of /, ''));
+      await dd.locator('.dd-frow').first().focus();
+      await of.keyboard.press('n');
+      ok('Details window: N goes to the next difference and P back', total < 2 || ((await count()) === `Difference 2 of ${total}` && (await (async () => { await of.keyboard.press('p'); return count(); })()) === first), first);
+      await dd.getByLabel('Show hidden characters').check();
+      ok('Details window: hidden characters show spaces and line ends', (await dd.locator('.dd-eol').count()) > 0 && (await dd.locator('.dd-tx').first().textContent()).includes('·'));
+      await dd.getByLabel('Show hidden characters').uncheck();
+      // Update: the same button as the panel; the confirmation opens over the window and gives the focus back to it.
+      await of.keyboard.press('Escape');
+      await of.locator('[data-key="FAL-2.3"]').click();
+      await of.keyboard.press('e');
+      await dd.waitFor();
+      await dd.getByRole('button', { name: /^Update 1 field in TFS/ }).click();
+      const confirmDlg = of.locator('dialog.confirm-dialog[open]');
+      await confirmDlg.waitFor();
+      ok('Details window: Update opens the confirmation over the window, which stays open', (await dd.count()) === 1 && (await confirmDlg.count()) === 1);
+      await confirmDlg.getByRole('button', { name: 'Cancel' }).click();
+      await of.waitForTimeout(150);
+      ok('Details window: cancelling the confirmation returns the focus to the window\'s Update button', (await of.evaluate(() => document.activeElement?.textContent ?? '')).startsWith('Update 1 field in TFS') && (await dd.count()) === 1);
+      await of.keyboard.press('Escape');
+      // A TFS only row (Hebrew text) keeps its data and reads right to left.
+      await of.locator('[data-key="FAL-3.3"]').click();
+      await of.keyboard.press('e');
+      await dd.waitFor();
+      ok('Details window: a TFS only requirement shows the work item\'s text against nothing, right to left for Hebrew', (await dd.locator('.dd-row.right').count()) >= 1 && (await dd.locator('.dd-row.left').count()) === 0 && (await dd.locator('.dd-row.right .dd-tx:not(.hatch)').first().evaluate((e) => getComputedStyle(e).direction)) === 'rtl' && (await dd.getByRole('button', { name: 'Next difference' }).count()) === 0);
+      await of.keyboard.press('Escape');
+    }
     // The gate's evidence: the results at four widths, light and dark, each with axe and no sideways page scroll.
     for (const [tag, w, h, scheme] of [['1600', 1600, 900, 'light'], ['1250', 1250, 900, 'light'], ['1000', 1000, 800, 'light'], ['512', 512, 800, 'light'], ['1600-dark', 1600, 900, 'dark'], ['1250-dark', 1250, 900, 'dark']]) {
       await of.emulateMedia({ colorScheme: scheme });
@@ -1995,6 +2070,28 @@ let openBrowser = null;
       await of.screenshot({ path: `${OUT}/owner-b-${tag}.png`, fullPage: true });
     }
     await of.emulateMedia({ colorScheme: 'light' });
+    // The window at the same widths and themes: axe, no sideways scroll, no clipped controls, and a screenshot each.
+    {
+      const dd = of.locator('dialog.details-dialog[open]');
+      await of.locator('[data-key="FAL-2.1"]').click();
+      for (const [tag, w, h, scheme] of [['1600', 1600, 900, 'light'], ['1250', 1250, 900, 'light'], ['1000', 1000, 800, 'light'], ['512', 512, 800, 'light'], ['1600-dark', 1600, 900, 'dark'], ['1250-dark', 1250, 900, 'dark']]) {
+        await of.emulateMedia({ colorScheme: scheme });
+        await of.setViewportSize({ width: w, height: h });
+        await of.waitForTimeout(250);
+        await of.keyboard.press('e').catch(() => undefined);
+        if (!(await dd.count())) { await of.locator('[data-key="FAL-2.1"]').focus(); await of.keyboard.press('e'); }
+        await dd.waitFor();
+        await of.waitForTimeout(250);
+        const lay = await of.evaluate(() => { const d = document.querySelector('dialog.details-dialog[open]'); const r = d.getBoundingClientRect(); const body = d.querySelector('.dd-body'); return { overflow: document.documentElement.scrollWidth - innerWidth, inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1, footer: !!d.querySelector('.dd-update') && d.querySelector('.dd-update').getBoundingClientRect().bottom <= innerHeight + 1, bodyH: Math.round(body.getBoundingClientRect().height) }; });
+        ok(`Details window: it fits the window, with its update bar in view, and no sideways page scroll (${tag})`, lay.overflow <= 0 && lay.inside && lay.footer && lay.bodyH > 150, JSON.stringify(lay));
+        await axe(of, `details window ${tag}`);
+        await of.screenshot({ path: `${OUT}/dd-${tag}.png` });
+        await of.keyboard.press('Escape');
+        await dd.waitFor({ state: 'detached' });
+      }
+      await of.emulateMedia({ colorScheme: 'light' });
+      await of.setViewportSize({ width: 1440, height: 900 });
+    }
     of.errors = of.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
     ok('No console or page errors (owner findings 2026-12-21)', of.errors.length === 0, of.errors.join(' | '));
     await of.context().close();

@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import { Icon } from './Icon';
 import { iconSvg, type IconName } from './iconSet';
 
-const OWN: IconName[] = ['status-matches', 'status-differs', 'status-customer', 'status-tfs', 'status-exception', 'side-customer', 'side-tfs', 'vcrm-file', 'column-pair', 'ai-read', 'alm-stop'];
+const OWN: IconName[] = ['status-matches', 'status-differs', 'status-customer', 'status-tfs', 'status-exception', 'side-customer', 'side-tfs', 'vcrm-file', 'column-pair', 'ai-read', 'alm-stop', 'expand'];
 
 describe('Icon (DEC-095)', () => {
   it('is decorative unless given a label', () => {
