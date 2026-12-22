@@ -37,7 +37,7 @@ import { matchLayout, mergeSetup, restSetupStore, SetupConflictError, withValueP
 import { formatDateTime } from './model';
 import { m } from 'motion/react';
 import { ENTER, nextPaint, SPRING } from '../fx/motion';
-import { Spinner } from '../fx/busy';
+import { Spinner, WorkingBar } from '../fx/busy';
 import { useShownBusy } from '../fx/useShownBusy';
 import { ToastProvider } from '../fx/fx';
 import { BrandMark } from '../brand/BrandMark';
@@ -996,8 +996,8 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
           <button type="button" className="btn" onClick={keepResults}>Keep the current results</button>
         </section>
       )}
-      {/* At the start only the two inputs, side by side (DEC-091); the reading and the codes follow once a file is chosen. */}
-      {!pickup && <ol className={!query.data && !file ? 'step-list two-up' : 'step-list'}>
+      {/* At the start only the two inputs, one above the other at every width (DEC-111; they were side by side, DEC-104 2A); the reading and the codes follow once a file is chosen. */}
+      {!pickup && <ol className="step-list">
         <Step id="step-query" changed={changedIn(['query', 'id'])} n={1} icon="text_bullet_list_tree" title="TFS query" info={{ topic: 'query', text: 'The work items it returns are compared; its columns are the fields compared.' }} state={query.data ? (query.data.retrieval.unread.length ? 'attention' : 'done') : 'todo'} onChange={() => setEditQuery(true)}
           summary={query.data && idField && !editQuery && !query.busy ? (
             <>
@@ -1026,9 +1026,17 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             {projectIdFields.loading ? <>{fieldsShown && <Spinner size={12} />} Checking the fields of {ado.project}…</>
               : projectIdFields.error ? `The fields of ${ado.project} could not be checked (${projectIdFields.error}).`
               : projectIdFields.fields.length === 1 ? <>Customer ID field in {ado.project}: <b>{projectIdFields.fields[0].name}</b> <span className="mono">({projectIdFields.fields[0].referenceName})</span>.</>
-              : projectIdFields.fields.length > 1 ? <>Fields in {ado.project} that can hold the Customer ID: <b>{projectIdFields.fields.map((f) => `${f.name} (${f.referenceName})`).join(', ')}</b>. Pick the one your query uses after reading it.</>
+              : projectIdFields.fields.length > 1 ? <>{plural(projectIdFields.fields.length, 'field')} in {ado.project} can hold the Customer ID. You pick the one your query uses after reading it.</>
               : <><Icon name="warning" size={16} /> {ado.project} has no field that looks like a Customer ID. The comparison matches on it: add one to the requirement work item type first.</>}
           </p>
+          {projectIdFields.fields.length > 1 && (
+            <details className="more" id="project-fields-list">
+              <summary>Which fields?</summary>
+              <ul className="col-check" aria-label="Fields that can hold the Customer ID">
+                {projectIdFields.fields.map((f) => <li key={f.referenceName}><b>{f.name}</b> <span className="mono muted">{f.referenceName}</span></li>)}
+              </ul>
+            </details>
+          )}
           {/* One line: the picker shrinks rather than push the button under it, where its list would cover it. */}
           <div className="inline qp-row">
             <div className="qp-wrap">
@@ -1037,9 +1045,17 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             </div>
             <button className="btn" type="button" disabled={!queryRef.trim() || query.busy} onClick={() => void readQuery()}>
               {queryShown && <Spinner />}
-              {query.busy ? (queryShown && readProgress?.total ? `Reading ${fmt(readProgress.read)} of ${plural(readProgress.total, 'work item')}…` : 'Reading the query…') : query.data ? 'Read again' : 'Read the query'}
+              {query.busy ? 'Reading…' : query.data ? 'Read again' : 'Read the query'}
             </button>
           </div>
+          {/* The progress is a line under the row, not the button's label (DEC-111): the button keeps its size, the line can grow. */}
+          {query.busy && queryShown && (
+            <div className="callout info read-status">
+              <span className="sr" role="status">Reading the query…</span>
+              <span aria-hidden="true">{readProgress?.total ? `Reading ${fmt(readProgress.read)} of ${plural(readProgress.total, 'work item')}…` : 'Reading the query…'}</span>
+              {readProgress?.total ? <span className="bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (readProgress.read / readProgress.total) * 100)}%` }} /></span> : <WorkingBar />}
+            </div>
+          )}
           {query.error && <p className="error" role="alert">{query.error}</p>}
           {query.data && (
             <>
