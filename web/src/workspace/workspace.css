@@ -1084,3 +1084,10 @@ body:has(.vcrm) { background: transparent; }
 /* The query read's progress: a quiet line with a bar under the picker row (DEC-111). */
 .vcrm .read-status { align-items: center; }
 .vcrm .read-status .fx-working { flex: 1; max-width: 240px; }
+/* AI made easier to notice (2026-12-22): the tag in the file summary, the offer where cells need reading, the idle AI card. */
+.vcrm .ai-tag { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 1px 9px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--tfs-side); color: var(--accent-ink); white-space: nowrap; vertical-align: middle; }
+.vcrm .ai-tag .ic { color: var(--accent-ink); }
+.vcrm .code-sum .ai-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13.5px; }
+.vcrm .ai-idle { align-items: flex-start; }
+.vcrm .ai-idle p { margin: 0; }
+.vcrm .ai-idle .btn { margin-left: 6px; }

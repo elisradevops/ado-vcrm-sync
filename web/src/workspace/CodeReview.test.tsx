@@ -102,4 +102,19 @@ describe('CodeReview (DEC-104, 5A)', () => {
     fireEvent.change(reassigned, { target: { value: 'METHOD-A' } });
     expect(paired).toEqual(['METHOD-B=METHOD-A', 'METHOD-A=', 'METHOD-A=']);
   });
+
+  it('without AI, a cell that needs reading says AI could draft it, with a way to set it up (2026-12-22)', () => {
+    let opened = 0;
+    render(<CodeReview {...base} onSetUp={() => opened++} />);
+    const offer = screen.getByText(/AI can draft these readings/).closest('p')!;
+    fireEvent.click(within(offer).getByRole('button', { name: 'Set up AI' }));
+    expect(opened).toBe(1);
+  });
+  it('says nothing about AI when it is set up (the Ask AI button is there), or when no cell needs reading', () => {
+    const { rerender } = render(<CodeReview {...base} draftWith={async () => []} onSetUp={() => {}} />);
+    expect(screen.queryByText(/AI can draft these readings/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Ask AI to read 1 cell/ })).toBeTruthy();
+    rerender(<CodeReview {...base} cells={[]} onSetUp={() => {}} />);
+    expect(screen.queryByText(/AI can draft these readings/)).toBeNull();
+  });
 });

@@ -44,6 +44,7 @@ import { BrandMark } from '../brand/BrandMark';
 import { useToast } from '../fx/toast';
 import { AiStudyPanel } from '../study/AiStudyPanel';
 import { AiSettingsDialog, type AiStatus } from '../study/AiSettingsDialog';
+import { AiReadTag, type AiApplied } from '../study/AiReadTag';
 import { AiContext } from '../study/aiContext';
 import { checkAiSettings, createAiSettingsStore, type AiSettings } from '../study/aiSettings';
 import { aiRouteFor, relayAi, routeScope, runCellStudy } from '../study/aiStudy';
@@ -205,6 +206,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
   const spOn = sharePointOn(runtimeConfig.sharePoint, relayUrl);
   const [aiKnown, setAiKnown] = useState(!aiRoute); // whether it is known if AI is set up here (the tour waits for it)
   const [aiReading, setAiReading] = useState(false);
+  const [aiApplied, setAiApplied] = useState<AiApplied | null>(null); // the file summary says when AI read the layout
   useEffect(() => {
     if (!aiRoute) return;
     let live = true;
@@ -1084,6 +1086,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
                 <span className="file-chip"><Icon name="document_table" size={16} />{fileKind(file.name)}</span><b>{file.name}</b>
                 {/* DEC-102: the file's state beside its name. */}
                 {layoutNeedsReview ? <span className="file-state warn"><Icon name="warning" filled size={16} />Needs review</span> : <span className="file-state ok"><Icon name="checkmark_circle" filled size={16} />Layout ready</span>}
+                <AiReadTag applied={aiApplied} />
                 {' '}· {plural(file.grid.rows.length, 'row')} on sheet <b>{file.sheet}</b>{mapped ? `, ${plural(mapped.customer.length, 'requirement row')} below the header` : ''}{file.sp ? ' · from SharePoint' : ''}
                 {file.wb.sheets.length > 1 && <> <button type="button" className="link-btn" id="change-sheet" onClick={changeSheet}>Change sheet</button></>}
               </p>
@@ -1179,7 +1182,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             <>
               {query.data && aiRoute && (
                 <AiStudyPanel key={`${file.name}|${file.sheet}`} route={aiRoute} available={aiAvailable} settings={aiStatus.state === 'ok' ? aiStatus.settings : null} auto={!layoutKnown}
-                  grid={file.grid} sheet={file.sheet} fields={studyFields} idField={idField} onApply={applyStudy} onReading={setAiReading} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
+                  grid={file.grid} sheet={file.sheet} fields={studyFields} idField={idField} onApply={applyStudy} onReading={setAiReading} onApplied={setAiApplied} onSetUp={() => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings')} />
               )}
               {query.data && mapped && !pairList.some((p) => p.field === 'System.Description' || p.field === 'System.Title') && (
                 <p className="warn-text hang" id="no-requirement-text"><Icon name="warning" filled size={16} /><span>No column gives the requirement text. Pair the Requirement column with Description (or Title), or results show no requirement text.</span></p>
@@ -1281,6 +1284,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
             <CodeReview key={file ? `${file.name}|${file.sheet}` : ''} fields={reviewRows} cells={cellsToRead} labels={labels} listOf={listOf}
               multiOf={(f) => readSpecs.find((x) => x.field === f)?.kind === 'multi'} pairsOf={(f) => dictionary[f] ?? {}}
               draftWith={aiAvailable && aiRoute && aiStatus.state === 'ok' ? (field, cells, signal) => runCellStudy({ route: aiRoute, key: aiStatus.settings.key }, aiStatus.settings.model, field, cells, signal) : undefined}
+              onSetUp={aiAvailable && aiRoute && aiStatus.state !== 'ok' && aiStatus.state !== 'checking' ? () => setAiDialog(aiStatus.state === 'none' ? 'first' : 'settings') : undefined}
               onPair={pairCode} onReject={(f, c) => setRejected((r) => new Set(r).add(`${f}|${c}`))} onConfirm={confirmReading} project={ado.project} storeOff={storeOff} />
           )}
         </Step>
@@ -1395,7 +1399,7 @@ function Workspace({ ado, standaloneBar, relayUrl, onResultsChange }: WorkspaceP
       )}
       {aiDialog && aiRoute && (
         <AiSettingsDialog mode={aiDialog} route={aiRoute} openWebUiUrl={openWebUiUrl} status={aiStatus} onSave={saveAi} onRemove={removeAi}
-          onLater={() => { aiStore?.later(); setAiDialog(''); }} onClose={() => setAiDialog('')} />
+          onLater={() => { aiStore?.later(); setAiDialog(''); }} onClose={() => setAiDialog('')} onHelp={() => { setAiDialog(''); setHelpAt('ai'); }} />
       )}
       <div className="scroll">
         {/* The new page fades in at once; it never waits for the old one to leave. */}

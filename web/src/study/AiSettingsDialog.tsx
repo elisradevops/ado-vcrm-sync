@@ -14,7 +14,7 @@ export type AiStatus =
   | { state: 'ok'; settings: AiSettings; models: string[] }
   | { state: 'problem'; settings?: AiSettings; models?: string[]; message: string };
 
-export function AiSettingsDialog({ mode, route, openWebUiUrl, status, onSave, onRemove, onLater, onClose }: {
+export function AiSettingsDialog({ mode, route, openWebUiUrl, status, onSave, onRemove, onLater, onClose, onHelp }: {
   mode: 'first' | 'settings';
   /** The way to Open WebUI: direct (DEC-097) or through the relay. */
   route: AiRoute;
@@ -26,6 +26,8 @@ export function AiSettingsDialog({ mode, route, openWebUiUrl, status, onSave, on
   onRemove: () => void;
   onLater: () => void;
   onClose: () => void;
+  /** Opens the guide's topic on what AI does and sees (the dialog closes first: it is modal). */
+  onHelp?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -96,6 +98,7 @@ export function AiSettingsDialog({ mode, route, openWebUiUrl, status, onSave, on
         </label>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {onHelp && <p className="note"><button type="button" className="link-btn" id="ai-help-link" onClick={onHelp}>How AI helps, and what it sees</button></p>}
       <div className="ai-actions">
         {mode === 'first' ? <button type="button" className="btn" onClick={onLater}>Not now</button> : <button type="button" className="btn" onClick={onClose}>Close</button>}
         {mode === 'settings' && stored && <button type="button" className="btn" onClick={onRemove}>Remove the key</button>}
