@@ -349,8 +349,9 @@ let openBrowser = null;
   // The stub's Falcon project also holds the sample fixture (ado/sample.json), so it has three candidate fields.
   await sp.waitForFunction(() => /can hold the Customer ID/.test(document.getElementById('project-fields')?.textContent ?? ''));
   {
-    const pf = await sp.locator('#project-fields').textContent();
-    ok('The project\'s Customer ID fields are found before any query is read', ['Customer ID (Custom.CustomerID)', 'Customer legacy ref (Sample.LegacyRef)', 'Customer ref (Sample.CustomerRef)'].every((f) => pf.includes(f)), pf);
+    // The sentence says how many; the names are one click away (DEC-111).
+    const pf = `${await sp.locator('#project-fields').textContent()} | ${await sp.locator('#project-fields-list').textContent()}`;
+    ok('The project\'s Customer ID fields are found before any query is read: counted in a sentence, named under "Which fields?"', /3 fields in .* can hold the Customer ID/.test(pf) && ['Customer ID', 'Custom.CustomerID', 'Customer legacy ref', 'Sample.LegacyRef', 'Customer ref', 'Sample.CustomerRef'].every((f) => pf.includes(f)), pf);
   }
   await sp.fill('#query-ref', ''); // the saved setup may have filled it
   await sp.locator('#query-ref').click();
@@ -1843,11 +1844,11 @@ let openBrowser = null;
     const cards = await lz.evaluate(() => {
       const file = document.querySelector('#step-file');
       const x = (sel) => Math.round(file.querySelector(sel).getBoundingClientRect().left);
-      const steps = [...document.querySelectorAll('.step-list.two-up > .step')].map((st) => st.getBoundingClientRect());
-      return { seg: file.querySelector('.seg') ? x('.seg') : null, drop: x('.drop'), icon: x('.step-title .step-icon'), sideBySide: steps.length === 2 && Math.abs(steps[0].top - steps[1].top) < 2, heights: steps.map((r) => Math.round(r.height)) };
+      const steps = [...document.querySelectorAll('.step-list > .step')].map((st) => st.getBoundingClientRect());
+      return { seg: file.querySelector('.seg') ? x('.seg') : null, drop: x('.drop'), icon: x('.step-title .step-icon'), stacked: steps.length === 2 && steps[1].top >= steps[0].bottom - 1 && Math.abs(steps[0].left - steps[1].left) < 2 && Math.abs(steps[0].width - steps[1].width) < 2, heights: steps.map((r) => Math.round(r.height)) };
     });
     ok(`DEC-104 The file card's body is one column at the heading icon (${tag})`, cards.drop === cards.icon && (cards.seg === null || cards.seg === cards.drop), JSON.stringify(cards));
-    ok(`DEC-104 Side by side, the two setup cards have the same height; stacked below 1,100 px (${tag})`, cards.sideBySide ? cards.heights[0] === cards.heights[1] : width < 1100, JSON.stringify(cards));
+    ok(`DEC-111 The two setup cards are one above the other, as wide as each other, at every width (${tag})`, cards.stacked, JSON.stringify(cards));
     await lz.screenshot({ path: `${OUT}/dec104-setup-${tag}.png` });
     await lz.context().close();
   }
@@ -1924,6 +1925,29 @@ let openBrowser = null;
     ok('No console or page errors (mapping integrity)', sr.errors.length === 0, sr.errors.join(' | '));
     await sr.context().close();
     await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  }
+
+  // DEC-111 (UX review of the setup page, 2026-12-22): the cards are stacked at every width, the "Read the query" button keeps its size
+  // while a query is read, and the progress is a status line under the row; nothing leaves its card in any of these states.
+  {
+    const crossing = () => document.querySelectorAll('.step *').length && [...document.querySelectorAll('.step *')].filter((el) => { const c = el.closest('.step').getBoundingClientRect(); const r = el.getBoundingClientRect(); return r.width > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.tip, dialog, .qp-list') /* the open query list is an overlay kept inside the window (DEC-104), not inside its card */ &&  (r.right > c.right + 1 || r.left < c.left - 1); }).map((el) => `${el.tagName}.${String(el.className).slice(0, 24)}`).slice(0, 5);
+    for (const [tag, width, host] of [['1600', 1600, 'standalone'], ['1250', 1250, 'standalone'], ['1150-ado', 1150, 'ado'], ['1024', 1024, 'standalone'], ['512', 512, 'standalone']]) {
+      const rd = await setUp(browser, { width, height: 800 });
+      if (host === 'ado') await rd.evaluate(() => document.querySelectorAll('.vcrm').forEach((v) => v.classList.add('in-ado')));
+      await rd.route('**/workitemsbatch*', async (r) => { await new Promise((x) => setTimeout(x, 3500)); await r.continue(); });
+      await rd.fill('#query-ref', 'Shared Queries/VCRM Falcon');
+      const btn = rd.locator('.qp-row > .btn');
+      const before = await btn.evaluate((b) => Math.round(b.getBoundingClientRect().width));
+      ok(`Setup (${tag}): before a query, nothing leaves its card`, (await rd.evaluate(crossing)).length === 0, JSON.stringify(await rd.evaluate(crossing)));
+      await btn.click();
+      await rd.locator('.read-status').waitFor({ timeout: 4000 });
+      const during = await rd.evaluate(() => { const b = document.querySelector('.qp-row > .btn'); const q = document.querySelector('.qp-row .qp-wrap'); return { label: b.textContent.trim(), w: Math.round(b.getBoundingClientRect().width), beside: b.getBoundingClientRect().left >= q.getBoundingClientRect().right - 1, status: document.querySelector('.read-status').innerText.replace(/\s+/g, ' '), live: document.querySelector('.read-status [role="status"]')?.textContent ?? '' }; });
+      ok(`Setup (${tag}): while a query is read the button keeps its place and does not grow, and the progress is a line under the row`, during.label === 'Reading…' && during.w <= before + 1 && during.beside && /Reading (\d+ of \d+ work items|the query)…/.test(during.status) && during.live === 'Reading the query…', JSON.stringify({ before, ...during }));
+      const out = await rd.evaluate(crossing);
+      ok(`Setup (${tag}): while a query is read, nothing leaves its card`, out.length === 0, JSON.stringify(out));
+      await rd.screenshot({ path: `${OUT}/setup-reading-${tag}.png` });
+      await rd.context().close();
+    }
   }
 
   // Owner findings, 2026-12-21: a row listing several Customer IDs is an Exception, a row with no ID and no paired data is
