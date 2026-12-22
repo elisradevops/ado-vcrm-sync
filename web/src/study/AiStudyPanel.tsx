@@ -11,6 +11,7 @@ import type { StudyPair } from '@vcrm-sync/shared';
 import type { AiSettings } from './aiSettings';
 import type { AiRoute } from './aiStudy';
 import { Spinner } from '../fx/busy';
+import type { AiApplied } from './AiReadTag';
 import { Icon } from '../icons/Icon';
 
 /** What applying a reading did (A7): the headers paired, the ones the person had paired otherwise, and the undo. */
@@ -22,7 +23,7 @@ export interface StudyApplied {
   undo: () => void;
 }
 
-export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onSetUp }: {
+export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fields, idField, onApply, onReading, onApplied, onSetUp }: {
   /** The way to Open WebUI: direct (DEC-097) or through the relay. */
   route: AiRoute;
   /** AI is set up here (an Open WebUI address). */
@@ -40,6 +41,8 @@ export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fi
   onApply: (r: StudyResult) => StudyApplied;
   /** Told when a reading starts and ends (the header's AI button says so). */
   onReading?: (reading: boolean) => void;
+  /** AI's reading was applied (the model and how many pairs), or was undone, read again or left: the file summary says so. */
+  onApplied?: (applied: AiApplied | null) => void;
   onSetUp: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
@@ -59,13 +62,14 @@ export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fi
     const t = setInterval(() => setElapsed(Math.round((Date.now() - busy) / 1000)), 1000);
     return () => clearInterval(t);
   }, [busy]);
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => { abort.current?.abort(); onApplied?.(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function read() {
     if (!settings) return;
     setError('');
     setResult(null);
     setApplied(null);
+    onApplied?.(null);
     undo.current = null;
     abort.current?.abort();
     abort.current = new AbortController();
@@ -78,6 +82,7 @@ export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fi
         const a = onApply(r);
         undo.current = a.undo;
         setApplied({ applied: a.applied, kept: a.kept });
+        onApplied?.({ model: settings.model, pairs: a.applied.length });
       }
     } catch (err) {
       if ((err as Error).name !== 'AbortError') setError((err as Error).message);
@@ -134,7 +139,7 @@ export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fi
                   ? <><b>AI read the layout.</b> {plural(appliedPairs.length, 'pair')} applied{review.length ? `, ${review.length} ${review.length === 1 ? 'needs' : 'need'} your review` : ''}{notCompared.length ? `, ${plural(notCompared.length, 'column')} not compared` : ''}.</>
                   : <><b>Undone:</b> the layout is back as it was before AI read it.</>}</p>
                 <div className="ai-actions">
-                  {undo.current && <button type="button" className="btn small" onClick={() => { undo.current?.(); undo.current = null; setResult({ ...result }); }}><Icon name="arrow_undo" size={16} />Undo</button>}
+                  {undo.current && <button type="button" className="btn small" onClick={() => { undo.current?.(); undo.current = null; onApplied?.(null); setResult({ ...result }); }}><Icon name="arrow_undo" size={16} />Undo</button>}
                   <button type="button" className="btn small" onClick={() => void read()}><Icon name="arrow_clockwise" size={16} />Read again</button>
                 </div>
               </div>
@@ -185,10 +190,12 @@ export function AiStudyPanel({ route, available, settings, auto, grid, sheet, fi
           )}
         </div>
       ) : (
-        <p className="ai-line">
-          {error ? <span className="warn-text">{error} </span> : 'AI can read this layout for you. '}
-          <button type="button" className="btn small" onClick={() => void read()}><Icon name={error ? 'arrow_clockwise' : 'ai-read'} size={16} />{error ? 'Try again' : 'Read the layout with AI'}</button>
-        </p>
+        <div className="ai-sum ai-idle" id="ai-idle">
+          <Icon name="ai-read" className="accent-ic" />
+          <p>{error ? <span className="warn-text">{error} </span> : <><b>AI can read this layout.</b> This file's layout is already saved; AI can still suggest the pairs for you to review. </>}
+            <button type="button" className="btn small" onClick={() => void read()}><Icon name={error ? 'arrow_clockwise' : 'ai-read'} size={16} />{error ? 'Try again' : 'Read the layout with AI'}</button>
+          </p>
+        </div>
       )}
     </section>
   );
