@@ -1082,3 +1082,11 @@ body:has(.vcrm) { background: transparent; }
   .vcrm .dd-colhead, .vcrm .dd-row { grid-template-columns: 34px minmax(0, 1fr) 20px 34px minmax(0, 1fr); }
   .vcrm .dd-tx { padding: 2px 6px; font-size: 14px; }
 }
+
+/* AI made easier to notice (2026-12-22): the tag in the file summary, the offer where cells need reading, the idle AI card. */
+.vcrm .ai-tag { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 1px 9px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--tfs-side); color: var(--accent-ink); white-space: nowrap; vertical-align: middle; }
+.vcrm .ai-tag .ic { color: var(--accent-ink); }
+.vcrm .code-sum .ai-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13.5px; }
+.vcrm .ai-idle { align-items: flex-start; }
+.vcrm .ai-idle p { margin: 0; }
+.vcrm .ai-idle .btn { margin-left: 6px; }

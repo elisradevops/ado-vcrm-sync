@@ -17,7 +17,7 @@ const NOTE = '\u0000note';
 const SOURCE: Record<CodeSource | 'ai' | 'cell', string> = { exact: 'TFS value', dictionary: 'Saved pair', rule: 'Matching rule', stale: 'No longer in TFS', none: 'No match', ai: 'AI draft', cell: 'Needs reading' };
 const RULE_REASON = 'Its letters appear in this order in one TFS value only.';
 
-export function CodeReview({ fields, cells, labels, listOf, multiOf, pairsOf, draftWith, onPair, onReject, onConfirm, project, storeOff }: {
+export function CodeReview({ fields, cells, labels, listOf, multiOf, pairsOf, draftWith, onSetUp, onPair, onReject, onConfirm, project, storeOff }: {
   /** Field reference name → its rows (codeReviewRows). */
   fields: Record<string, CodeRow[]>;
   cells: CellToRead[];
@@ -27,6 +27,8 @@ export function CodeReview({ fields, cells, labels, listOf, multiOf, pairsOf, dr
   pairsOf: (field: string) => Record<string, string>;
   /** Runs AI for one field's cells; absent when AI is not set up. */
   draftWith?: (field: CellStudyField, cells: string[], signal: AbortSignal) => Promise<CellDraft[]>;
+  /** Where AI is available but not set up: the way to set it up, offered where cells need reading (2026-12-22). */
+  onSetUp?: () => void;
   /** Pairs a code with a TFS value ('' removes the pair). Returns false when the value is no longer valid. */
   onPair: (field: string, code: string, to: string) => boolean;
   onReject: (field: string, code: string) => void;
@@ -198,6 +200,9 @@ export function CodeReview({ fields, cells, labels, listOf, multiOf, pairsOf, dr
           {proposedCodes.length + proposedCells.length > 0 && <button type="button" className="btn" id="accept-proposed" onClick={acceptAll}><Icon name="checkmark_circle" size={16} />Accept all {fmt(proposedCodes.length + proposedCells.length)} proposed</button>}
           {draftWith && unreadCells.length > 0 && <button type="button" className="btn" id="ask-ai-cells" disabled={busy} onClick={() => void askAi()}>{busy ? <><Spinner /> AI is reading {plural(unreadCells.length, 'cell')}…</> : <><Icon name="ai-read" size={16} />Ask AI to read {plural(unreadCells.length, 'cell')}</>}</button>}
         </div>
+        {!draftWith && onSetUp && cells.length > 0 && (
+          <p className="ai-line" id="ai-cells-offer"><Icon name="ai-read" size={16} className="accent-ic" />AI can draft these readings. <button type="button" className="btn small" onClick={onSetUp}>Set up AI</button></p>
+        )}
         {note && <p className="warn-text" role="status">{note}</p>}
         {error && <p className="warn-text" role="alert">{error}</p>}
       </div>

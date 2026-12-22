@@ -617,6 +617,9 @@ let openBrowser = null;
   await ai.selectOption('#ai-model', 'fixture-bad');
   await setupDialog.getByRole('button', { name: 'Save' }).click();
   await ai.locator('dialog.ai-dialog').waitFor({ state: 'detached' });
+  await ai.locator('#ai-chip').hover();
+  ok('AI visibility (2026-12-22): the chip says what AI does in a tooltip', await ai.locator('.tip-wrap:has(#ai-chip) [role=tooltip]').evaluate((t) => /reads new file layouts/.test(t.textContent)));
+  await ai.mouse.move(700, 600);
   ok('The AI chip at the top names the model in use (DEC-094)', (await ai.locator('#ai-chip').textContent()).includes('AI · fixture-bad'));
   ok('The key is stored encrypted in this browser, never as text', await ai.evaluate(() => { const all = Object.entries(localStorage).filter(([k]) => k.startsWith('vcrm-sync:ai:')); return all.length === 1 && !all[0][1].includes('stub-owui-key') && !all[0][1].includes('fixture-bad'); }));
   await fillSetup(ai);
@@ -649,7 +652,10 @@ let openBrowser = null;
   ok('A7: a new reading never overwrites a column the person paired; it says it kept their choice', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-kept tr', { hasText: 'Requirement' }).textContent()).includes('Description') && (await ai.locator('#ai-kept').textContent()).includes('Kept your choice'));
   ok('DEC-104: the AI panel says what happened in one sentence, with Undo and Read again beside it', /AI read the layout\. \d+ pairs? applied/.test(await ai.locator('.ai-sum p').textContent()) && (await ai.locator('.ai-sum .ai-actions').getByRole('button', { name: 'Undo' }).count()) === 1 && (await ai.locator('.ai-sum .ai-actions').getByRole('button', { name: 'Read again' }).count()) === 1);
   ok('A7: the result names the checks it ran', (await ai.locator('#ai-checks').textContent()).includes('"Req ID" is filled and unique'));
+  ok('AI visibility (2026-12-22): the file summary says AI read the layout, with the model and the pairs applied', /read by AI \(fixture-good\) · \d+ pairs? applied/.test(await ai.locator('#ai-read-tag').textContent()), await ai.locator('#ai-read-tag').count() ? await ai.locator('#ai-read-tag').textContent() : 'no tag');
+  await ai.locator('#step-file').screenshot({ path: `${OUT}/ai-file-summary-tag.png` });
   await ai.getByRole('button', { name: 'Undo' }).click();
+  ok('AI visibility (2026-12-22): Undo takes the tag out of the file summary', (await ai.locator('#ai-read-tag').count()) === 0);
   ok('Undo puts the earlier choices back', (await ai.inputValue('[id="pair-Requirement"]')) === '' && (await ai.locator('#ai-result').textContent()).includes('Undone'));
   const sent = await (await fetch('http://localhost:8090/api/_last', { headers: { Authorization: 'Bearer stub-owui-key' } })).json();
   const user = JSON.parse(sent.messages.find((m) => m.role === 'user').content);
@@ -1923,6 +1929,38 @@ let openBrowser = null;
     sr.errors = sr.errors.filter((e) => !e.includes('404')); // "no saved setup yet" after the reset above
     ok('No console or page errors (mapping integrity)', sr.errors.length === 0, sr.errors.join(' | '));
     await sr.context().close();
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+  }
+
+  // AI visibility (2026-12-22): the Help link in the AI settings, and the offer where cells need reading while AI is not set up.
+  {
+    const hv = await setUp(browser, { ai: 'keep' });
+    await hv.locator('dialog.ai-dialog[open]').waitFor({ timeout: 5000 });
+    await hv.locator('#ai-help-link').click();
+    await hv.locator('#guide').waitFor();
+    ok('AI visibility (2026-12-22): "How AI helps" in the AI dialog closes it and opens the guide at the AI topic', (await hv.locator('dialog.ai-dialog[open]').count()) === 0 && (await hv.locator('#guide').textContent()).includes('How AI helps, and what it sees'));
+    await hv.context().close();
+
+    await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
+    const na = await setUp(browser); // "Not now": AI stays unset
+    await na.fill('#query-ref', 'Shared Queries/VCRM Sample');
+    await na.getByRole('button', { name: 'Read the query' }).click();
+    await na.waitForSelector('#id-field', { state: 'attached' });
+    await na.setInputFiles('#vcrm-file', path.join(FIX, 'vcrm/sample-multi.xlsx'));
+    await na.waitForSelector('#sheet-choice');
+    await na.locator('#sheet-choice label', { hasText: 'Sample requirements' }).click();
+    await na.waitForSelector('#header-row');
+    await na.waitForTimeout(500);
+    const pairSel = na.locator('[id="pair-Verification code"]');
+    if (await pairSel.count()) await pairSel.selectOption('Sample.Method');
+    await na.waitForSelector('#code-review', { timeout: 10000 });
+    ok('AI visibility (2026-12-22): without AI, the cells to read say AI could draft them, with a way to set it up', (await na.locator('#ai-cells-offer').textContent()).includes('AI can draft these readings') && (await na.locator('#ask-ai-cells').count()) === 0);
+    await na.locator('#ai-cells-offer').scrollIntoViewIfNeeded();
+    await na.waitForTimeout(300);
+    await na.screenshot({ path: `${OUT}/ai-cells-offer.png` });
+    await na.locator('#ai-cells-offer').getByRole('button', { name: 'Set up AI' }).click();
+    ok('AI visibility (2026-12-22): that button opens the Set up AI dialog', (await na.locator('dialog.ai-dialog[open] h2').textContent()) === 'Set up AI');
+    await na.context().close();
     await fetch(DOCS, { method: 'DELETE', headers: STUB_AUTH });
   }
 
