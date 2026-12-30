@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/check-bundle.mjs ado-extension/dist",
-    "package": "npm run build && tfx extension create --manifest-globs vss-extension.json --root ado-extension --output-path ado-extension/out",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "package": "npm run build && tfx extension create --manifest-globs vss-extension.json --root ado-extension --output-path ado-extension/out"
   },
   "dependencies": {
     "@emotion/react": "^11",
@@ -38,7 +38,7 @@
     "eslint-plugin-react-refresh": "^0.4",
     "jsdom": "^26",
     "terser": "^5",
-    "tfx-cli": "^0.16.0",
+    "tfx-cli": "0.24.2",
     "typescript": "^5.9",
     "typescript-eslint": "^8",
     "vite": "^7",

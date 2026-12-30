@@ -1,12 +1,14 @@
 # The production VSIX in one step (DEC-099, as the hierarchy viewer does): the web build is baked into this image, and
-# at run time it writes config.js from the environment (DEC-097: OPENWEBUI_URL, LLM_ALLOWED_MODELS, SHAREPOINT) and
+# at run time web/scripts/make-vsix.mjs writes config.js from the environment (DEC-097: OPENWEBUI_URL, LLM_ALLOWED_MODELS, SHAREPOINT) and
 # packages the VSIX into /out. Build from the repo root:
 #   docker build -f web/deploy/vsix/dockerfile.vsix-builder --build-arg VERSION=1.2.3 -t vcrm-vsix-builder .
 # Run:
 #   docker run --rm -e OPENWEBUI_URL=https://<open-webui> -v "$PWD/out:/out" vcrm-vsix-builder
 # The build stages run on the builder's own platform (static files; tfx-cli is plain JavaScript), so a multi-arch build
 # compiles once, natively; only the last stage is per-architecture.
-FROM --platform=$BUILDPLATFORM node:22-slim AS build
+ARG NODE_IMAGE=node:22-slim
+
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
@@ -22,29 +24,26 @@ ENV VITE_APP_COMMIT=${APP_COMMIT}
 # The web build includes the bundle check: nothing in it loads from outside the package (DEC-097).
 RUN npm run build -w shared && npm run build -w web
 
-# Same tfx-cli version the repo packages with (web/package.json), installed once, natively.
-FROM --platform=$BUILDPLATFORM node:22-slim AS tfx
-RUN npm install -g tfx-cli@0.16.0 --prefix /opt/tfx --no-audit --no-fund && npm cache clean --force
+# tfx-cli is plain JavaScript; installed on its own so the final image needs no npm
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tfx
+RUN npm install -g tfx-cli@0.24.2 --prefix /opt/tfx --no-audit --no-fund && npm cache clean --force
 
-FROM node:22-slim
-# Security updates released since the base image was built
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
-# npm is only needed while building, and the copy in the base image carries known vulnerabilities
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
-# The extension version; empty means a date-based one (YYYY.MMDD.HHMM, UTC). Release builds pass the app's version.
-ARG VERSION=
-ENV VERSION=${VERSION}
-# tfx-cli needs `file` to type the assets (as the siblings' builders install it).
-RUN apt-get update \
+FROM ${NODE_IMAGE}
+# Security updates released since the base image was built. tfx-cli needs `file` to type the assets.
+RUN apt-get update && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends ca-certificates file \
   && rm -rf /var/lib/apt/lists/*
+# npm is only needed while building, and the copy in the base image carries known vulnerabilities
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=tfx /opt/tfx /opt/tfx
-ENV PATH=/opt/tfx/bin:$PATH
-WORKDIR /opt/ado-extension
-COPY --from=build /app/web/ado-extension/dist ./dist
-COPY web/ado-extension/vss-extension.json ./vss-extension.json
-COPY web/deploy/write-config.sh web/deploy/vsix/create-vsix.sh web/deploy/vsix/build-vsix.sh /opt/vsix/
-ENV VSIX_ROOT_DIR=/opt/ado-extension \
-    VSIX_OUT_DIR=/out
+COPY --from=build /app/web/ado-extension /opt/ado-extension
+COPY web/scripts/make-vsix.mjs /opt/vsix/make-vsix.mjs
+COPY web/deploy/vsix/build-vsix.sh /opt/vsix/build-vsix.sh
+COPY package.json /opt/vsix/app-package.json
+# Empty VERSION means a date based one
+ARG VERSION=
+ARG APP_COMMIT=
+ENV VERSION=${VERSION} APP_COMMIT=${APP_COMMIT} VSIX_ROOT_DIR=/opt/ado-extension VSIX_OUT_DIR=/out \
+  TFX_CLI_JS=/opt/tfx/lib/node_modules/tfx-cli/_build/tfx-cli.js
 RUN mkdir -p /out
-ENTRYPOINT ["/bin/sh", "/opt/vsix/build-vsix.sh"]
+ENTRYPOINT ["node", "/opt/vsix/make-vsix.mjs", "--skip-build"]

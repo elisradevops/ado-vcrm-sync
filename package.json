@@ -11,7 +11,8 @@
     "build": "npm run build -w shared && npm run build -w relay && npm run build -w web",
     "test": "npm run build -w shared && npm test -w shared && npm test -w relay && npm test -w web",
     "lint": "npm run lint -w web",
-    "e2e": "node tools/e2e/workspace-fixture.cjs"
+    "e2e": "node tools/e2e/workspace-fixture.cjs",
+    "vsix": "node web/scripts/make-vsix.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -129,6 +129,28 @@ docker run --rm -e OPENWEBUI_URL=https://<open-webui> [-e LLM_ALLOWED_MODELS=a,b
 
 Install the VSIX from `out/`. Its version is the release's; `-e VERSION=1.2.3` sets another, and `-e VERSION=` a date-based one (`YYYY.MMDD.HHMM`, UTC). Without `OPENWEBUI_URL` the builder notes that the VSIX has no AI; with an `http://` address it warns that an HTTPS ADO Server blocks it.
 
+## Create the VSIX
+
+Both routes run the same script and give the same package.
+
+**Without Docker** (Node 22; Windows included):
+
+```bash
+npm ci
+OPENWEBUI_URL=https://<open-webui> npm run vsix -- --version 1.2.3
+```
+
+**With Docker:**
+
+```bash
+docker build -f web/deploy/vsix/dockerfile.vsix-builder -t vcrm-vsix-builder .
+docker run --rm -e OPENWEBUI_URL=https://<open-webui> -e VERSION=1.2.3 -v "$PWD/out:/out" vcrm-vsix-builder
+```
+
+**From Azure DevOps Server:** run `azure-pipelines-vsix.yml` by hand and download the `vsix` artifact.
+
+`OPENWEBUI_URL` adds the AI features; `LLM_ALLOWED_MODELS` and `SHAREPOINT` are optional. Run these from the repo root; the package is in `web/ado-extension/out/` or `out/`. Without a version, a date based one is used (`YYYY.MMDD.HHMM`, UTC). An update must have a **higher** version than the installed extension, so if the installed one is date based, stay with dates. In PowerShell, set the setting first with `$env:NAME = "value"`. `vsix-build-info.txt`, next to the package, records what went into it.
+
 ## Running the Phase 0 probe
 
 1. **Relay (only for the relay checks; DEC-097: checks 3 and 4 also run directly, with no relay).** Deploy it with an HTTPS URL. Set `RELAY_ALLOWED_OPENERS` to the ADO Server origin, for example `https://tfs.company.local`, and set `OPENWEBUI_BASE_URL` (check 4).
