@@ -2,7 +2,18 @@
 
 An Azure DevOps Server 2022.1 extension for project managers. It compares a customer's VCRM spreadsheet with the Requirements in ADO, and the PM approves each update, new requirement or removal before anything is written.
 
-**Status: Phase 0.** This build contains only the platform probe that checks the design's assumptions on a real server. The requirements are in [docs/requirements.md](docs/requirements.md). Version 1 is read-only and takes an uploaded file. The full plan is in `~/.claude/plans/this-is-is-new-declarative-map.md`.
+**Status:** version 1 is built (upload or SharePoint file, AI reading of the layout, comparison, Excel report, user-confirmed updates to TFS) and checked locally against the stub ADO. It has **not yet run on a real ADO Server**; see [docs/STATUS.md](docs/STATUS.md) for what is built, tested and verified, and [docs/requirements.md](docs/requirements.md) for the requirements.
+
+## How the parts connect
+
+```mermaid
+flowchart LR
+  PM[Project manager] --> WEB[web: VSIX hub or standalone page]
+  WEB -- inside ADO --> ADO[(ADO Server)]
+  WEB --> AI[Open WebUI]
+  WEB --> GRAPH[Microsoft Graph / SharePoint]
+  WEB -- standalone only --> RELAY[relay] --> ADO
+```
 
 ## Layout
 
@@ -154,3 +165,7 @@ The only write path. The PM confirms; the confirmation first asks ADO to check e
 - No field is hard-coded. Field kinds, allowed values, cascades and the write format all come from ADO metadata (`shared/src/fieldDomain.ts`).
 - ADO reads and writes run in the browser with the user's own identity. The relay never calls ADO.
 - The relay doesn't store anything. Open WebUI keys and tokens are never logged.
+
+## After the move to Azure DevOps Server
+
+GitHub Actions workflows don't run there. The replacing pipelines must keep the same checks and version rules, and push the three images to the JFrog Docker repository with exact version tags. Branch `main` stays protected, with the CI checks required.
