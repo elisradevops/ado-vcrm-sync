@@ -20,6 +20,8 @@ ENV VITE_APP_COMMIT=${APP_COMMIT}
 RUN npm run build -w shared && npm run build -w web
 
 FROM nginx:1.30-alpine
+# Security updates released since the base image was built
+RUN apk upgrade --no-cache
 RUN rm -rf /usr/share/nginx/html/*
 COPY --from=build /app/web/ado-extension/dist /usr/share/nginx/html
 COPY web/deploy/nginx.conf /etc/nginx/conf.d/default.conf

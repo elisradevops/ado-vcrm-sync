@@ -16,6 +16,10 @@ COPY relay/src relay/src
 RUN npm run build -w shared && npm run build -w relay && npm prune --omit=dev --workspace shared --workspace relay
 
 FROM node:22-alpine
+# Security updates released since the base image was built
+RUN apk upgrade --no-cache
+# npm is only needed while building, and the copy in the base image carries known vulnerabilities
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
